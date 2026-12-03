@@ -1239,12 +1239,11 @@ ST_FUNC void store(int r, SValue *v)
 ST_FUNC int gfunc_sret(CType *vt, int variadic, CType *ret,
                        int *align, int *regsize)
 {
-    (void)vt;
     (void)variadic;
     (void)ret;
     (void)align;
     (void)regsize;
-    return -1;
+    return (vt->t & VT_BTYPE) == VT_STRUCT ? 0 : -1;
 }
 
 ST_FUNC void gfunc_call(int nb_args)
@@ -1281,10 +1280,10 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     Sym *sym;
     uint32_t addr = SQ_FRAME_ARGS;
     int idx = 0;
+    int hidden_ret;
 
     if (is_float(func_vt.t) ||
-        (func_vt.t & VT_BTYPE) == VT_LLONG ||
-        (func_vt.t & VT_BTYPE) == VT_STRUCT)
+        (func_vt.t & VT_BTYPE) == VT_LLONG)
         tcc_error("SUBLEQ: unsupported function return type");
     loc = 0;
     sq_frame_size_sym = sq_make_data_const(SQ_FRAME_SIZE,
@@ -1312,6 +1311,15 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     sq_store_indirect_from(SQ_TMP4, SQ_TMP11);
     sq_frame_address(SQ_FRAME_RET, SQ_TMP4);
     sq_store_indirect_from(SQ_TMP4, SQ_RET_SLOT);
+
+    hidden_ret = (func_vt.t & VT_BTYPE) == VT_STRUCT;
+    if (hidden_ret) {
+        loc = loc - PTR_SIZE;
+        func_vc = loc;
+        sq_frame_address(func_vc, SQ_TMP4);
+        sq_store_indirect_from(SQ_TMP4, SQ_ARG_BASE);
+        idx = 1;
+    }
 
     sym = func_type->ref;
     while ((sym = sym->next) != NULL) {
@@ -1818,6 +1826,28 @@ static void sq_debug(const char *fmt, ...)
     va_end(ap);
 }
 
+static int sq_report_undefined(TCCState *s1)
+{
+    ElfW(Sym) *sym;
+    int errors = 0;
+
+    for_each_elem(symtab_section, 1, sym, ElfW(Sym)) {
+        const char *name;
+        if (sym->st_shndx != SHN_UNDEF)
+            continue;
+        if (ELFW(ST_BIND)(sym->st_info) == STB_WEAK)
+            continue;
+        name = (const char *)symtab_section->link->data + sym->st_name;
+        if (!strcmp(name, "_fp_hw"))
+            continue;
+        fprintf(stderr, "tcc: error: unresolved reference to '%s'\n", name);
+        errors = 1;
+    }
+    if (errors)
+        s1->nb_errors = 1;
+    return errors;
+}
+
 ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
 {
     Section **sections;
@@ -1924,6 +1954,11 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     }
 
     sq_debug("relocate symbols");
+    if (sq_report_undefined(s1)) {
+        tcc_free(sections);
+        tcc_exit_state(s1);
+        return -1;
+    }
     relocate_syms(s1, symtab_section, 0);
     if (s1->nb_errors) {
         tcc_free(sections);

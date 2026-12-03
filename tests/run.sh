@@ -141,6 +141,18 @@ fi
 echo "ok   runtime"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/struct_return.c" -o "$tmp/struct_return.slexe"
+set +e
+"$SQVM" run "$tmp/struct_return.slexe"
+struct_return_rc=$?
+set -e
+if [ "$struct_return_rc" -ne 42 ]; then
+    echo "FAIL struct-return: expected exit 42, got $struct_return_rc" >&2
+    exit 1
+fi
+echo "ok   struct-return"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/printf.c" -o "$tmp/printf.slexe"
 "$SQVM" run "$tmp/printf.slexe" >"$tmp/printf.out"
 printf_out=$(cat "$tmp/printf.out")

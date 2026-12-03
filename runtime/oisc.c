@@ -24,6 +24,26 @@ void *oisc_memcpy(void *dst, const void *src, unsigned n)
     return dst;
 }
 
+void *memmove(void *dst, const void *src, unsigned n)
+{
+    char *d = (char *)dst;
+    const char *s = (const char *)src;
+    if (d < s) {
+        while (n > 0) {
+            *d = *s;
+            d = d + 1;
+            s = s + 1;
+            n = n - 1;
+        }
+    } else {
+        while (n > 0) {
+            n = n - 1;
+            d[n] = s[n];
+        }
+    }
+    return dst;
+}
+
 void *oisc_memset(void *dst, int value, unsigned n)
 {
     char *d = (char *)dst;

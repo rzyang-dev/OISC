@@ -188,6 +188,9 @@ FP + 12   第二个参数
 当前已经使用 prologue patching：函数体生成结束后，epilog 把实际帧大小和半帧
 偏移写回 prologue 引用的数据常量。
 
+结构体按值返回使用 TCC 的隐藏首参数 ABI。prologue 把该指针保存到帧内槽并设置
+`func_vc`；`return` 通过 runtime `memmove` 复制结构体值。结构体按值参数尚未接入。
+
 ## 对象文件重定位
 
 当前可执行输出使用自定义映像，符号重定位类型只有：
