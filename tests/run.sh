@@ -555,6 +555,23 @@ if ! grep -F -q "stream 0 pc=00:000000" "$tmp/streamed_basic.dis" ||
 fi
 echo "ok   streamed-disasm"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_permissions.sq" \
+    -o "$tmp/streamed_permissions.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_permissions.slexe"
+streamed_permissions_rc=$?
+set -e
+if [ "$streamed_permissions_rc" -ne 42 ]; then
+    echo "FAIL streamed-permissions: expected exit 42, got $streamed_permissions_rc" >&2
+    exit 1
+fi
+echo "ok   streamed-permissions"
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_write_ro.sq" \
+    -o "$tmp/streamed_write_ro.slexe"
+check_fail streamed-write-ro 1 "read-modify-write denied for bank 1" \
+    "$SQVM" run "$tmp/streamed_write_ro.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_mailbox.sq" \
     -o "$tmp/streamed_mp_mailbox.slexe"
 set +e

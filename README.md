@@ -188,7 +188,8 @@ c 总是落在 code bank
 当前实现覆盖跨 bank 数据访问、非对齐 32 位词、自修改、mailbox 和确定性
 deadlock；`streamed_mp_backpressure.sq` 验证槽满阻塞，
 `streamed_mp_selfmod.sq` 验证跨 stream 共享写入经 mailbox 形成同步屏障。
-该模型不会改写 model 0/1/2 的既有语义。
+逐 bank 权限可以用 `.perm BANK rwx|ro` 等语法声明；该模型不会改写
+model 0/1/2 的既有语义。
 
 现有 banked 模型为什么还不是可直接承载 TinyCC 的多流目标、如何以新 model
 逐步加入统一字节 bank，以及三条按风险排序的实验，见

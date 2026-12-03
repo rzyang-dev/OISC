@@ -404,6 +404,11 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 退出值，再通过 mailbox 通知 main；main 最终退出 42，固定为 5 步。这条用例把
 共享内存可见性和单槽 mailbox 的同步顺序放在同一个测试里。
 
+汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
+对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。
+`streamed_permissions.sq` 验证只读数据 bank，`streamed_write_ro.sq` 验证
+写保护失败不会进入后续代码。
+
 ## 小型 Forth 工作负载
 
 `apps/forth/oisc-forth.c` 是第一个接近千行、具有独立语义的 C 工作负载。它复用

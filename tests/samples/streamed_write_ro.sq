@@ -1,0 +1,19 @@
+; Writing a read-only bank must fail before modifying memory.
+.model streamed
+.stream start
+.perm 0 rwx
+.perm 1 ro
+
+.bank 0 64
+start:
+    subleq DELTA, VALUE, fail
+fail:
+    subleq ZERO, -2
+DELTA:
+    .word 1
+ZERO:
+    .word 0
+
+.bank 1 64
+VALUE:
+    .word 42

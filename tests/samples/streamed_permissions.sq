@@ -1,0 +1,13 @@
+; Bank 0 executes, while bank 1 is readable but not writable.
+.model streamed
+.stream start
+.perm 0 rwx
+.perm 1 ro
+
+.bank 0 64
+start:
+    subleq VALUE, -2
+
+.bank 1 64
+VALUE:
+    .word 42

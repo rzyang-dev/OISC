@@ -49,6 +49,7 @@ struct stream_bank {
     size_t capacity;
     size_t declared;
     int declared_set;
+    int perms_set;
     uint32_t perms;
 };
 
@@ -2138,6 +2139,36 @@ static struct image assemble_streamed_file(const char *path)
                 die("missing stream entry");
             stream_add(&stream_exprs, &stream_count, &stream_capacity,
                        trim((char *)p));
+        } else if (strncmp(s, ".perm", 5) == 0 &&
+                   (s[5] == 0 || s[5] == ' ' || s[5] == '\t')) {
+            char access[16];
+            unsigned bank;
+            uint32_t perms = 0;
+            const char *q;
+            if (!is_streamed)
+                die(".model streamed must precede .perm");
+            if (sscanf(s + 5, "%u %15s", &bank, access) != 2 || bank > 254)
+                die("bad streamed .perm directive");
+            if (strcmp(access, "ro") == 0) {
+                perms = SQ_PERM_READ;
+            } else {
+                for (q = access; *q; q++) {
+                    if (*q == 'r')
+                        perms |= SQ_PERM_READ;
+                    else if (*q == 'w')
+                        perms |= SQ_PERM_WRITE;
+                    else if (*q == 'x')
+                        perms |= SQ_PERM_EXEC;
+                    else
+                        die("bad streamed permission '%s'", access);
+                }
+            }
+            if (perms == 0)
+                die("streamed bank permissions cannot be empty");
+            banks[bank].perms = perms;
+            banks[bank].perms_set = 1;
+            if (bank > max_bank)
+                max_bank = bank;
         } else if (strncmp(s, "subleq", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
                     s[6] == ',')) {
@@ -2286,6 +2317,8 @@ static struct image assemble_streamed_file(const char *path)
             banks[i].declared = 0;
         if (banks[i].size > banks[i].declared)
             die("streamed bank %u exceeds its declared byte size", i);
+        if (!banks[i].perms_set)
+            banks[i].perms = SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC;
     }
     for (i = 0; i < stream_count; i++) {
         uint32_t bank = SQ_BANK(stream_pcs[i]);
@@ -2318,8 +2351,7 @@ static struct image assemble_streamed_file(const char *path)
         pos += 4;
     }
     for (i = 0; i <= max_bank; i++) {
-        sq_write32(payload + pos,
-                   SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
+        sq_write32(payload + pos, banks[i].perms);
         pos += 4;
     }
     for (i = 0; i <= max_bank; i++) {
