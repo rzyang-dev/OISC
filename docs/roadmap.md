@@ -72,14 +72,15 @@ mailbox barrier 验证一个 stream 写数组、另一个 stream 读取；
 不建议首先增加任意数量动态 channel。先把静态所有权语义和错误模型冻结，
 比扩大编号空间更重要。
 
-### 3. 调度与 IPC 参考模型
+### 3. 调度与 IPC 参考模型（基础版本已实现）
 
-现有 `fuzz_mailbox.py` 已经随机生成消息、容量和边界值，但预期结果仍直接由
-生成器给出。更进一步可以写一个独立 Python 调度器：
+`fuzz_scheduler.py` 已提供独立 Python round-robin 调度器，随机生成 send、
+recv、output、halt、exit 和逐 channel 容量，并比较退出码、stdout、总步数
+以及 deadlock。下一阶段可以扩展为：
 
-- 随机 2..4 个 stream。
-- 随机 send/recv、channel、容量、halt 和有限循环。
-- 同步比较退出码、stdout、每流步数、等待次数、唤醒次数和高水位。
+- 2..4 个 stream。
+- 有限循环和条件分支。
+- 同步比较每流步数、等待次数、唤醒次数和高水位。
 - 对 deadlock 用例比较等待方向，而不只比较退出码。
 
 这是继续增强 VM 置信度最便宜的方式。
