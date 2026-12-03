@@ -1568,16 +1568,50 @@ static void sq_emit_mul_helper(void)
 
     if (!sq_helper_needed("__sq_mul"))
         return;
-    sq_zero(SQ_TMP1);
-    sq_copy_raw(SQ_TMP2, SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_zero(SQ_REG(2));
+    sq_emit_compare(TOK_LT, 0, 2);
+    sq_emit_bit_from_cmp(3);
+    sq_emit_compare(TOK_LT, 1, 2);
+    sq_emit_bit_from_cmp(4);
+    sq_emit_compare(TOK_NE, 3, 2);
+    {
+        int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_zero(SQ_TMP0);
+        sq_sub(SQ_TMP0, SQ_REG(0));
+        sq_copy_raw(SQ_REG(0), SQ_TMP0);
+        gsym(skip);
+    }
+    sq_emit_compare(TOK_NE, 4, 2);
+    {
+        int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_zero(SQ_TMP0);
+        sq_sub(SQ_TMP0, SQ_REG(1));
+        sq_copy_raw(SQ_REG(1), SQ_TMP0);
+        gsym(skip);
+    }
+    sq_emit_compare(TOK_NE, 3, 4);
+    sq_emit_bit_from_cmp(5);
+
+    sq_zero(SQ_REG(6));
+    sq_copy_raw(SQ_REG(7), SQ_REG(1));
     loop = ind;
-    done = sq_branch_le_cell(SQ_TMP2, 0);
-    sq_add_raw(SQ_TMP1, SQ_ARG_BASE);
+    done = sq_branch_le_cell(SQ_REG(7), 0);
+    sq_add_raw(SQ_REG(6), SQ_REG(0));
     sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
-    sq_sub(SQ_TMP2, SQ_TMP0);
+    sq_sub(SQ_REG(7), SQ_TMP0);
     sq_jmp_code(loop);
     gsym(done);
-    sq_copy_raw(SQ_REG(REG_IRET), SQ_TMP1);
+    sq_emit_compare(TOK_NE, 5, 2);
+    {
+        int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_zero(SQ_TMP0);
+        sq_sub(SQ_TMP0, SQ_REG(6));
+        sq_copy_raw(SQ_REG(6), SQ_TMP0);
+        gsym(skip);
+    }
+    sq_copy_raw(SQ_REG(REG_IRET), SQ_REG(6));
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined("__sq_mul", start);
 }
@@ -1613,6 +1647,87 @@ static void sq_emit_div_helper(const char *name, int return_remainder)
     gsym(done);
     sq_copy_raw(SQ_REG(REG_IRET),
                 return_remainder ? SQ_TMP2 : SQ_TMP1);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_signed_div_helper(const char *name, int return_remainder)
+{
+    int start = ind;
+    int bad_divisor;
+    int loop;
+    int body;
+    int done;
+
+    if (!sq_helper_needed(name))
+        return;
+
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_zero(SQ_REG(2));
+    sq_emit_compare(TOK_LT, 0, 2);
+    sq_emit_bit_from_cmp(3);
+    sq_emit_compare(TOK_LT, 1, 2);
+    sq_emit_bit_from_cmp(4);
+
+    sq_emit_compare(TOK_NE, 3, 2);
+    {
+        int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_zero(SQ_TMP0);
+        sq_sub(SQ_TMP0, SQ_REG(0));
+        sq_copy_raw(SQ_REG(0), SQ_TMP0);
+        gsym(skip);
+    }
+    sq_emit_compare(TOK_NE, 4, 2);
+    {
+        int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_zero(SQ_TMP0);
+        sq_sub(SQ_TMP0, SQ_REG(1));
+        sq_copy_raw(SQ_REG(1), SQ_TMP0);
+        gsym(skip);
+    }
+
+    sq_zero(SQ_REG(5));
+    sq_copy_raw(SQ_REG(6), SQ_REG(0));
+    bad_divisor = sq_branch_le_cell(SQ_REG(1), 0);
+
+    loop = ind;
+    sq_copy_raw(SQ_TMP0, SQ_REG(1));
+    sq_sub(SQ_TMP0, SQ_REG(6));
+    body = sq_branch_le_cell(SQ_TMP0, 0);
+    done = sq_jmp_chain(0);
+
+    gsym(body);
+    sq_sub(SQ_REG(6), SQ_REG(1));
+    sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
+    sq_add_raw(SQ_REG(5), SQ_TMP0);
+    sq_jmp_code(loop);
+
+    gsym(bad_divisor);
+    gsym(done);
+    if (return_remainder) {
+        sq_emit_compare(TOK_NE, 3, 2);
+        {
+            int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+            sq_zero(SQ_TMP0);
+            sq_sub(SQ_TMP0, SQ_REG(6));
+            sq_copy_raw(SQ_REG(6), SQ_TMP0);
+            gsym(skip);
+        }
+        sq_copy_raw(SQ_REG(REG_IRET), SQ_REG(6));
+    } else {
+        sq_emit_compare(TOK_NE, 3, 4);
+        sq_emit_bit_from_cmp(7);
+        sq_emit_compare(TOK_NE, 7, 2);
+        {
+            int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+            sq_zero(SQ_TMP0);
+            sq_sub(SQ_TMP0, SQ_REG(5));
+            sq_copy_raw(SQ_REG(5), SQ_TMP0);
+            gsym(skip);
+        }
+        sq_copy_raw(SQ_REG(REG_IRET), SQ_REG(5));
+    }
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined(name, start);
 }
@@ -1695,9 +1810,9 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_debug("exit emitted");
     sq_emit_mul_helper();
     sq_debug("mul helper emitted");
-    sq_emit_div_helper("__sq_div", 0);
+    sq_emit_signed_div_helper("__sq_div", 0);
     sq_emit_div_helper("__sq_udiv", 0);
-    sq_emit_div_helper("__sq_mod", 1);
+    sq_emit_signed_div_helper("__sq_mod", 1);
     sq_emit_div_helper("__sq_umod", 1);
     sq_debug("division helpers emitted");
     sq_emit_bitwise_helper("__sq_and", '&');
