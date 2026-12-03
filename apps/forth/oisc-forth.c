@@ -54,6 +54,10 @@ enum {
     P_CELLS,
     P_CELLPLUS,
     P_EXECUTE,
+    P_NEWWORD,
+    P_COMPILEXT,
+    P_COMPILELIT,
+    P_WORDCOUNT,
     P_DOT,
     P_PRINT,
     P_EMIT,
@@ -94,6 +98,7 @@ static const char *const primitive_names[] = {
     "0=", "0<",
     "@", "!", "c@", "c!",
     "here", "allot", ",", "cells", "cell+", "execute",
+    "new-word", "compile-xt", "compile-lit", "word-count",
     ".", "print",
     "emit", "cr", "space", "key", "depth", "words", "bye",
 };
@@ -106,7 +111,8 @@ static const int primitive_ops[] = {
     P_EQ, P_NE, P_LT, P_GT, P_LE, P_GE,
     P_ZEROEQ, P_ZEROLT,
     P_AT, P_STORE, P_CAT, P_CSTORE,
-    P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE, P_DOT,
+    P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE,
+    P_NEWWORD, P_COMPILEXT, P_COMPILELIT, P_WORDCOUNT, P_DOT,
     P_PRINT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
 };
@@ -296,6 +302,7 @@ static void execute_primitive(int op)
     int a;
     int b;
     int address;
+    char name[MAX_NAME + 1];
 
     switch (op) {
     case P_ADD:
@@ -487,6 +494,41 @@ static void execute_primitive(int op)
             execute_primitive(-a);
         else
             fail("bad execution token");
+        return;
+    case P_NEWWORD:
+        b = pop();
+        address = pop();
+        if (b < 0 || b > MAX_NAME)
+            fail("bad word name length");
+        for (a = 0; a < b; a++)
+            name[a] = (char)*(int *)(address + a * 4);
+        name[b] = 0;
+        push(create_word(name));
+        return;
+    case P_COMPILEXT:
+        b = pop();
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad compile word");
+        if (b >= 0) {
+            if (b >= word_count)
+                fail("bad user execution token");
+            emit_code(a, OP_CALL);
+            emit_code(a, b);
+        } else {
+            emit_code(a, -b);
+        }
+        return;
+    case P_COMPILELIT:
+        b = pop();
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad compile word");
+        emit_code(a, OP_LIT);
+        emit_code(a, b);
+        return;
+    case P_WORDCOUNT:
+        push(word_count);
         return;
     case P_DOT:
         putint(pop());

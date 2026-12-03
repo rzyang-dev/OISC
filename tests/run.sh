@@ -383,6 +383,14 @@ if ! diff -u "$ROOT/tests/forth/threaded_compile.expect" "$tmp/forth-threaded-co
     exit 1
 fi
 echo "ok   forth-threaded-compile"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 200000000 \
+    <"$ROOT/tests/forth/dynamic_word.fs" >"$tmp/forth-dynamic-word.out"
+if ! diff -u "$ROOT/tests/forth/dynamic_word.expect" "$tmp/forth-dynamic-word.out" >/dev/null; then
+    echo "FAIL forth-dynamic-word" >&2
+    diff -u "$ROOT/tests/forth/dynamic_word.expect" "$tmp/forth-dynamic-word.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-dynamic-word"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

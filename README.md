@@ -99,6 +99,8 @@ Forth 和 runtime 优化的实际收益。
 可用于 Forth 自己构造和执行 threaded-code 数组。
 `tests/forth/threaded_compile.fs` 会把这些 token 编译成代码数组并执行，
 其中算术操作直接分派回 Forth primitive。
+`tests/forth/dynamic_word.fs` 还能在目标运行期通过 `new-word`、
+`compile-xt` 和 `compile-lit` 创建并编译新的字典词。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \

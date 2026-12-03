@@ -392,6 +392,11 @@ threaded 编译：字面量使用 `0` 伪指令保存，算术词直接编译成
 `' dup` 的 token。运行时只解释 LIT 和 `execute`，不再维护自定义算术 opcode
 分派表。
 
+`tests/forth/dynamic_word.fs` 进一步开放运行期字典：`new-word` 从目标内存字符
+数组创建词，`compile-xt`/`compile-lit` 向该词的 threaded code 追加 primitive、
+用户词和字面量。脚本在运行时创建 `twice` 和 `answer` 两个词，执行结果均为 42。
+这已经具备目标侧 Forth 编译器需要的字典、代码空间和编译状态基础。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集
