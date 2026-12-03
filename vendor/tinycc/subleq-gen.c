@@ -31,6 +31,7 @@
 #define SQ_IO_INPUT  0xffffffffu
 #define SQ_IO_OUTPUT 0xffffffffu
 #define SQ_IO_EXIT   0xfffffffeu
+#define SQ_STREAM_ID 0xfffffff0u
 #define SQ_MEMORY_SIZE 0x01000000u
 #define SQ_DATA_LIMIT  0x00300000u
 #define SQ_ARG_BASE    0x00800000u
@@ -1898,6 +1899,19 @@ static void sq_emit_builtin_putchar(void)
     sq_define_if_undefined("putchar", start);
 }
 
+static void sq_emit_stream_id_helper(void)
+{
+    int start = ind;
+
+    if (!sq_helper_needed("oisc_stream_id"))
+        return;
+    sq_ins(sq_imm(SQ_STREAM_ID), sq_imm(SQ_TMP0),
+           sq_code(ind + SQ_INSN_SIZE));
+    sq_copy_raw(SQ_REG(REG_IRET), SQ_TMP0);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined("oisc_stream_id", start);
+}
+
 static void sq_emit_builtin_getchar(void)
 {
     int start = ind;
@@ -2356,6 +2370,8 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
 
     sq_emit_builtin_putchar();
     sq_debug("putchar emitted");
+    sq_emit_stream_id_helper();
+    sq_debug("stream id emitted");
     sq_emit_builtin_getchar();
     sq_debug("getchar emitted");
     sq_emit_builtin_exit();

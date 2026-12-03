@@ -205,6 +205,10 @@ FIFO，`streamed_mp_fifo.sq` 验证容量 2 时的保序和超前发送。
 `streamed_mp_local.sq` 让两个 stream 使用同一 `254:0` 地址但读写不同物理 bank。
 `.context BASE` 进一步把 bank 0 中 `offset >= BASE` 的普通绝对地址重映射到
 对应 local bank，而取指仍共享物理代码；这为未来隔离 TCC ABI/栈区提供基础。
+保留地址 `0xfffffff0` 读取当前 stream id；`streamed_mp_id.sq` 让 worker
+读取自身编号并发送 42。
+TinyCC 侧提供 `int oisc_stream_id(void)`，`make streamed-tcc-test` 用同一
+份 C 代码让两个 stream 分别打印 `0`/`1` 并按角色退出。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

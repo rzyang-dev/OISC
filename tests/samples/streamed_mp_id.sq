@@ -1,0 +1,28 @@
+; The worker reads its stream id, adds 41, and sends 42 to main.
+.model streamed
+.stream main
+.stream worker
+
+.bank 0 128
+main:
+    subleq 0xff000001, GOT, fail
+    subleq GOT, -2
+fail:
+    subleq ZERO, -2
+ZERO:
+    .word 0
+GOT:
+    .word 0
+ID:
+    .word 0
+NEG41:
+    .word -41
+
+.bank 1 64
+worker:
+    subleq 0xfffffff0, ID, id_done
+id_done:
+    subleq NEG41, ID, ready
+ready:
+    subleq ID, 0xff000000
+    subleq ZERO, ZERO, -1

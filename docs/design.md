@@ -413,6 +413,11 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `--stats` 除总 retired steps 外还输出每个 stream 的独立步数；`--trace` 会
 标记 send/recv wait、wake 和 halt 事件。mailbox/FIFO 调度问题因此可以直接
 从确定性 trace 定位，而不是只看总步数。
+保留数据端口 `a=0xfffffff0` 把当前 stream 编号写入 `b`，用于共享代码内的
+角色分派；`streamed_mp_id.sq` 中 worker 读到 1、加 41 后发送 42。
+TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过该端口返回
+当前 stream id。`stream_id_roles.c` 的两个 context 副本分别输出 `0` 和 `1`，
+并让 id=1 的流先返回 42。
 
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`

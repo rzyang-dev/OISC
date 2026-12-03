@@ -99,4 +99,42 @@ if ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' "$tmp/qsort.err" ||
     exit 1
 fi
 echo "ok   streamed-tcc-qsort"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_id_roles.c" -o "$tmp/stream_id_roles.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_id_roles.slexe" \
+    -o "$tmp/stream_id_roles2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_id_roles2.slexe" --max-steps 1000000 \
+    >"$tmp/stream_id_roles.out" 2>"$tmp/stream_id_roles.err"
+stream_id_rc=$?
+set -e
+if [ "$stream_id_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/stream_id_roles.out")" != "01" ]; then
+    echo "FAIL streamed-tcc-stream-id: expected output 01 and exit 42" >&2
+    cat "$tmp/stream_id_roles.out" >&2
+    cat "$tmp/stream_id_roles.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-stream-id"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_id.c" -o "$tmp/stream_id.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_id.slexe" \
+    -o "$tmp/stream_id2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_id2.slexe" --max-steps 1000000 --stats \
+    >"$tmp/stream_id.out" 2>"$tmp/stream_id.err"
+stream_id_worker_rc=$?
+set -e
+if [ "$stream_id_worker_rc" -ne 42 ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_id.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_id.err"; then
+    echo "FAIL streamed-tcc-stream-worker: expected 42 and both streams" >&2
+    cat "$tmp/stream_id.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-stream-worker"
 echo "ok   streamed-tcc"

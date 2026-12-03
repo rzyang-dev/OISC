@@ -730,6 +730,21 @@ if ! grep -F -q "stream=0 stream-steps=2" "$tmp/streamed_mp_mailbox.err" ||
     exit 1
 fi
 echo "ok   streamed-mp-mailbox"
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_id.sq" \
+    -o "$tmp/streamed_mp_id.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_id.slexe" --stats \
+    >"$tmp/streamed_mp_id.out" 2>"$tmp/streamed_mp_id.err"
+streamed_mp_id_rc=$?
+set -e
+if [ "$streamed_mp_id_rc" -ne 42 ] ||
+   ! grep -F -q "steps=6" "$tmp/streamed_mp_id.err"; then
+    echo "FAIL streamed-mp-id: expected exit 42 and steps=6" >&2
+    cat "$tmp/streamed_mp_id.err" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-id"
 check_fail streamed-mp-step-limit 1 \
     "stream 0 pc=00:000000: instruction limit reached" \
     "$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --max-steps 1

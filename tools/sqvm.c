@@ -1198,7 +1198,12 @@ static int run_streamed_image(const struct image *img, int trace,
                 continue;
             }
 
-            if (a == SQ_IO_INPUT) {
+            if (a == SQ_STREAM_ID) {
+                streamed_require_next(&streamed, bank, offset, i, stream->pc);
+                streamed_write32(&streamed, b, i, SQ_PERM_WRITE,
+                                 i, stream->pc, "stream id");
+                stream->pc = next_pc;
+            } else if (a == SQ_IO_INPUT) {
                 int ch = getchar();
                 streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (ch == EOF)
