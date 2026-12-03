@@ -153,6 +153,18 @@ fi
 echo "ok   struct-return"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/struct_param.c" -o "$tmp/struct_param.slexe"
+set +e
+"$SQVM" run "$tmp/struct_param.slexe"
+struct_param_rc=$?
+set -e
+if [ "$struct_param_rc" -ne 45 ]; then
+    echo "FAIL struct-param: expected exit 45, got $struct_param_rc" >&2
+    exit 1
+fi
+echo "ok   struct-param"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/printf.c" -o "$tmp/printf.slexe"
 "$SQVM" run "$tmp/printf.slexe" >"$tmp/printf.out"
 printf_out=$(cat "$tmp/printf.out")

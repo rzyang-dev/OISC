@@ -61,7 +61,7 @@ TCG 实现需要把一条 SUBLEQ 展开为：
 
 - `sqvm` 的调试能力在自修改和间接寻址阶段更重要。
 - QEMU 不会自动发现 TCC `SValue`、调用 ABI 或重定位错误。
-- 当前每次 `make test` 都能在秒级覆盖 44 项行为，QEMU target 构建会使反馈变慢。
+- 当前每次 `make test` 都能在秒级覆盖 45 项行为，QEMU target 构建会使反馈变慢。
 - banked 多流模型还处于实验阶段，过早固化到 QEMU machine ABI 会限制设计。
 
 ## 重启条件

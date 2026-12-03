@@ -40,6 +40,7 @@
 #define SQ_SP          0x0081000cu
 #define SQ_VARARG_COUNT 0x00810010u
 #define SQ_VARARG_BASE  0x00a00000u
+#define SQ_INCOMING_BASE 0x00a80000u
 #define SQ_STACK_TOP   0x00f00000u
 #define SQ_STACK_BASE  0x00d00000u
 #define SQ_FRAME_SIZE  0x00001000u
@@ -1254,9 +1255,14 @@ ST_FUNC void gfunc_call(int nb_args)
     save_regs(nb_args);
     for (i = nb_args - 1; i >= 0; i--) {
         int align, size, r;
+        int bt = vtop->type.t & VT_BTYPE;
         size = type_size(&vtop->type, &align);
-        if (size > 4)
+        if (size > 4 && bt != VT_STRUCT)
             tcc_error("SUBLEQ: arguments larger than 32 bits are unsupported");
+        if (bt == VT_STRUCT) {
+            mk_pointer(&vtop->type);
+            gaddrof();
+        }
         r = gv(RC_INT);
         sq_store_raw(SQ_ARG_BASE + (uint32_t)i * SQ_WORD_SIZE, SQ_REG(r));
         vpop();
@@ -1281,6 +1287,10 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     uint32_t addr = SQ_FRAME_ARGS;
     int idx = 0;
     int hidden_ret;
+    int has_struct_param = 0;
+    int fixed_count;
+    uint32_t arg_base;
+    Sym *scan;
 
     if (is_float(func_vt.t) ||
         (func_vt.t & VT_BTYPE) == VT_LLONG)
@@ -1313,28 +1323,20 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     sq_store_indirect_from(SQ_TMP4, SQ_RET_SLOT);
 
     hidden_ret = (func_vt.t & VT_BTYPE) == VT_STRUCT;
-    if (hidden_ret) {
-        loc = loc - PTR_SIZE;
-        func_vc = loc;
-        sq_frame_address(func_vc, SQ_TMP4);
-        sq_store_indirect_from(SQ_TMP4, SQ_ARG_BASE);
-        idx = 1;
+    fixed_count = hidden_ret;
+    for (scan = func_type->ref->next; scan; scan = scan->next) {
+        int align, size = type_size(&scan->type, &align);
+        if ((scan->type.t & VT_BTYPE) == VT_STRUCT && size > 4)
+            has_struct_param = 1;
+        fixed_count++;
     }
-
-    sym = func_type->ref;
-    while ((sym = sym->next) != NULL) {
-        int align, size = type_size(&sym->type, &align);
-        if (size > 4)
-            tcc_error("SUBLEQ: parameters larger than 32 bits are unsupported");
-        gfunc_set_param(sym, (int)addr, 0);
-        sq_frame_address((int)addr, SQ_TMP4);
-        sq_store_indirect_from(SQ_TMP4,
-                               SQ_ARG_BASE +
-                               (uint32_t)idx * SQ_WORD_SIZE);
-        addr += SQ_WORD_SIZE;
-        idx++;
+    if (has_struct_param) {
+        int i;
+        for (i = 0; i < fixed_count; i++)
+            sq_copy_raw(SQ_INCOMING_BASE + (uint32_t)i * SQ_WORD_SIZE,
+                        SQ_ARG_BASE + (uint32_t)i * SQ_WORD_SIZE);
     }
-    sq_frame_param_end = addr;
+    arg_base = has_struct_param ? SQ_INCOMING_BASE : SQ_ARG_BASE;
 
     if (func_var) {
         int loop;
@@ -1353,6 +1355,47 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
         sq_jmp_code(loop);
         gsym(done);
     }
+
+    if (hidden_ret) {
+        loc = loc - PTR_SIZE;
+        func_vc = loc;
+        sq_frame_address(func_vc, SQ_TMP4);
+        sq_store_indirect_from(SQ_TMP4, arg_base);
+        idx = 1;
+    }
+
+    sym = func_type->ref;
+    while ((sym = sym->next) != NULL) {
+        int align, size = type_size(&sym->type, &align);
+        int bt = sym->type.t & VT_BTYPE;
+        if (size > 4 && bt != VT_STRUCT)
+            tcc_error("SUBLEQ: parameters larger than 32 bits are unsupported");
+        if (bt == VT_STRUCT) {
+            Sym *helper;
+            addr = (addr + (uint32_t)align - 1) & -(uint32_t)align;
+            gfunc_set_param(sym, (int)addr, 0);
+            sq_copy_raw(SQ_TMP10,
+                        arg_base + (uint32_t)idx * SQ_WORD_SIZE);
+            sq_frame_address((int)addr, SQ_TMP11);
+            sq_copy_raw(SQ_ARG_BASE, SQ_TMP11);
+            sq_copy_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_TMP10);
+            sq_set_cell_imm(SQ_ARG_BASE + 2 * SQ_WORD_SIZE,
+                            (uint32_t)size);
+            helper = external_global_sym(tok_alloc_const("memmove"),
+                                         &func_old_type);
+            sq_emit_call_sym(helper, 0);
+            addr += (uint32_t)size;
+        } else {
+            gfunc_set_param(sym, (int)addr, 0);
+            sq_frame_address((int)addr, SQ_TMP4);
+            sq_store_indirect_from(SQ_TMP4,
+                                   arg_base +
+                                   (uint32_t)idx * SQ_WORD_SIZE);
+            addr += SQ_WORD_SIZE;
+        }
+        idx++;
+    }
+    sq_frame_param_end = addr;
 }
 
 ST_FUNC void gfunc_epilog(void)

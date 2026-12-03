@@ -189,7 +189,10 @@ FP + 12   第二个参数
 偏移写回 prologue 引用的数据常量。
 
 结构体按值返回使用 TCC 的隐藏首参数 ABI。prologue 把该指针保存到帧内槽并设置
-`func_vc`；`return` 通过 runtime `memmove` 复制结构体值。结构体按值参数尚未接入。
+`func_vc`；`return` 通过 runtime `memmove` 复制结构体值。
+
+结构体按值参数在 caller 侧传地址，callee 先快照全部固定参数槽，再用 `memmove`
+复制到帧内参数区。这样后续结构体复制不会覆盖还未处理的参数槽。
 
 ## 对象文件重定位
 

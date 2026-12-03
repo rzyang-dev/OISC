@@ -186,6 +186,7 @@ virtual register r -> REG_BASE + 4*r
 - `char`、`unsigned char`、`short`、`unsigned short`、`_Bool`
 - 基本位域读写
 - 结构体按值返回
+- 结构体按值传参与混合标量参数
 - 全局变量、局部变量、数组
 - `if`、`while`、`for`
 - `do/while`、`switch`、`goto`、逻辑短路
@@ -212,7 +213,6 @@ virtual register r -> REG_BASE + 4*r
 - 不支持浮点、`long long`、结构体按值传递、变参函数和 VLA。
 - 单函数帧上限为 4096 字节，栈向下增长到 `0x00d00000` 后停机。
 - 复杂聚合初始化、跨字大位域和非 32 位原子操作尚未完整验证。
-- 结构体按值传参仍会明确报错。
 - 无符号除法仍是重复减法实现，高位大数性能有限；`INT_MIN` 相关溢出属于未定义行为。
 - 当前阶段明确不实现 QEMU 自定义前端。选择理由和重启条件见
   [docs/qemu.md](docs/qemu.md)；现阶段 `sqvm` 更适合验证自修改代码、
