@@ -81,6 +81,10 @@ Forth 和 runtime 优化的实际收益。
 `make sanitize-test` 用 ASan/UBSan 构建独立模拟器并跑完整测试入口。它不进入
 默认 `make test`，适合夜间或修改加载器、banked 调度器后的深度检查。
 
+`C4_SOURCE=/path/to/c4.c make c4-smoke` 会离线适配并运行 GPL-2.0 的小型 C
+解释器 c4。源码不进入仓库；当前 32 位适配版本可解释 `return 42`，耗时约
+66.6 亿步。细节和许可证说明见 [docs/c4.md](docs/c4.md)。
+
 ### 小型 Forth 系统
 
 [apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 790 行的自包含 Forth
