@@ -649,6 +649,33 @@ if ! grep -F -q "stream 0 pc=00:000000" "$tmp/streamed_basic.dis" ||
 fi
 echo "ok   streamed-disasm"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_pc4.sq" \
+    -o "$tmp/streamed_pc4.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_pc4.slexe"
+streamed_pc4_rc=$?
+set -e
+if [ "$streamed_pc4_rc" -ne 0 ]; then
+    echo "FAIL streamed-pc4: expected exit 0, got $streamed_pc4_rc" >&2
+    exit 1
+fi
+"$SQVM" disasm "$tmp/streamed_pc4.slexe" >"$tmp/streamed_pc4.dis"
+if ! grep -F -q "  00:000004: subleq" "$tmp/streamed_pc4.dis"; then
+    echo "FAIL streamed-pc4-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-pc4"
+
+check_fail streamed-bank254 1 "bad streamed bank number" \
+    "$SQVM" asm "$ROOT/tests/samples/streamed_bank254.sq" \
+    -o "$tmp/streamed_bank254.slexe"
+
+"$SQVM" asm "$ROOT/tests/samples/unaligned_flat.sq" \
+    -o "$tmp/unaligned_flat.slexe"
+check_fail streamed-unaligned-flat 1 "must be 4-byte aligned" \
+    "$SQVM" wrap-streamed "$tmp/unaligned_flat.slexe" \
+    -o "$tmp/unaligned_flat.sl3"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_permissions.sq" \
     -o "$tmp/streamed_permissions.slexe"
 set +e
@@ -778,6 +805,21 @@ fi
 if ! grep -F -q "stream=0 stream-steps=6" "$tmp/streamed_mp_fifo.err" ||
    ! grep -F -q "stream=1 stream-steps=4" "$tmp/streamed_mp_fifo.err"; then
     echo "FAIL streamed-mp-fifo: unexpected per-stream steps" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/streamed_mp_fifo.slexe" --trace \
+    >/dev/null 2>"$tmp/streamed_mp_fifo.trace"
+streamed_fifo_trace_rc=$?
+set -e
+if [ "$streamed_fifo_trace_rc" -ne 42 ] ||
+   ! awk '
+       /stream=1 pc=01:000000/ { send1 = NR }
+       /stream=1 pc=01:00000c/ { send2 = NR }
+       /stream=0 pc=00:000018/ { recv1 = NR }
+       END { exit !(send1 && send2 && recv1 && send2 < recv1) }
+   ' "$tmp/streamed_mp_fifo.trace"; then
+    echo "FAIL streamed-mp-fifo: capacity-2 did not queue ahead" >&2
     exit 1
 fi
 "$SQVM" disasm "$tmp/streamed_mp_fifo.slexe" >"$tmp/streamed_mp_fifo.dis"

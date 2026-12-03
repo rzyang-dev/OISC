@@ -77,6 +77,9 @@ CI 可以用较小上限确认失控程序及时失败。
 streamed 对拍使用宿主参考模型检查多 bank 地址和 32 位回绕。两者都不进入
 默认 `make test`，避免 CI 时间不可控。
 
+`make forth-hardening-test` 单独覆盖目标侧 Forth 编译器的恶意/边界输入，
+包括 `allot` 回绕、重名、嵌套定义、EOF、未闭合注释和控制栈第 16/17 层。
+
 `make bench` 输出一组程序的目标镜像大小、执行步数和退出码，用于比较 C 后端、
 Forth 和 runtime 优化的实际收益。
 
@@ -205,6 +208,9 @@ FIFO，`streamed_mp_fifo.sq` 验证容量 2 时的保序和超前发送。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。
+`--streams N --context BASE` 会为每个 stream 复制完整本地 bank；非默认的
+`make streamed-tcc-test` 让两个递归 Fibonacci TCC 程序共享逻辑代码地址，
+分别维护自修改操作数和栈，并共同返回 55。
 
 现有 banked 模型为什么还不是可直接承载 TinyCC 的多流目标、如何以新 model
 逐步加入统一字节 bank，以及三条按风险排序的实验，见

@@ -1,0 +1,9 @@
+.model streamed
+.stream start
+
+.bank 0 12
+start:
+    subleq 254:0, -2
+
+.bank 254 4
+.word 42

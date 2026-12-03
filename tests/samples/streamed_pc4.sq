@@ -1,0 +1,9 @@
+.model streamed
+.stream start
+
+.bank 0 32
+.space 4
+start:
+    subleq ZERO, -2
+ZERO:
+    .word 0

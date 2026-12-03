@@ -148,7 +148,8 @@ static void usage(FILE *out)
 {
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
-        "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe\n"
+        "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe"
+        " [--streams N] [--context BASE]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
@@ -331,7 +332,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
 
     bank_count = streamed_u32(&p, end, "bank count");
     stream_count = streamed_u32(&p, end, "stream count");
-    if (bank_count == 0 || bank_count > 255)
+    if (bank_count == 0 || bank_count > SQ_LOCAL_BANK)
         die("unsupported streamed bank count %" PRIu32, bank_count);
     if (stream_count == 0 || stream_count > 64)
         die("unsupported streamed stream count %" PRIu32, stream_count);
@@ -1026,10 +1027,20 @@ static int run_streamed_image(const struct image *img, int trace,
         streams[i].steps = 0;
         streams[i].state = MP_RUNNABLE;
     }
-    if (streamed.bank_count > 0 &&
-        streamed.banks[0].size >= SQ_ABI_ARGV_ADDR + 4u)
+    if (streamed.has_context && streamed.local_banks) {
+        for (i = 0; i < stream_count; i++) {
+            uint32_t bank = streamed.local_banks[i];
+            if (bank < streamed.bank_count &&
+                streamed.banks[bank].size >= SQ_ABI_ARGV_ADDR + 4u)
+                init_flat_args(streamed.banks[bank].data,
+                               (uint32_t)streamed.banks[bank].size,
+                               argc, argv);
+        }
+    } else if (streamed.bank_count > 0 &&
+               streamed.banks[0].size >= SQ_ABI_ARGV_ADDR + 4u) {
         init_flat_args(streamed.banks[0].data,
                        (uint32_t)streamed.banks[0].size, argc, argv);
+    }
 
     while (alive > 0) {
         int progress = 0;
@@ -1092,6 +1103,13 @@ static int run_streamed_image(const struct image *img, int trace,
 
             bank = SQ_BANK(stream->pc);
             offset = SQ_OFFSET(stream->pc);
+            if (streamed.has_context && bank == 0 &&
+                offset >= streamed.context_base) {
+                if (!streamed.local_banks)
+                    streamed_pc_error(i, stream->pc,
+                                      "context pc without stream mapping");
+                bank = streamed.local_banks[i];
+            }
             if (bank >= streamed.bank_count || (offset & 3u) != 0 ||
                 (uint64_t)offset + 12u > streamed.banks[bank].size)
                 streamed_pc_error(i, stream->pc,
@@ -2343,7 +2361,7 @@ static struct image assemble_streamed_file(const char *path)
             skip_space(&p);
             errno = 0;
             bank = strtoul(p, &end, 0);
-            if (errno || end == p || bank > 254)
+            if (errno || end == p || bank >= SQ_LOCAL_BANK)
                 die("bad streamed bank number");
             p = end;
             skip_space(&p);
@@ -2902,7 +2920,7 @@ static void disasm_streamed(const struct image *img)
         printf("bank %02" PRIx32 " size=%zu perms=", i, bank->size);
         print_streamed_perms(bank->perms);
         putchar('\n');
-        for (offset = 0; offset + 12 <= bank->size; offset += 12) {
+        for (offset = 0; offset + 12 <= bank->size; offset += 4) {
             uint32_t a = sq_read32(bank->data + offset);
             uint32_t b = sq_read32(bank->data + offset + 4);
             uint32_t c = sq_read32(bank->data + offset + 8);
@@ -2915,28 +2933,79 @@ static void disasm_streamed(const struct image *img)
     free_streamed_image(&streamed);
 }
 
-static struct image wrap_flat_as_streamed(const struct image *flat)
+static struct image wrap_flat_as_streamed(const struct image *flat,
+                                          uint32_t stream_count,
+                                          int use_context,
+                                          uint32_t context_base)
 {
     struct image out;
     uint64_t wrapped_size;
+    uint32_t bank_count;
+    uint32_t bank_size;
+    size_t padded_size;
+    size_t pos = 0;
     uint8_t *p;
+    uint32_t i;
 
     if (flat->header.model != SQ_MODEL_FLAT)
         die("wrap-streamed input must be a flat image");
+    if (stream_count == 0 || stream_count > 64)
+        die("wrap-streamed stream count must be 1..64");
+    if (stream_count > 1 && !use_context)
+        die("multi-stream wrapping requires --context");
     if (flat->header.image_size > flat->header.memory_size ||
         flat->header.memory_size > UINT32_C(0x01000000))
         die("flat image does not fit the unified zero bank");
-    wrapped_size = 20u + streamed_padded_size(flat->header.memory_size);
+    if ((flat->header.entry & 3u) != 0)
+        die("flat entry PC must be 4-byte aligned for streamed wrapping");
+    bank_count = use_context ? stream_count + 1 : 1;
+    bank_size = flat->header.memory_size;
+    padded_size = streamed_padded_size(bank_size);
+    wrapped_size = 8u + 4u * bank_count + 4u * stream_count +
+                   4u * bank_count + (uint64_t)bank_count * padded_size;
+    if (use_context)
+        wrapped_size += 16u + 4u * stream_count;
     if (wrapped_size > UINT32_MAX)
         die("wrapped image is too large");
     p = xmalloc((size_t)wrapped_size);
     memset(p, 0, (size_t)wrapped_size);
-    sq_write32(p, 1);
-    sq_write32(p + 4, 1);
-    sq_write32(p + 8, flat->header.memory_size);
-    sq_write32(p + 12, flat->header.entry);
-    sq_write32(p + 16, SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
-    memcpy(p + 20, flat->data, flat->header.image_size);
+    sq_write32(p + pos, bank_count);
+    pos += 4;
+    sq_write32(p + pos, stream_count);
+    pos += 4;
+    for (i = 0; i < bank_count; i++) {
+        sq_write32(p + pos, bank_size);
+        pos += 4;
+    }
+    for (i = 0; i < stream_count; i++) {
+        sq_write32(p + pos, flat->header.entry);
+        pos += 4;
+    }
+    for (i = 0; i < bank_count; i++) {
+        sq_write32(p + pos,
+                   SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
+        pos += 4;
+    }
+    for (i = 0; i < bank_count; i++) {
+        memcpy(p + pos, flat->data, flat->header.image_size);
+        pos += padded_size;
+    }
+    if (use_context) {
+        sq_write32(p + pos, 12u + 4u * stream_count);
+        pos += 4;
+        sq_write32(p + pos, 3);
+        pos += 4;
+        sq_write32(p + pos, 0);
+        pos += 4;
+        for (i = 0; i < stream_count; i++) {
+            sq_write32(p + pos, i + 1);
+            pos += 4;
+        }
+        sq_write32(p + pos, context_base);
+        pos += 4;
+    }
+    if (pos != wrapped_size)
+        die("internal wrapped image size mismatch");
 
     memset(&out, 0, sizeof(out));
     memcpy(out.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
@@ -2978,6 +3047,9 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "wrap-streamed") == 0) {
         const char *input;
         const char *output = NULL;
+        uint32_t stream_count = 1;
+        uint32_t context_base = 0;
+        int use_context = 0;
         struct image flat;
         struct image wrapped;
         if (argc < 3) {
@@ -2988,13 +3060,24 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
                 output = argv[++i];
+            else if (strcmp(argv[i], "--streams") == 0 && i + 1 < argc)
+                stream_count = (uint32_t)parse_u64(argv[++i], "stream count");
+            else if (strcmp(argv[i], "--context") == 0 && i + 1 < argc) {
+                uint64_t value =
+                    parse_u64(argv[++i], "context base");
+                if (value > SQ_OFFSET_MASK)
+                    die("context base exceeds 24-bit offset");
+                context_base = (uint32_t)value;
+                use_context = 1;
+            }
             else
                 die("unknown option '%s'", argv[i]);
         }
         if (!output)
             die("wrap-streamed needs -o OUTPUT");
         flat = read_image(input);
-        wrapped = wrap_flat_as_streamed(&flat);
+        wrapped = wrap_flat_as_streamed(&flat, stream_count, use_context,
+                                        context_base);
         write_image(output, &wrapped);
         free(flat.data);
         free(wrapped.data);

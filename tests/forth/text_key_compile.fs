@@ -11,6 +11,12 @@ here 119 , 104 , 105 , 108 , 101 , 0 , constant while-name
 here 114 , 101 , 112 , 101 , 97 , 116 , 0 , constant repeat-name
 here 117 , 110 , 116 , 105 , 108 , 0 , constant until-name
 here 114 , 101 , 99 , 117 , 114 , 115 , 101 , 0 , constant recurse-name
+here 58 , 0 , constant colon-name
+here 59 , 0 , constant semicolon-name
+here 118 , 97 , 114 , 105 , 97 , 98 , 108 , 101 , 0 ,
+constant variable-name
+here 99 , 111 , 110 , 115 , 116 , 97 , 110 , 116 , 0 ,
+constant constant-name
 here 105 , 102 , 0 , constant if-name
 here 101 , 108 , 115 , 101 , 0 , constant else-name
 here 116 , 104 , 101 , 110 , 0 , constant then-name
@@ -18,6 +24,7 @@ here 116 , 104 , 101 , 110 , 0 , constant then-name
 variable stream-done
 variable ch
 variable stop-char
+variable saw-stop
 variable token-len
 variable token-index
 variable is-number
@@ -33,6 +40,10 @@ variable marker-while
 variable marker-repeat
 variable marker-until
 variable marker-recurse
+variable marker-colon
+variable marker-semicolon
+variable marker-variable
+variable marker-constant
 variable marker-if
 variable marker-else
 variable marker-then
@@ -64,12 +75,14 @@ variable marker-then
                 begin ch @ 0 <> ch @ 41 <> & while
                     key ch !
                 repeat
+                ch @ 0 = if abort then
             then
         then
         key ch !
     repeat
     0 token-len !
     ch @ stop-char @ = if
+        -1 saw-stop !
         -1 stream-done !
     else
         begin
@@ -82,7 +95,10 @@ variable marker-then
             token-len @ 1 + token-len !
             key ch !
         repeat
-        ch @ stop-char @ = if -1 stream-done ! then
+        ch @ stop-char @ = if
+            -1 saw-stop !
+            -1 stream-done !
+        then
         ch @ 0 = if -1 stream-done ! then
     then
     token-buffer token-len @ cells + 0 swap ! ;
@@ -124,7 +140,7 @@ variable marker-then
     target-name 1 new-word ;
 
 : push-control ( kind value extra -- )
-    control-depth @ 15 >= if abort then
+    control-depth @ 16 >= if abort then
     control-extra control-depth @ cells + !
     control-stack control-depth @ cells + !
     control-kind control-depth @ cells + !
@@ -254,6 +270,7 @@ variable marker-then
     target !
     59 stop-char !
     0 stream-done !
+    0 saw-stop !
     0 control-depth !
     next-token
     begin
@@ -268,25 +285,26 @@ variable marker-then
             next-token
         then
     repeat
+    saw-stop @ 0= if abort then
     control-depth @ 0= not if abort then ;
 
 : begin-definition
+    in-definition @ if abort then
     next-token
     token-len @ 0= if abort then
+    token-buffer token-len @ search-name
+    if drop abort then
     token-buffer token-len @ new-word current-word !
     current-word @ target !
     0 control-depth !
     -1 in-definition ! ;
 
-: token-is ( length first-char -- flag )
-    swap token-len @ =
-    swap token-buffer @ =
-    & ;
-
 : make-variable
     in-definition @ if abort then
     next-token
     token-len @ 0= if abort then
+    token-buffer token-len @ search-name
+    if drop abort then
     token-buffer token-len @ new-word current-word !
     current-word @ here compile-lit
     1 allot ;
@@ -295,6 +313,8 @@ variable marker-then
     in-definition @ if abort then
     next-token
     token-len @ 0= if abort then
+    token-buffer token-len @ search-name
+    if drop abort then
     token-buffer token-len @ new-word current-word !
     next-token
     number-token? 0= if abort then
@@ -306,32 +326,38 @@ variable marker-then
     0 in-definition ! ;
 
 : program-token
-    8 118 token-is if
-        make-variable
-    else
-    8 99 token-is if
-        make-constant
-    else
-    token-len @ 1 =
-    token-buffer @ 58 =
-    &
+    token-buffer token-len @ search-name
     if
-        begin-definition
-    else
-        token-len @ 1 =
-        token-buffer @ 59 =
-        &
-        if
-            end-definition
+        dup marker-colon @ = if
+            drop begin-definition
         else
-            in-definition @ 0= if abort then
-            compile-token
+            dup marker-semicolon @ = if
+                drop end-definition
+            else
+                dup marker-variable @ = if
+                    drop make-variable
+                else
+                    dup marker-constant @ = if
+                        drop make-constant
+                    else
+                        in-definition @ if
+                            compile-known
+                        else
+                            drop abort
+                        then
+                    then
+                then
+            then
         then
-    then then then ;
+    else
+        in-definition @ 0= if abort then
+        compile-token
+    then ;
 
 : compile-program
     125 stop-char !
     0 stream-done !
+    0 saw-stop !
     0 in-definition !
     next-token
     begin
@@ -342,6 +368,7 @@ variable marker-then
         program-token
         next-token
     repeat
+    saw-stop @ 0= if abort then
     in-definition @ if abort then ;
 
 \ Create control markers after all compiler words are defined.
@@ -350,6 +377,10 @@ while-name 5 new-word marker-while !
 repeat-name 6 new-word marker-repeat !
 until-name 5 new-word marker-until !
 recurse-name 7 new-word marker-recurse !
+colon-name 1 new-word marker-colon !
+semicolon-name 1 new-word marker-semicolon !
+variable-name 8 new-word marker-variable !
+constant-name 8 new-word marker-constant !
 if-name 2 new-word marker-if !
 else-name 4 new-word marker-else !
 then-name 4 new-word marker-then !

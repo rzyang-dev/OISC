@@ -10,7 +10,8 @@ RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test fuzz bench sanitize-test c4-smoke c4-self c4-bootstrap clean tcc runtime vm
+.PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
+	c4-smoke c4-self c4-bootstrap clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -58,6 +59,14 @@ bench: all
 
 sanitize-test: all $(SAN_SQVM)
 	SQVM=$(SAN_SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
+
+streamed-tcc-test: all
+	TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
+		sh $(ROOT)/tests/streamed_tcc.sh
+
+forth-hardening-test: all
+	TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
+		sh $(ROOT)/tests/forth/text_key_hardening.sh
 
 c4-smoke: all
 	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \

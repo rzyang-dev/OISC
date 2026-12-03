@@ -1,0 +1,6 @@
+.entry code
+.org 1
+code:
+    subleq ZERO, -2
+ZERO:
+    .word 0

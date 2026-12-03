@@ -395,6 +395,9 @@ model 3 的 payload 顺序为 bank 数量、stream 数量、逐 bank 字节大�
 逐 bank `R/W/X` 权限和按 4 字节填充的 bank 内容。当前最多支持 64 个静态
 stream。地址的高 8 位选择 bank，低 24 位是字节偏移；一个 32 位词允许非对齐
 访问，代码和数据共享同一个可写空间。
+bank 254 保留为 local-window 标记，不存在的 254 物理 bank 不能声明；物理
+bank 0–253 才是可装入 bank。stream PC 必须 4 字节对齐，disassembler 也按
+4 字节网格反汇编，因此 PC=4/8 等合法入口不会被漏掉。
 
 `tests/samples/streamed_basic.sq` 从 bank 0 执行，在 bank 1 的两个非对齐地址
 读写并返回 42。`tests/samples/streamed_selfmod.sq` 在执行中改写下一条指令的
@@ -437,6 +440,9 @@ bank 1 和 bank 2，从而保持私有变量互不覆盖。该窗口是后续 pe
 窗口，因此多个 stream 可以共享同一物理代码段，同时使用各自的数据区。
 `streamed_mp_context.sq` 用绝对地址 `0:4096` 验证两个 stream 的私有数据；
 这对应未来把 TCC 的 ABI、临时槽、栈和堆统一放到 context 区。
+当前 context 窗口只重映射数据访问，不重映射取指；因此 `BASE` 必须高于仍需要
+物理自修改的代码操作数区。若 TCC 的间接读写补丁也要落在本地 bank，需要下一
+阶段把代码副本和 PC 一并 bank-qualified。
 
 `sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
 bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
@@ -446,6 +452,16 @@ ABI 之前的单 stream 兼容检查。手工压力验证中，`qsort` 在 flat/
 28,320,389 步。
 包装后的程序继续接收 `argc/argv`；bank-qualified 表达式超出 24 位 offset
 或改变 bank 会令汇编失败，表达式算术溢出也由无 UB 的检查拒绝。
+
+`wrap-streamed --streams N --context BASE` 为每个 stream 复制完整
+`memory_size` bank，并在 trailer 中写入 local/context 映射。使用
+`--context 0` 时，取指和所有数据访问都按 stream 重映射，因此代码自修改、
+调用目标、栈、堆和静态数据全部落在各自副本中。非默认目标
+`make streamed-tcc-test` 并发运行两个递归 `fib(10)` 程序：两个 stream 的
+retired steps 分别为 86,321/86,320，最终共同退出 55。
+包装器要求 flat entry 四字节对齐，否则拒绝生成后续必然无效的 model 3 映像。
+context 模式下 `argc/argv` 会写入每个 local bank；压力目标同时验证两个
+`argv_sum` 流都能读取 `20 22` 并返回 42。
 
 汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
 对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。

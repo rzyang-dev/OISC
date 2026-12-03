@@ -484,7 +484,7 @@ static void execute_primitive(int op)
         return;
     case P_ALLOT:
         a = pop();
-        if (a < 0 || cell_count + a > MAX_CELLS)
+        if (a < 0 || a > MAX_CELLS - cell_count)
             fail("allot out of range");
         cell_count = cell_count + a;
         return;
