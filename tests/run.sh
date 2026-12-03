@@ -592,6 +592,23 @@ if [ "$streamed_mp_mailbox_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-mp-mailbox"
 
+set +e
+"$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --trace \
+    >/dev/null 2>"$tmp/streamed_mp_mailbox.trace1"
+streamed_trace1_rc=$?
+"$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --trace \
+    >/dev/null 2>"$tmp/streamed_mp_mailbox.trace2"
+streamed_trace2_rc=$?
+set -e
+if [ "$streamed_trace1_rc" -ne 42 ] ||
+   [ "$streamed_trace2_rc" -ne 42 ] ||
+   ! diff -u "$tmp/streamed_mp_mailbox.trace1" \
+    "$tmp/streamed_mp_mailbox.trace2" >/dev/null; then
+    echo "FAIL streamed-mp-determinism: traces differ" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-determinism"
+
 "$SQVM" disasm "$tmp/streamed_mp_mailbox.slexe" \
     >"$tmp/streamed_mp_mailbox.dis"
 if ! grep -F -q "stream 1 pc=01:000000" \
