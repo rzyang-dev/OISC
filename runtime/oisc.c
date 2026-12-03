@@ -64,6 +64,26 @@ int oisc_strcmp(const char *a, const char *b)
     return (unsigned char)*a - (unsigned char)*b;
 }
 
+int atoi(const char *s)
+{
+    int sign = 1;
+    int value = 0;
+
+    while (*s == ' ' || *s == '\t' || *s == '\n')
+        s = s + 1;
+    if (*s == '-') {
+        sign = -1;
+        s = s + 1;
+    } else if (*s == '+') {
+        s = s + 1;
+    }
+    while (*s >= '0' && *s <= '9') {
+        value = value * 10 + (*s - '0');
+        s = s + 1;
+    }
+    return value * sign;
+}
+
 char *oisc_strcpy(char *dst, const char *src)
 {
     char *result = dst;

@@ -162,6 +162,7 @@ virtual register r -> REG_BASE + 4*r
 - `puts`、`putint`
 - 基础 `printf`：`%d/%i/%u/%x/%c/%s/%%`
 - `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
+- `atoi`
 - `oisc_memcpy`、`oisc_memset`
 - `malloc`、`calloc`、`free`（4 MiB bump heap）
 - 带函数指针比较器的 `qsort`
@@ -243,6 +244,7 @@ virtual register r -> REG_BASE + 4*r
 - 堆数组冒泡排序集成程序
 - 回调式 `qsort` 集成程序
 - `main(argc, argv)` 字符串和指针数组
+- 从 `argv` 解析整数
 - switch、do/while、goto 与逻辑短路
 - flat 汇编程序
 - banked 多代码流、多数据流程序

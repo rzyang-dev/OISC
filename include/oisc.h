@@ -10,6 +10,7 @@ void *oisc_memcpy(void *dst, const void *src, unsigned n);
 void *memmove(void *dst, const void *src, unsigned n);
 void *oisc_memset(void *dst, int value, unsigned n);
 int oisc_strcmp(const char *a, const char *b);
+int atoi(const char *s);
 char *oisc_strcpy(char *dst, const char *src);
 
 int puts(const char *s);

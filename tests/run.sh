@@ -221,6 +221,18 @@ if [ "$args_rc" -ne 42 ]; then
 fi
 echo "ok   args"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
+set +e
+"$SQVM" run "$tmp/argv_sum.slexe" 20 22
+argv_sum_rc=$?
+set -e
+if [ "$argv_sum_rc" -ne 42 ]; then
+    echo "FAIL argv-sum: expected exit 42, got $argv_sum_rc" >&2
+    exit 1
+fi
+echo "ok   argv-sum"
+
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
 hello=$(cat "$tmp/hello.out")
