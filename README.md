@@ -83,7 +83,8 @@ Forth 和 runtime 优化的实际收益。
 
 `C4_SOURCE=/path/to/c4.c make c4-smoke` 会离线适配并运行 GPL-2.0 的小型 C
 解释器 c4。源码不进入仓库；当前 32 位适配版本可解释 `return 42`，耗时约
-66.6 亿步。细节和许可证说明见 [docs/c4.md](docs/c4.md)。
+66.6 亿步。`make c4-self` 进一步让目标上的 c4 编译原始 `c4.c` 自身，当前约
+309 亿步。细节和许可证说明见 [docs/c4.md](docs/c4.md)。
 
 ### 小型 Forth 系统
 
