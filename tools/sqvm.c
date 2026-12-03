@@ -89,6 +89,7 @@ struct streamed_queue {
     uint32_t head;
     uint32_t tail;
     uint32_t count;
+    uint32_t high_water;
 };
 
 enum {
@@ -105,6 +106,9 @@ struct mp_core {
     uint32_t peer;
     uint32_t channel;
     uint64_t steps;
+    uint64_t send_waits;
+    uint64_t recv_waits;
+    uint64_t wakeups;
     int state;
 };
 
@@ -529,6 +533,8 @@ static void streamed_queue_push(struct streamed_queue *queue, uint32_t value)
     queue->values[queue->tail] = value;
     queue->tail = (queue->tail + 1) % queue->capacity;
     queue->count++;
+    if (queue->count > queue->high_water)
+        queue->high_water = queue->count;
 }
 
 static uint32_t streamed_queue_pop(struct streamed_queue *queue)
@@ -1050,6 +1056,9 @@ static int run_streamed_image(const struct image *img, int trace,
         streams[i].peer = 0;
         streams[i].channel = 0;
         streams[i].steps = 0;
+        streams[i].send_waits = 0;
+        streams[i].recv_waits = 0;
+        streams[i].wakeups = 0;
         streams[i].state = MP_RUNNABLE;
     }
     if (streamed.has_context && streamed.local_banks) {
@@ -1093,6 +1102,7 @@ static int run_streamed_image(const struct image *img, int trace,
                     streamed_queue_push(queue, stream->value);
                     stream->pc = stream->data_addr;
                     stream->state = MP_RUNNABLE;
+                    stream->wakeups++;
                     if (trace)
                         fprintf(stderr,
                                 "event=send-wake stream=%" PRIu32
@@ -1117,6 +1127,7 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = stream->value;
                         stream->state = MP_RUNNABLE;
+                        stream->wakeups++;
                         if (trace)
                             fprintf(stderr,
                                     "event=recv-wake stream=%" PRIu32
@@ -1188,6 +1199,7 @@ static int run_streamed_image(const struct image *img, int trace,
                     stream->channel = channel;
                     stream->data_addr = b;
                     stream->value = next_pc;
+                    stream->recv_waits++;
                     if (trace)
                         fprintf(stderr,
                                 "event=recv-wait stream=%" PRIu32
@@ -1225,6 +1237,7 @@ static int run_streamed_image(const struct image *img, int trace,
                     stream->channel = channel;
                     stream->data_addr = next_pc;
                     stream->value = va;
+                    stream->send_waits++;
                     if (trace)
                         fprintf(stderr,
                                 "event=send-wait stream=%" PRIu32
@@ -1302,10 +1315,24 @@ static int run_streamed_image(const struct image *img, int trace,
 
 done:
     if (show_stats) {
+        uint32_t max_queue_depth = 0;
         fprintf(stderr, "steps=%" PRIu64 "\n", steps);
         for (i = 0; i < stream_count; i++)
             fprintf(stderr, "stream=%" PRIu32 " stream-steps=%" PRIu64 "\n",
                     i, streams[i].steps);
+        for (i = 0; i < stream_count; i++)
+            fprintf(stderr,
+                    "stream=%" PRIu32
+                    " send-waits=%" PRIu64
+                    " recv-waits=%" PRIu64
+                    " wakeups=%" PRIu64 "\n",
+                    i, streams[i].send_waits, streams[i].recv_waits,
+                    streams[i].wakeups);
+        for (i = 0; i < queue_count; i++)
+            if (queues[i].high_water > max_queue_depth)
+                max_queue_depth = queues[i].high_water;
+        fprintf(stderr, "ipc-queue-high-water=%" PRIu32 "\n",
+                max_queue_depth);
     }
     for (i = 0; i < queue_count; i++)
         streamed_queue_destroy(&queues[i]);

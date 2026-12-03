@@ -789,6 +789,14 @@ if [ "$streamed_mp_backpressure_rc" -ne 42 ] ||
     cat "$tmp/streamed_mp_backpressure.err" >&2
     exit 1
 fi
+if ! grep -F -q \
+    "stream=1 send-waits=1 recv-waits=0 wakeups=1" \
+    "$tmp/streamed_mp_backpressure.err" ||
+   ! grep -F -q "ipc-queue-high-water=1" \
+       "$tmp/streamed_mp_backpressure.err"; then
+    echo "FAIL streamed-mp-backpressure: unexpected wait stats" >&2
+    exit 1
+fi
 set +e
 "$SQVM" run "$tmp/streamed_mp_backpressure.slexe" --trace \
     >/dev/null 2>"$tmp/streamed_mp_backpressure.trace"
@@ -818,7 +826,11 @@ if [ "$streamed_mp_fifo_rc" -ne 42 ] ||
     exit 1
 fi
 if ! grep -F -q "stream=0 stream-steps=6" "$tmp/streamed_mp_fifo.err" ||
-   ! grep -F -q "stream=1 stream-steps=4" "$tmp/streamed_mp_fifo.err"; then
+   ! grep -F -q "stream=1 stream-steps=4" "$tmp/streamed_mp_fifo.err" ||
+   ! grep -F -q "stream=1 send-waits=0 recv-waits=0 wakeups=0" \
+       "$tmp/streamed_mp_fifo.err" ||
+   ! grep -F -q "ipc-queue-high-water=2" \
+       "$tmp/streamed_mp_fifo.err"; then
     echo "FAIL streamed-mp-fifo: unexpected per-stream steps" >&2
     exit 1
 fi

@@ -410,9 +410,11 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `c=0xffffffff` 只停止当前 stream，`b=0xfffffffe` 退出整机。所有剩余 stream
 都在等待且一整轮没有进展时报告确定性 deadlock。
 
-`--stats` 除总 retired steps 外还输出每个 stream 的独立步数；`--trace` 会
-标记 send/recv wait、wake 和 halt 事件。mailbox/FIFO 调度问题因此可以直接
-从确定性 trace 定位，而不是只看总步数。
+`--stats` 除总 retired steps 和每 stream 步数外，还输出 `send-waits`、
+`recv-waits`、`wakeups` 以及全局 `ipc-queue-high-water`；`--trace` 会标记
+send/recv wait、wake 和 halt 事件，并在 IPC 事件中记录 channel。
+mailbox/FIFO 调度问题因此可以直接从确定性 trace 或统计行定位，而不是只看
+总步数。
 保留数据端口 `a=0xfffffff0` 把当前 stream 编号写入 `b`，用于共享代码内的
 角色分派；`streamed_mp_id.sq` 中 worker 读到 1、加 41 后发送 42。
 TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过该端口返回
