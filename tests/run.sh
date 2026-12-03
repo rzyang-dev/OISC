@@ -190,3 +190,10 @@ if [ "$banked" != "HiSC" ]; then
     exit 1
 fi
 echo "ok   banked.sq"
+
+"$SQVM" disasm "$tmp/banked.slexe" >"$tmp/banked.dis"
+if ! grep -q '^01:000000: subleq' "$tmp/banked.dis"; then
+    echo "FAIL banked-disasm: expected code-bank-1 instructions" >&2
+    exit 1
+fi
+echo "ok   banked-disasm"

@@ -373,6 +373,10 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             if (trace && b >= 0x00c00000u && b < 0x00c00020u)
                 fprintf(stderr, "  r%u <= %" PRIu32 "\n",
                         (b - 0x00c00000u) / 4, result);
+            if (trace && b == 0x00810008u)
+                fprintf(stderr, "  fp <= %08" PRIx32 "\n", result);
+            if (trace && b == 0x0081000cu)
+                fprintf(stderr, "  sp <= %08" PRIx32 "\n", result);
             signed_result = (int32_t)result;
             if (signed_result <= 0)
                 pc = c;
@@ -1182,6 +1186,43 @@ static void disasm(const struct image *img)
     }
 }
 
+static void disasm_banked(const struct image *img)
+{
+    const uint8_t *p = img->data;
+    const uint8_t *end = img->data + img->header.image_size;
+    uint32_t code_count = banked_u32(&p, end);
+    uint32_t data_count = banked_u32(&p, end);
+    uint32_t *sizes;
+    uint32_t i;
+    uint32_t j;
+
+    if (code_count == 0 || code_count > 256 || data_count > 256)
+        die("unsupported bank counts");
+    sizes = xmalloc((code_count + data_count) * sizeof(*sizes));
+    for (i = 0; i < code_count + data_count; i++)
+        sizes[i] = banked_u32(&p, end);
+    for (i = 0; i < code_count; i++) {
+        for (j = 0; j + 3 <= sizes[i]; j += 3) {
+            uint32_t a = sq_read32(p + (size_t)j * 4);
+            uint32_t b = sq_read32(p + (size_t)(j + 1) * 4);
+            uint32_t c = sq_read32(p + (size_t)(j + 2) * 4);
+            printf("%02" PRIx32 ":%06" PRIx32
+                   ": subleq %08" PRIx32 " %08" PRIx32
+                   " %08" PRIx32 "\n", i, j * 4, a, b, c);
+        }
+        p += (size_t)sizes[i] * 4;
+    }
+    for (i = 0; i < data_count; i++) {
+        printf("data %02" PRIx32 ":", i);
+        for (j = 0; j < sizes[code_count + i] && j < 16; j++)
+            printf(" %08" PRIx32,
+                   sq_read32(p + (size_t)j * 4));
+        putchar('\n');
+        p += (size_t)sizes[code_count + i] * 4;
+    }
+    free(sizes);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -1272,9 +1313,10 @@ int main(int argc, char **argv)
             return 2;
         }
         img = read_image(argv[2]);
-        if (img.header.model != SQ_MODEL_FLAT)
-            die("banked disassembly is not implemented");
-        disasm(&img);
+        if (img.header.model == SQ_MODEL_BANKED)
+            disasm_banked(&img);
+        else
+            disasm(&img);
         free(img.data);
         return 0;
     }

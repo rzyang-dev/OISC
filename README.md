@@ -237,6 +237,7 @@ virtual register r -> REG_BASE + 4*r
 - switch、do/while、goto 与逻辑短路
 - flat 汇编程序
 - banked 多代码流、多数据流程序
+- banked 反汇编输出
 
 ## 后续方向
 
