@@ -413,6 +413,15 @@ static void streamed_write32(const struct streamed_image *img, uint32_t addr,
     sq_write32(img->banks[bank].data + offset, value);
 }
 
+static void streamed_require_next(const struct streamed_image *img,
+                                  uint32_t bank, uint32_t offset,
+                                  uint32_t stream, uint32_t pc)
+{
+    if ((uint64_t)offset + 24u > img->banks[bank].size)
+        streamed_pc_error(stream, pc,
+                          "sequential instruction fetch out of range");
+}
+
 static void mp_require_data(uint32_t data_count, const uint32_t *data_sizes,
                             const uint32_t *data_perms, uint32_t addr,
                             uint32_t permission, uint32_t core, uint32_t pc,
@@ -925,6 +934,7 @@ static int run_streamed_image(const struct image *img, int trace)
             if (SQ_IS_MP_CHANNEL(a)) {
                 uint32_t source = SQ_MP_CHANNEL_CORE(a);
                 size_t slot;
+                streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (source >= stream_count)
                     streamed_pc_error(i, stream->pc,
                                       "receive source stream %" PRIu32
@@ -955,6 +965,7 @@ static int run_streamed_image(const struct image *img, int trace)
             if (SQ_IS_MP_CHANNEL(b)) {
                 uint32_t target = SQ_MP_CHANNEL_CORE(b);
                 size_t slot;
+                streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (target >= stream_count)
                     streamed_pc_error(i, stream->pc,
                                       "send target stream %" PRIu32
@@ -982,12 +993,14 @@ static int run_streamed_image(const struct image *img, int trace)
 
             if (a == SQ_IO_INPUT) {
                 int ch = getchar();
+                streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (ch == EOF)
                     ch = 0;
                 streamed_write32(&streamed, b, (uint32_t)ch, SQ_PERM_WRITE,
                                  i, stream->pc, "input");
                 stream->pc = next_pc;
             } else if (b == SQ_IO_OUTPUT) {
+                streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "output");
                 fputc((int)(va & 0xff), stdout);
@@ -1018,6 +1031,8 @@ static int run_streamed_image(const struct image *img, int trace)
                         stream->pc = c;
                     }
                 } else {
+                    streamed_require_next(&streamed, bank, offset, i,
+                                          stream->pc);
                     stream->pc = next_pc;
                 }
             }

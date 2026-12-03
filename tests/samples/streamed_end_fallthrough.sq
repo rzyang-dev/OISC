@@ -1,0 +1,13 @@
+; A bank-final instruction cannot fall through into the wrapped bank start.
+.model streamed
+.stream start
+
+.bank 0 12
+start:
+    subleq ONE, ZERO, -1
+
+.bank 1 8
+ONE:
+    .word 0
+ZERO:
+    .word 1

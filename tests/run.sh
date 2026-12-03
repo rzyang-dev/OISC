@@ -591,6 +591,11 @@ echo "ok   streamed-permissions"
 check_fail streamed-write-ro 1 "read-modify-write denied for bank 1" \
     "$SQVM" run "$tmp/streamed_write_ro.slexe"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_end_fallthrough.sq" \
+    -o "$tmp/streamed_end_fallthrough.slexe"
+check_fail streamed-end-fallthrough 1 "sequential instruction fetch out of range" \
+    "$SQVM" run "$tmp/streamed_end_fallthrough.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_mailbox.sq" \
     -o "$tmp/streamed_mp_mailbox.slexe"
 set +e
