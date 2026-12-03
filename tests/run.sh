@@ -852,11 +852,16 @@ upstream_tests="
     51_static
     52_unnamed_enum
     54_goto
+    55_lshift_type
+    61_integers
     64_macro_nesting
     67_macro_concat
     77_push_pop_macro
+    80_flexarray
     81_types
     82_attribs_position
+    86_memory-model
+    92_enum_bitfield
     103_implicit_memmove
     105_local_extern
     135_func_arg_struct_compare
