@@ -1,0 +1,76 @@
+# QEMU Front-End Evaluation
+
+## 结论
+
+当前阶段不实现独立 QEMU system target。
+
+`sqvm` 已经覆盖编译器验证最需要的部分：单步 trace、自修改代码、非对齐 32 位词、
+flat/banked 地址模型和 I/O。QEMU 前端在技术上可实现，但会增加一套 TCG 内存
+helper、机器模型、设备模型和构建目标，对当前 C 编译器正确性验证没有直接收益。
+
+## 当前机器契约
+
+flat 模型：
+
+- 字节寻址
+- 32 位小端词
+- 允许非对齐读写
+- 写入 4 个重叠字节
+- 12 字节一条 SUBLEQ
+- 允许自修改指令流
+
+banked 模型：
+
+- `bank << 24 | word_offset`
+- 多 code bank 与多 data bank
+- 输入、输出、退出使用保留地址
+
+## 可行的 QEMU 路径
+
+### 1. System-mode TCG target
+
+新增 `target/subleq` 和一台最小 machine：
+
+- CPU reset
+- flat RAM
+- 轮询 UART 或 MMIO console
+- halt/branch 到保留地址时停止机器
+
+TCG 实现需要把一条 SUBLEQ 展开为：
+
+1. 从 code address 读取 `a/b/c`
+2. 读取 `mem[a]` 与 `mem[b]`
+3. 计算 `mem[b] - mem[a]`
+4. 非对齐写回 32 位词
+5. 根据有符号结果选择 `c` 或 `pc + 12`
+
+难点不在算术，而在：
+
+- QEMU 新版 target 接口和 machine boilerplate
+- 非对齐重叠词访问
+- 自修改代码后的 translation-block invalidation
+- banked 模式作为第二个 CPU feature/machine
+- 从自定义 `.slexe` 加载内存映像
+
+### 2. 把 `.slexe` 翻译成现有 QEMU 机器
+
+可以先把 SUBLEQ 编译成 RISC-V 或 x86 解释器循环，再让 QEMU 执行。这条路较容易，
+但它验证的是翻译后的宿主程序，不再是“QEMU 直接执行 OISC”，研究价值较低。
+
+## 为什么暂缓
+
+- `sqvm` 的调试能力在自修改和间接寻址阶段更重要。
+- QEMU 不会自动发现 TCC `SValue`、调用 ABI 或重定位错误。
+- 当前每次 `make test` 都能在秒级覆盖 27 项行为，QEMU target 构建会使反馈变慢。
+- banked 多流模型还处于实验阶段，过早固化到 QEMU machine ABI 会限制设计。
+
+## 重启条件
+
+满足以下任一条件时再启动 QEMU 前端：
+
+1. SUBLEQ 后端能够自举编译 TinyCC。
+2. 需要运行完整 OS、驱动或跨机器启动测试。
+3. banked 多代码流/多数据流调度语义已经稳定。
+4. `sqvm` 性能成为大规模测试瓶颈。
+
+届时优先实现 flat system-mode target，再决定 banked 是否作为独立 CPU 模式。
