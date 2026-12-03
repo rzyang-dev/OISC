@@ -36,12 +36,14 @@ def make_case(rng, steps_per_stream):
                     "channel": channel,
                     "target": peer,
                     "value": value,
+                    "condition": rng.randrange(2),
                 })
             else:
                 bodies[stream].append({
                     "type": "recv",
                     "channel": channel,
                     "source": peer,
+                    "condition": rng.randrange(2),
                 })
 
     for stream in range(stream_count):
@@ -49,9 +51,11 @@ def make_case(rng, steps_per_stream):
         for _ in range(loop_counts[stream]):
             expanded.append({"type": "nop"})
             for op in bodies[stream]:
-                expanded.append(dict(op))
-                if op["type"] == "recv":
-                    expanded.append({"type": "out"})
+                expanded.append({"type": "nop"})
+                if op["condition"]:
+                    expanded.append(dict(op))
+                    if op["type"] == "recv":
+                        expanded.append({"type": "out"})
             expanded.append({"type": "nop"})
         expanded.append({"type": "nop"})
         expanded.append({
@@ -90,19 +94,27 @@ def make_source(bodies, loop_counts, capacities):
         ])
         values = []
         got = []
+        conditions = []
         lines.append(
             f"    subleq S{stream}_ONE, S{stream}_COUNTER, "
             f"S{stream}_LOOP_EXIT"
         )
-        for op in bodies[stream]:
-            if op["type"] == "send":
+        for index, op in enumerate(bodies[stream]):
+            condition_index = len(conditions)
+            conditions.append(op["condition"])
+            lines.append(
+                f"    subleq S{stream}_ZERO, "
+                f"COND_{stream}_{condition_index}, "
+                f"SKIP_{stream}_{index}"
+            )
+            if op["condition"] and op["type"] == "send":
                 value_index = len(values)
                 values.append(op["value"])
                 lines.append(
                     f"    subleq VALUE_{stream}_{value_index}, "
                     f"0x{channel_addr(op['channel'], op['target']):08x}"
                 )
-            else:
+            elif op["condition"]:
                 got_index = len(got)
                 got.append(got_index)
                 lines.extend([
@@ -111,6 +123,7 @@ def make_source(bodies, loop_counts, capacities):
                     f"GOT_{stream}_{got_index}",
                     f"    subleq GOT_{stream}_{got_index}, -1",
                 ])
+            lines.append(f"SKIP_{stream}_{index}:")
         lines.extend([
             f"    subleq S{stream}_ZERO, S{stream}_ZERO, s{stream}",
             f"S{stream}_LOOP_EXIT:",
@@ -135,6 +148,11 @@ def make_source(bodies, loop_counts, capacities):
             lines.extend([
                 f"VALUE_{stream}_{index}:",
                 f"    .word 0x{value:08x}",
+            ])
+        for index, condition in enumerate(conditions):
+            lines.extend([
+                f"COND_{stream}_{index}:",
+                f"    .word {condition}",
             ])
         for index in got:
             lines.extend([
