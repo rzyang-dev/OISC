@@ -19,10 +19,12 @@ CHANNEL_COUNT = 4
 
 
 def make_case(rng, steps_per_stream):
-    ops = [[], []]
-    for stream in range(2):
-        peer = 1 - stream
+    stream_count = rng.randint(2, 4)
+    ops = [[] for _ in range(stream_count)]
+    for stream in range(stream_count):
+        peers = [peer for peer in range(stream_count) if peer != stream]
         for _ in range(steps_per_stream):
+            peer = rng.choice(peers)
             channel = rng.randrange(CHANNEL_COUNT)
             if rng.randrange(2):
                 value = rng.choice(BOUNDARY_VALUES) \
@@ -44,10 +46,12 @@ def make_case(rng, steps_per_stream):
         })
 
     capacities = {}
-    for source in range(2):
-        target = 1 - source
-        for channel in range(CHANNEL_COUNT):
-            capacities[(channel, source, target)] = rng.randint(1, 3)
+    for source in range(stream_count):
+        for target in range(stream_count):
+            if source == target:
+                continue
+            for channel in range(CHANNEL_COUNT):
+                capacities[(channel, source, target)] = rng.randint(1, 3)
     return ops, capacities
 
 
@@ -56,16 +60,15 @@ def channel_addr(channel, stream):
 
 
 def make_source(ops, capacities):
-    lines = [
-        ".model streamed",
-        ".stream s0",
-        ".stream s1",
-    ]
+    stream_count = len(ops)
+    lines = [".model streamed"]
+    for stream in range(stream_count):
+        lines.append(f".stream s{stream}")
     for (channel, source, target), capacity in sorted(capacities.items()):
         lines.append(
             f".queue {source} {target} {capacity} {channel}"
         )
-    for stream in range(2):
+    for stream in range(stream_count):
         lines.extend([
             "",
             f".bank {stream} 4096",
@@ -116,22 +119,23 @@ def make_source(ops, capacities):
 
 
 def reference_run(ops, capacities):
+    stream_count = len(ops)
     queues = {
         key: collections.deque()
         for key in capacities
     }
     stream_ops = [list(stream) for stream in ops]
-    pcs = [0, 0]
-    states = ["runnable", "runnable"]
-    waiting = [None, None]
-    received_values = [None, None]
+    pcs = [0] * stream_count
+    states = ["runnable"] * stream_count
+    waiting = [None] * stream_count
+    received_values = [None] * stream_count
     stdout = []
     steps = 0
-    alive = 2
+    alive = stream_count
 
     while alive > 0:
         progress = False
-        for stream in range(2):
+        for stream in range(stream_count):
             if states[stream] == "halted":
                 continue
             if states[stream] == "waiting_send":

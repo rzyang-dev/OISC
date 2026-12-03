@@ -228,7 +228,8 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 `tests/fuzz_mailbox.py` 随机生成 1..12 条消息、容量 1..6 的 FIFO，逐字节
 比对消费者输出，并检查两个 stream 都真正推进；`make fuzz` 默认跑 24 个 seed。
 `tests/fuzz_scheduler.py` 用独立 Python round-robin 参考模型随机生成
-send/recv/output/halt/exit 序列，并比较退出码、stdout、总步数和 deadlock。
+2..4 个 stream 的 send/recv/output/halt/exit 序列，并比较退出码、stdout、
+总步数和 deadlock。
 `stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
 调用，也会验证越界 target 在 VM 中确定性报错。
 `wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 可把 C mailbox

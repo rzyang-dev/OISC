@@ -75,10 +75,9 @@ mailbox barrier 验证一个 stream 写数组、另一个 stream 读取；
 ### 3. 调度与 IPC 参考模型（基础版本已实现）
 
 `fuzz_scheduler.py` 已提供独立 Python round-robin 调度器，随机生成 send、
-recv、output、halt、exit 和逐 channel 容量，并比较退出码、stdout、总步数
-以及 deadlock。下一阶段可以扩展为：
+recv、output、halt、exit 和逐 channel 容量，支持随机 2..4 个 stream，
+并比较退出码、stdout、总步数以及 deadlock。下一阶段可以扩展为：
 
-- 2..4 个 stream。
 - 有限循环和条件分支。
 - 同步比较每流步数、等待次数、唤醒次数和高水位。
 - 对 deadlock 用例比较等待方向，而不只比较退出码。
