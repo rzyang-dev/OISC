@@ -1,0 +1,44 @@
+; Classic flat SUBLEQ: write bytes through output port -1.
+.entry _start
+
+_start:
+    subleq H, -1
+    subleq e, -1
+    subleq l, -1
+    subleq l2, -1
+    subleq o, -1
+    subleq nl, -1
+    subleq Z, Z, -1
+
+Z:
+    .word 0
+H:
+    .byte 72
+    .byte 0
+    .byte 0
+    .byte 0
+e:
+    .byte 101
+    .byte 0
+    .byte 0
+    .byte 0
+l:
+    .byte 108
+    .byte 0
+    .byte 0
+    .byte 0
+l2:
+    .byte 108
+    .byte 0
+    .byte 0
+    .byte 0
+o:
+    .byte 111
+    .byte 0
+    .byte 0
+    .byte 0
+nl:
+    .byte 10
+    .byte 0
+    .byte 0
+    .byte 0

@@ -1,0 +1,1247 @@
+#include <errno.h>
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "subleq.h"
+
+struct image {
+    struct sq_header header;
+    uint8_t *data;
+};
+
+struct patch {
+    size_t offset;
+    char *expr;
+};
+
+struct symbol {
+    char *name;
+    uint32_t value;
+};
+
+struct symbols {
+    struct symbol *items;
+    size_t count;
+    size_t capacity;
+};
+
+struct bank {
+    uint32_t *words;
+    size_t count;
+    size_t capacity;
+    size_t declared;
+};
+
+struct banked_patch {
+    int data;
+    unsigned bank;
+    size_t offset;
+    char *expr;
+};
+
+static void die(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    fputs("sqvm: ", stderr);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    exit(1);
+}
+
+static void *xmalloc(size_t size)
+{
+    void *p = malloc(size ? size : 1);
+    if (!p)
+        die("out of memory");
+    return p;
+}
+
+static void *xrealloc(void *p, size_t size)
+{
+    p = realloc(p, size ? size : 1);
+    if (!p)
+        die("out of memory");
+    return p;
+}
+
+static char *xstrdup(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *p = xmalloc(n);
+    memcpy(p, s, n);
+    return p;
+}
+
+static void usage(FILE *out)
+{
+    fputs(
+        "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
+        "       sqvm run INPUT.slexe [--trace] [--memory BYTES]\n"
+        "       sqvm run-source INPUT.sq [--trace]\n"
+        "       sqvm disasm INPUT.slexe\n"
+        "\n"
+        "SUBLEQ programs are byte-addressed. Instructions and data are\n"
+        "32-bit little-endian words, and unaligned word access is defined.\n",
+        out);
+}
+
+static void read_exact(FILE *f, void *buf, size_t size, const char *what)
+{
+    if (fread(buf, 1, size, f) != size)
+        die("short read from %s", what);
+}
+
+static void write_exact(FILE *f, const void *buf, size_t size, const char *what)
+{
+    if (fwrite(buf, 1, size, f) != size)
+        die("short write to %s", what);
+}
+
+static struct image read_image(const char *path)
+{
+    struct image img;
+    FILE *f = fopen(path, "rb");
+    long end;
+
+    if (!f)
+        die("cannot open '%s': %s", path, strerror(errno));
+    memset(&img, 0, sizeof(img));
+    read_exact(f, &img.header, sizeof(img.header), path);
+    if (memcmp(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE) != 0)
+        die("'%s' is not a SUBLEQ image", path);
+    if (img.header.version != SQ_VERSION)
+        die("unsupported image version %" PRIu32, img.header.version);
+    if (img.header.model != SQ_MODEL_FLAT &&
+        img.header.model != SQ_MODEL_BANKED)
+        die("unsupported image model %" PRIu32, img.header.model);
+    if (img.header.model == SQ_MODEL_FLAT &&
+        img.header.image_size > img.header.memory_size)
+        die("image does not fit in its declared memory");
+    if (img.header.model == SQ_MODEL_FLAT &&
+        img.header.memory_size < SQ_DEFAULT_MEMORY_SIZE)
+        img.header.memory_size = SQ_DEFAULT_MEMORY_SIZE;
+    if (fseek(f, 0, SEEK_END) != 0)
+        die("cannot seek '%s'", path);
+    end = ftell(f);
+    if (end < 0 || (uint64_t)end != sizeof(img.header) + img.header.image_size)
+        die("image size does not match header");
+    if (fseek(f, (long)sizeof(img.header), SEEK_SET) != 0)
+        die("cannot seek '%s'", path);
+    img.data = xmalloc(img.header.image_size);
+    read_exact(f, img.data, img.header.image_size, path);
+    fclose(f);
+    return img;
+}
+
+static void write_image(const char *path, const struct image *img)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        die("cannot create '%s': %s", path, strerror(errno));
+    write_exact(f, &img->header, sizeof(img->header), path);
+    write_exact(f, img->data, img->header.image_size, path);
+    if (fclose(f) != 0)
+        die("cannot close '%s'", path);
+}
+
+static uint32_t mem_read32(const uint8_t *mem, uint32_t addr)
+{
+    return sq_read32(mem + addr);
+}
+
+static void mem_write32(uint8_t *mem, uint32_t addr, uint32_t value)
+{
+    sq_write32(mem + addr, value);
+}
+
+static uint32_t banked_u32(const uint8_t **pp, const uint8_t *end)
+{
+    uint32_t v;
+    if ((size_t)(end - *pp) < 4)
+        die("truncated banked image header");
+    v = sq_read32(*pp);
+    *pp += 4;
+    return v;
+}
+
+static int run_banked_image(const struct image *img, int trace)
+{
+    const uint8_t *p = img->data;
+    const uint8_t *end = img->data + img->header.image_size;
+    uint32_t code_count, data_count;
+    uint32_t *code_sizes = NULL, *data_sizes = NULL;
+    uint32_t **code = NULL, **data = NULL;
+    uint32_t pc = img->header.entry;
+    uint64_t steps = 0;
+    int rc = 0;
+    uint32_t i, j;
+
+    code_count = banked_u32(&p, end);
+    data_count = banked_u32(&p, end);
+    if (code_count == 0 || code_count > 256 || data_count > 256)
+        die("unsupported bank counts");
+    code_sizes = xmalloc(code_count * sizeof(*code_sizes));
+    data_sizes = xmalloc((data_count ? data_count : 1) * sizeof(*data_sizes));
+    code = xmalloc(code_count * sizeof(*code));
+    data = xmalloc((data_count ? data_count : 1) * sizeof(*data));
+    for (i = 0; i < code_count; i++)
+        code_sizes[i] = banked_u32(&p, end);
+    for (i = 0; i < data_count; i++)
+        data_sizes[i] = banked_u32(&p, end);
+    for (i = 0; i < code_count; i++) {
+        size_t bytes = (size_t)code_sizes[i] * 4;
+        if ((size_t)(end - p) < bytes)
+            die("truncated code bank");
+        code[i] = xmalloc(bytes ? bytes : 4);
+        for (j = 0; j < code_sizes[i]; j++)
+            code[i][j] = sq_read32(p + (size_t)j * 4);
+        p += bytes;
+    }
+    for (i = 0; i < data_count; i++) {
+        size_t bytes = (size_t)data_sizes[i] * 4;
+        if ((size_t)(end - p) < bytes)
+            die("truncated data bank");
+        data[i] = xmalloc(bytes ? bytes : 4);
+        for (j = 0; j < data_sizes[i]; j++)
+            data[i][j] = sq_read32(p + (size_t)j * 4);
+        p += bytes;
+    }
+    if (p != end)
+        die("trailing bytes in banked image");
+
+    while (pc != SQ_IO_INPUT) {
+        uint32_t cb = SQ_BANK(pc);
+        uint32_t co = SQ_OFFSET(pc);
+        uint32_t a, b, c, va, vb, result;
+
+        if (cb >= code_count || co + 3 > code_sizes[cb])
+            die("banked pc out of range: %08" PRIx32, pc);
+        a = code[cb][co];
+        b = code[cb][co + 1];
+        c = code[cb][co + 2];
+        if (trace)
+            fprintf(stderr, "%10" PRIu64 " pc=%02" PRIx32 ":%06" PRIx32
+                    " a=%08" PRIx32 " b=%08" PRIx32
+                    " c=%08" PRIx32 "\n", steps, cb, co, a, b, c);
+
+        if (a == SQ_IO_INPUT) {
+            uint32_t db = SQ_BANK(b), bo = SQ_OFFSET(b);
+            int ch = getchar();
+            if (ch == EOF)
+                ch = 0;
+            if (db >= data_count || bo >= data_sizes[db])
+                die("input destination out of range");
+            data[db][bo] = (uint32_t)ch;
+            pc = SQ_ADDR(cb, co + 3);
+        } else if (b == SQ_IO_OUTPUT) {
+            uint32_t db = SQ_BANK(a), ao = SQ_OFFSET(a);
+            if (db >= data_count || ao >= data_sizes[db])
+                die("output source out of range");
+            fputc((int)(data[db][ao] & 0xff), stdout);
+            pc = SQ_ADDR(cb, co + 3);
+        } else if (b == SQ_IO_EXIT) {
+            uint32_t db = SQ_BANK(a), ao = SQ_OFFSET(a);
+            if (db >= data_count || ao >= data_sizes[db])
+                die("exit source out of range");
+            rc = (int)(data[db][ao] & 0xff);
+            goto done;
+        } else {
+            uint32_t ab = SQ_BANK(a), ao = SQ_OFFSET(a);
+            uint32_t bb = SQ_BANK(b), bo = SQ_OFFSET(b);
+            if (ab >= data_count || ao >= data_sizes[ab] ||
+                bb >= data_count || bo >= data_sizes[bb])
+                die("data operand out of range");
+            va = data[ab][ao];
+            vb = data[bb][bo];
+            result = vb - va;
+            data[bb][bo] = result;
+            if ((int32_t)result <= 0)
+                pc = c;
+            else
+                pc = SQ_ADDR(cb, co + 3);
+        }
+        steps++;
+        if (steps > UINT64_C(1000000000))
+            die("instruction limit reached");
+    }
+
+done:
+    for (i = 0; i < code_count; i++)
+        free(code[i]);
+    for (i = 0; i < data_count; i++)
+        free(data[i]);
+    free(code);
+    free(data);
+    free(code_sizes);
+    free(data_sizes);
+    return rc;
+}
+
+static int run_image(const struct image *img, int trace, uint32_t memory_size)
+{
+    uint8_t *mem;
+    uint32_t pc = img->header.entry;
+    uint64_t steps = 0;
+
+    if (img->header.model == SQ_MODEL_BANKED)
+        return run_banked_image(img, trace);
+    if (memory_size < img->header.memory_size)
+        memory_size = img->header.memory_size;
+    if (memory_size < img->header.image_size)
+        die("memory is smaller than image");
+    mem = calloc(1, memory_size);
+    if (!mem)
+        die("cannot allocate %" PRIu32 " bytes of memory", memory_size);
+    memcpy(mem, img->data, img->header.image_size);
+
+    while (pc != SQ_IO_INPUT) {
+        uint32_t a, b, c, va, vb, result;
+        int32_t signed_result;
+
+        if ((uint64_t)pc + 12 > memory_size)
+            die("pc out of range at 0x%08" PRIx32, pc);
+        a = mem_read32(mem, pc);
+        b = mem_read32(mem, pc + 4);
+        c = mem_read32(mem, pc + 8);
+
+        if (trace) {
+            fprintf(stderr, "%10" PRIu64 " pc=%08" PRIx32
+                    " a=%08" PRIx32 " b=%08" PRIx32
+                    " c=%08" PRIx32 "\n", steps, pc, a, b, c);
+        }
+
+        if (a == SQ_IO_INPUT) {
+            int ch = getchar();
+            if (ch == EOF)
+                ch = 0;
+            if ((uint64_t)b + 4 > memory_size)
+                die("input destination out of range at 0x%08" PRIx32, b);
+            mem_write32(mem, b, (uint32_t)ch);
+            pc += 12;
+        } else if (b == SQ_IO_OUTPUT) {
+            if ((uint64_t)a + 4 > memory_size)
+                die("output source out of range at 0x%08" PRIx32, a);
+            fputc((int)(mem_read32(mem, a) & 0xff), stdout);
+            pc += 12;
+        } else if (b == SQ_IO_EXIT) {
+            if ((uint64_t)a + 4 > memory_size)
+                die("exit source out of range at 0x%08" PRIx32, a);
+            result = mem_read32(mem, a) & 0xff;
+            if (trace)
+                fprintf(stderr, "exit: source=%08" PRIx32
+                        " value=%" PRIu32 "\n", a, result);
+            free(mem);
+            return (int)result;
+        } else {
+            if ((uint64_t)a + 4 > memory_size ||
+                (uint64_t)b + 4 > memory_size)
+                die("memory operand out of range at pc 0x%08" PRIx32, pc);
+            va = mem_read32(mem, a);
+            vb = mem_read32(mem, b);
+            result = vb - va;
+            mem_write32(mem, b, result);
+            if (trace && b >= 0x00c00000u && b < 0x00c00020u)
+                fprintf(stderr, "  r%u <= %" PRIu32 "\n",
+                        (b - 0x00c00000u) / 4, result);
+            signed_result = (int32_t)result;
+            if (signed_result <= 0)
+                pc = c;
+            else
+                pc += 12;
+        }
+        steps++;
+        if (steps > UINT64_C(1000000000))
+            die("instruction limit reached");
+    }
+    free(mem);
+    return 0;
+}
+
+static void skip_space(const char **pp)
+{
+    while (**pp == ' ' || **pp == '\t')
+        (*pp)++;
+}
+
+static char *trim(char *s)
+{
+    char *end;
+    while (*s == ' ' || *s == '\t')
+        s++;
+    end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' ||
+                       end[-1] == '\r' || end[-1] == '\n'))
+        *--end = 0;
+    return s;
+}
+
+static void syms_add(struct symbols *syms, const char *name, uint32_t value)
+{
+    size_t i;
+    for (i = 0; i < syms->count; i++) {
+        if (strcmp(syms->items[i].name, name) == 0)
+            die("duplicate label '%s'", name);
+    }
+    if (syms->count == syms->capacity) {
+        syms->capacity = syms->capacity ? syms->capacity * 2 : 32;
+        syms->items = xrealloc(syms->items,
+                               syms->capacity * sizeof(syms->items[0]));
+    }
+    syms->items[syms->count].name = xstrdup(name);
+    syms->items[syms->count].value = value;
+    syms->count++;
+}
+
+static int syms_find(const struct symbols *syms, const char *name,
+                     uint32_t *value)
+{
+    size_t i;
+    for (i = 0; i < syms->count; i++) {
+        if (strcmp(syms->items[i].name, name) == 0) {
+            *value = syms->items[i].value;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int64_t eval_expr(const struct symbols *syms, const char *expr)
+{
+    char op = 0;
+    const char *q;
+    const char *colon;
+    char left[128], right[128];
+    size_t n;
+    int64_t a, b;
+
+    while (*expr == ' ' || *expr == '\t')
+        expr++;
+    if (*expr == '-' || *expr == '+') {
+        char *end;
+        int64_t v;
+        errno = 0;
+        v = strtoll(expr, &end, 0);
+        if (!errno && *end == 0)
+            return v;
+    }
+    colon = strchr(expr, ':');
+    if (colon) {
+        char bankbuf[64];
+        size_t n = (size_t)(colon - expr);
+        unsigned long bank;
+        char *end;
+        if (n == 0 || n >= sizeof(bankbuf))
+            die("bad banked address '%s'", expr);
+        memcpy(bankbuf, expr, n);
+        bankbuf[n] = 0;
+        bank = strtoul(bankbuf, &end, 0);
+        if (*end || bank > 255)
+            die("bad bank number '%s'", bankbuf);
+        return (int64_t)SQ_ADDR(bank, (uint32_t)eval_expr(syms, colon + 1));
+    }
+    for (q = expr; *q && *q != '+' && *q != '-'; q++)
+        ;
+    n = (size_t)(q - expr);
+    if (n == 0 || n >= sizeof(left))
+        die("bad expression '%s'", expr);
+    memcpy(left, expr, n);
+    left[n] = 0;
+    op = *q;
+    if (op) {
+        snprintf(right, sizeof(right), "%s", q + 1);
+        a = eval_expr(syms, left);
+        b = eval_expr(syms, right);
+        return op == '+' ? a + b : a - b;
+    }
+    {
+        uint32_t symbol_value;
+        if (syms_find(syms, left, &symbol_value)) {
+            a = symbol_value;
+        } else {
+        char *end;
+        errno = 0;
+        a = strtoll(left, &end, 0);
+        if (errno || *end)
+            die("unknown symbol or bad number '%s'", left);
+        }
+    }
+    return a;
+}
+
+static void buffer_reserve(uint8_t **data, size_t *capacity, size_t need)
+{
+    if (need <= *capacity)
+        return;
+    while (*capacity < need)
+        *capacity = *capacity ? *capacity * 2 : 4096;
+    *data = xrealloc(*data, *capacity);
+}
+
+static void emit_word(uint8_t **data, size_t *size, size_t *capacity,
+                      uint32_t value)
+{
+    buffer_reserve(data, capacity, *size + 4);
+    sq_write32(*data + *size, value);
+    *size += 4;
+}
+
+static void add_patch(struct patch **patches, size_t *count, size_t *capacity,
+                      size_t offset, const char *expr)
+{
+    if (*count == *capacity) {
+        *capacity = *capacity ? *capacity * 2 : 32;
+        *patches = xrealloc(*patches,
+                            *capacity * sizeof((*patches)[0]));
+    }
+    (*patches)[*count].offset = offset;
+    (*patches)[*count].expr = xstrdup(expr);
+    (*count)++;
+}
+
+static int is_ident_start(int c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           c == '_' || c == '.';
+}
+
+static void parse_instruction_line(const char *s, uint32_t pc,
+                                   uint8_t **data, size_t *size,
+                                   size_t *capacity,
+                                   struct patch **patches,
+                                   size_t *patch_count,
+                                   size_t *patch_capacity)
+{
+    char operand[3][128];
+    int count = 0;
+    const char *p = s + strlen("subleq");
+    int i;
+
+    while (count < 3) {
+        size_t n;
+        const char *q;
+        skip_space(&p);
+        if (*p == ',' ) {
+            p++;
+            skip_space(&p);
+        }
+        if (!*p)
+            break;
+        q = p;
+        while (*q && *q != ',' && *q != ' ' && *q != '\t')
+            q++;
+        n = (size_t)(q - p);
+        if (n == 0 || n >= sizeof(operand[0]))
+            die("bad operand at pc 0x%08" PRIx32, pc);
+        memcpy(operand[count], p, n);
+        operand[count][n] = 0;
+        count++;
+        p = q;
+    }
+    skip_space(&p);
+    if (*p && *p != ';')
+        die("extra text after instruction at pc 0x%08" PRIx32, pc);
+    if (count < 2)
+        die("instruction needs at least two operands at pc 0x%08" PRIx32, pc);
+    if (count == 2)
+        snprintf(operand[2], sizeof(operand[2]), "0x%" PRIx32, pc + 12);
+    for (i = 0; i < 3; i++) {
+        char *end;
+        int64_t v;
+        errno = 0;
+        v = strtoll(operand[i], &end, 0);
+        if (!errno && *end == 0)
+            emit_word(data, size, capacity, (uint32_t)v);
+        else {
+            size_t off = *size;
+            emit_word(data, size, capacity, 0);
+            add_patch(patches, patch_count, patch_capacity, off, operand[i]);
+        }
+    }
+}
+
+static struct image assemble_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t line_cap = 0;
+    ssize_t line_len;
+    uint8_t *data = NULL;
+    size_t size = 0, capacity = 0;
+    struct symbols syms = {0};
+    struct patch *patches = NULL;
+    size_t patch_count = 0, patch_capacity = 0;
+    uint32_t entry = 0;
+    int have_entry = 0;
+    char *entry_expr = NULL;
+    struct image img;
+    uint32_t memory_size = SQ_DEFAULT_MEMORY_SIZE;
+
+    if (!f)
+        die("cannot open '%s': %s", path, strerror(errno));
+
+    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        char *colon;
+        (void)line_len;
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (!*s)
+            continue;
+
+        colon = strchr(s, ':');
+        if (colon) {
+            char *name_end = colon;
+            char *name_start = s;
+            char saved;
+            while (name_end > name_start &&
+                   (name_end[-1] == ' ' || name_end[-1] == '\t'))
+                name_end--;
+            saved = *name_end;
+            *name_end = 0;
+            if (!is_ident_start((unsigned char)*name_start))
+                die("bad label '%s'", name_start);
+            syms_add(&syms, name_start, (uint32_t)size);
+            *name_end = saved;
+            s = trim(colon + 1);
+            if (!*s)
+                continue;
+        }
+
+        if (strncmp(s, "subleq", 6) == 0 &&
+            (s[6] == 0 || s[6] == ' ' || s[6] == '\t' || s[6] == ',')) {
+            parse_instruction_line(s, (uint32_t)size, &data, &size,
+                                   &capacity, &patches, &patch_count,
+                                   &patch_capacity);
+        } else if (strncmp(s, ".entry", 6) == 0) {
+            const char *p = s + 6;
+            char expr[128];
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            free(entry_expr);
+            entry_expr = xstrdup(trim(expr));
+            have_entry = 1;
+        } else if (strncmp(s, ".org", 4) == 0) {
+            const char *p = s + 4;
+            uint32_t v;
+            char expr[128];
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            v = (uint32_t)eval_expr(&syms, trim(expr));
+            if (v < size)
+                die(".org cannot move backwards");
+            buffer_reserve(&data, &capacity, v);
+            memset(data + size, 0, v - size);
+            size = v;
+        } else if (strncmp(s, ".align", 6) == 0) {
+            const char *p = s + 6;
+            char expr[128];
+            uint32_t align;
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            align = (uint32_t)eval_expr(&syms, trim(expr));
+            if (align == 0 || (align & (align - 1)))
+                die(".align needs a power of two");
+            while (size & (align - 1))
+                emit_word(&data, &size, &capacity, 0);
+        } else if (strncmp(s, ".space", 6) == 0) {
+            const char *p = s + 6;
+            char expr[128];
+            uint32_t bytes;
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            bytes = (uint32_t)eval_expr(&syms, trim(expr));
+            buffer_reserve(&data, &capacity, size + bytes);
+            memset(data + size, 0, bytes);
+            size += bytes;
+        } else if (strncmp(s, ".word", 5) == 0) {
+            const char *p = s + 5;
+            for (;;) {
+                char expr[128];
+                const char *q;
+                size_t n;
+                char *end;
+                int64_t v;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    continue;
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',')
+                    q++;
+                n = (size_t)(q - p);
+                while (n && (p[n - 1] == ' ' || p[n - 1] == '\t'))
+                    n--;
+                if (n == 0 || n >= sizeof(expr))
+                    die("bad .word expression");
+                memcpy(expr, p, n);
+                expr[n] = 0;
+                errno = 0;
+                v = strtoll(expr, &end, 0);
+                if (!errno && *end == 0)
+                    emit_word(&data, &size, &capacity, (uint32_t)v);
+                else {
+                    size_t off = size;
+                    emit_word(&data, &size, &capacity, 0);
+                    add_patch(&patches, &patch_count, &patch_capacity,
+                              off, expr);
+                }
+                p = q;
+            }
+        } else if (strncmp(s, ".byte", 5) == 0) {
+            const char *p = s + 5;
+            for (;;) {
+                char expr[64];
+                const char *q;
+                size_t n;
+                int64_t v;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    continue;
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',')
+                    q++;
+                n = (size_t)(q - p);
+                snprintf(expr, sizeof(expr), "%.*s", (int)n, p);
+                v = eval_expr(&syms, trim(expr));
+                buffer_reserve(&data, &capacity, size + 1);
+                data[size++] = (uint8_t)v;
+                p = q;
+            }
+        } else if (strncmp(s, ".string", 7) == 0 ||
+                   strncmp(s, ".asciz", 6) == 0 ||
+                   strncmp(s, ".ascii", 6) == 0) {
+            int zero = s[1] != 'a';
+            const char *p = strchr(s, '"');
+            char *q;
+            if (!p)
+                die("missing string literal");
+            p++;
+            q = strrchr(p, '"');
+            if (!q)
+                die("unterminated string literal");
+            while (p < q) {
+                int c = (unsigned char)*p++;
+                if (c == '\\' && p < q) {
+                    c = (unsigned char)*p++;
+                    if (c == 'n') c = '\n';
+                    else if (c == 'r') c = '\r';
+                    else if (c == 't') c = '\t';
+                    else if (c == '0') c = 0;
+                }
+                buffer_reserve(&data, &capacity, size + 1);
+                data[size++] = (uint8_t)c;
+            }
+            if (zero) {
+                buffer_reserve(&data, &capacity, size + 1);
+                data[size++] = 0;
+            }
+        } else if (strncmp(s, ".model", 6) == 0) {
+            const char *p = s + 6;
+            skip_space(&p);
+            if (strcmp(p, "flat") != 0)
+                die("only .model flat is supported by sqvm asm");
+        } else if (strncmp(s, ".memory", 7) == 0) {
+            const char *p = s + 7;
+            char expr[128];
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            memory_size = (uint32_t)eval_expr(&syms, trim(expr));
+        } else {
+            die("unknown directive or instruction: %s", s);
+        }
+    }
+    fclose(f);
+    free(line);
+
+    for (size_t i = 0; i < patch_count; i++) {
+        uint32_t v = (uint32_t)eval_expr(&syms, patches[i].expr);
+        sq_write32(data + patches[i].offset, v);
+        free(patches[i].expr);
+    }
+    free(patches);
+    if (have_entry)
+        entry = (uint32_t)eval_expr(&syms, entry_expr);
+    free(entry_expr);
+    for (size_t i = 0; i < syms.count; i++)
+        free(syms.items[i].name);
+    free(syms.items);
+
+    if (!have_entry && size >= 12)
+        entry = 0;
+    if (size > memory_size)
+        memory_size = (uint32_t)((size + 4095u) & ~4095u);
+    memset(&img, 0, sizeof(img));
+    memcpy(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
+    img.header.version = SQ_VERSION;
+    img.header.model = SQ_MODEL_FLAT;
+    img.header.entry = entry;
+    img.header.image_size = (uint32_t)size;
+    img.header.memory_size = memory_size;
+    img.data = data;
+    return img;
+}
+
+static void bank_reserve(struct bank *b, size_t need)
+{
+    if (need <= b->capacity)
+        return;
+    while (b->capacity < need)
+        b->capacity = b->capacity ? b->capacity * 2 : 64;
+    b->words = xrealloc(b->words, b->capacity * sizeof(b->words[0]));
+}
+
+static void bank_add_patch(struct banked_patch **patches, size_t *count,
+                           size_t *capacity, int data, unsigned bank,
+                           size_t offset, const char *expr)
+{
+    if (*count == *capacity) {
+        *capacity = *capacity ? *capacity * 2 : 32;
+        *patches = xrealloc(*patches,
+                            *capacity * sizeof((*patches)[0]));
+    }
+    (*patches)[*count].data = data;
+    (*patches)[*count].bank = bank;
+    (*patches)[*count].offset = offset;
+    (*patches)[*count].expr = xstrdup(expr);
+    (*count)++;
+}
+
+static void banked_emit_word(struct bank *banks, int data, unsigned bank,
+                             uint32_t value)
+{
+    struct bank *b;
+    if (bank > 255)
+        die("bank number out of range");
+    b = &banks[(data ? 256 : 0) + bank];
+    bank_reserve(b, b->count + 1);
+    b->words[b->count++] = value;
+}
+
+static struct image assemble_banked_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t line_cap = 0;
+    ssize_t line_len;
+    struct bank banks[512] = {{0}};
+    struct symbols syms = {0};
+    struct banked_patch *patches = NULL;
+    size_t patch_count = 0, patch_capacity = 0;
+    int kind = -1;
+    unsigned current_bank = 0;
+    unsigned max_code = 0, max_data = 0;
+    char *entry_expr = NULL;
+    uint32_t entry = 0;
+    struct image img;
+    size_t payload_size;
+    uint8_t *payload;
+    size_t pos = 0;
+    unsigned i;
+
+    if (!f)
+        die("cannot open '%s': %s", path, strerror(errno));
+    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        char *colon;
+        (void)line_len;
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (!*s)
+            continue;
+
+        colon = strchr(s, ':');
+        {
+            char *space = strpbrk(s, " \t");
+            if (colon && (!space || colon < space)) {
+            char *name_end = colon;
+            char *name_start = s;
+            char saved;
+            if (kind < 0)
+                die("label '%s' outside a bank", name_start);
+            while (name_end > name_start &&
+                   (name_end[-1] == ' ' || name_end[-1] == '\t'))
+                name_end--;
+            saved = *name_end;
+            *name_end = 0;
+            if (!is_ident_start((unsigned char)*name_start))
+                die("bad label '%s'", name_start);
+            syms_add(&syms, name_start,
+                     SQ_ADDR(current_bank,
+                             (uint32_t)banks[(kind ? 256 : 0) +
+                                             current_bank].count));
+            *name_end = saved;
+            s = trim(colon + 1);
+            if (!*s)
+                continue;
+            }
+        }
+
+        if (strncmp(s, ".code", 5) == 0) {
+            const char *p = s + 5;
+            unsigned bank;
+            char *end;
+            skip_space(&p);
+            bank = (unsigned)strtoul(p, &end, 0);
+            if (end == p || bank > 255)
+                die("bad .code directive");
+            kind = 0;
+            current_bank = bank;
+            if (bank > max_code)
+                max_code = bank;
+            p = end;
+            skip_space(&p);
+            if (*p)
+                banks[bank].declared = (size_t)strtoul(p, NULL, 0);
+        } else if (strncmp(s, ".data", 5) == 0) {
+            const char *p = s + 5;
+            unsigned bank;
+            char *end;
+            skip_space(&p);
+            bank = (unsigned)strtoul(p, &end, 0);
+            if (end == p || bank > 255)
+                die("bad .data directive");
+            kind = 1;
+            current_bank = bank;
+            if (bank > max_data)
+                max_data = bank;
+            p = end;
+            skip_space(&p);
+            if (*p)
+                banks[256 + bank].declared = (size_t)strtoul(p, NULL, 0);
+        } else if (strncmp(s, ".model", 6) == 0) {
+            if (strcmp(trim((char *)s + 6), "banked") != 0)
+                die("banked file must use .model banked");
+        } else if (strncmp(s, ".entry", 6) == 0) {
+            const char *p = s + 6;
+            skip_space(&p);
+            free(entry_expr);
+            entry_expr = xstrdup(trim((char *)p));
+        } else if (strncmp(s, "subleq", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
+                    s[6] == ',')) {
+            char operands[3][128];
+            const char *p = s + 6;
+            int count = 0;
+            if (kind != 0)
+                die("subleq outside a code bank");
+            while (count < 3) {
+                const char *q;
+                size_t n;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    skip_space(&p);
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',' && *q != ' ' && *q != '\t')
+                    q++;
+                n = (size_t)(q - p);
+                if (n == 0 || n >= sizeof(operands[0]))
+                    die("bad banked operand");
+                memcpy(operands[count], p, n);
+                operands[count][n] = 0;
+                count++;
+                p = q;
+            }
+            if (count < 2)
+                die("banked subleq needs at least two operands");
+            if (count == 2) {
+                struct bank *b = &banks[current_bank];
+                snprintf(operands[2], sizeof(operands[2]), "%u:%zu",
+                         current_bank, b->count + 2);
+            }
+            for (i = 0; i < 3; i++) {
+                char *end;
+                int64_t v;
+                size_t off = banks[current_bank].count;
+                errno = 0;
+                v = strtoll(operands[i], &end, 0);
+                if (!errno && *end == 0) {
+                    banked_emit_word(banks, 0, current_bank, (uint32_t)v);
+                } else {
+                    banked_emit_word(banks, 0, current_bank, 0);
+                    bank_add_patch(&patches, &patch_count, &patch_capacity,
+                                   0, current_bank, off, operands[i]);
+                }
+            }
+        } else if (strncmp(s, ".word", 5) == 0) {
+            const char *p = s + 5;
+            if (kind < 0)
+                die(".word outside a bank");
+            for (;;) {
+                char expr[128];
+                const char *q;
+                size_t n;
+                char *end;
+                int64_t v;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    continue;
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',')
+                    q++;
+                n = (size_t)(q - p);
+                while (n && (p[n - 1] == ' ' || p[n - 1] == '\t'))
+                    n--;
+                if (n == 0 || n >= sizeof(expr))
+                    die("bad .word expression");
+                memcpy(expr, p, n);
+                expr[n] = 0;
+                errno = 0;
+                v = strtoll(expr, &end, 0);
+                if (!errno && *end == 0) {
+                    banked_emit_word(banks, kind, current_bank, (uint32_t)v);
+                } else {
+                    size_t off = banks[(kind ? 256 : 0) + current_bank].count;
+                    banked_emit_word(banks, kind, current_bank, 0);
+                    bank_add_patch(&patches, &patch_count, &patch_capacity,
+                                   kind, current_bank, off, expr);
+                }
+                p = q;
+            }
+        } else if (strncmp(s, ".align", 6) == 0) {
+            char expr[128];
+            uint32_t align;
+            const char *p = s + 6;
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            align = (uint32_t)eval_expr(&syms, trim(expr));
+            if (align == 0 || (align & (align - 1)))
+                die(".align needs a power of two");
+            while (banks[(kind ? 256 : 0) + current_bank].count & (align - 1))
+                banked_emit_word(banks, kind, current_bank, 0);
+        } else if (strncmp(s, ".space", 6) == 0) {
+            char expr[128];
+            uint32_t count;
+            const char *p = s + 6;
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            count = (uint32_t)eval_expr(&syms, trim(expr));
+            while (count--)
+                banked_emit_word(banks, kind, current_bank, 0);
+        } else {
+            die("unknown banked directive: %s", s);
+        }
+    }
+    fclose(f);
+    free(line);
+
+    for (i = 0; i < patch_count; i++) {
+        struct bank *b;
+        uint32_t value = (uint32_t)eval_expr(&syms, patches[i].expr);
+        size_t off = patches[i].offset;
+        unsigned bank = patches[i].bank;
+        b = &banks[bank + (patches[i].data ? 256 : 0)];
+        b->words[off] = value;
+        free(patches[i].expr);
+    }
+    free(patches);
+    if (entry_expr)
+        entry = (uint32_t)eval_expr(&syms, entry_expr);
+    free(entry_expr);
+
+    for (i = 0; i <= max_code; i++)
+        if (banks[i].count > banks[i].declared)
+            banks[i].declared = banks[i].count;
+    for (i = 0; i <= max_data; i++)
+        if (banks[256 + i].count > banks[256 + i].declared)
+            banks[256 + i].declared = banks[256 + i].count;
+
+    payload_size = 8 + 4 * (max_code + 1) + 4 * (max_data + 1);
+    for (i = 0; i <= max_code; i++)
+        payload_size += 4 * banks[i].declared;
+    for (i = 0; i <= max_data; i++)
+        payload_size += 4 * banks[256 + i].declared;
+    payload = xmalloc(payload_size);
+    sq_write32(payload + pos, max_code + 1);
+    pos += 4;
+    sq_write32(payload + pos, max_data + 1);
+    pos += 4;
+    for (i = 0; i <= max_code; i++) {
+        sq_write32(payload + pos, (uint32_t)banks[i].declared);
+        pos += 4;
+    }
+    for (i = 0; i <= max_data; i++) {
+        sq_write32(payload + pos, (uint32_t)banks[256 + i].declared);
+        pos += 4;
+    }
+    for (i = 0; i <= max_code; i++) {
+        memcpy(payload + pos, banks[i].words,
+               4 * banks[i].declared);
+        pos += 4 * banks[i].declared;
+    }
+    for (i = 0; i <= max_data; i++) {
+        memcpy(payload + pos, banks[256 + i].words,
+               4 * banks[256 + i].declared);
+        pos += 4 * banks[256 + i].declared;
+    }
+
+    for (i = 0; i < 512; i++)
+        free(banks[i].words);
+    for (i = 0; i < syms.count; i++)
+        free(syms.items[i].name);
+    free(syms.items);
+
+    memset(&img, 0, sizeof(img));
+    memcpy(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
+    img.header.version = SQ_VERSION;
+    img.header.model = SQ_MODEL_BANKED;
+    img.header.entry = entry;
+    img.header.image_size = (uint32_t)payload_size;
+    img.header.memory_size = 0;
+    img.data = payload;
+    return img;
+}
+
+static int source_is_banked(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t cap = 0;
+    int banked = 0;
+    if (!f)
+        return 0;
+    while (getline(&line, &cap, f) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (strncmp(s, ".model", 6) == 0) {
+            banked = strcmp(trim(s + 6), "banked") == 0;
+            break;
+        }
+    }
+    free(line);
+    fclose(f);
+    return banked;
+}
+
+static struct image assemble_source(const char *path)
+{
+    return source_is_banked(path) ? assemble_banked_file(path)
+                                  : assemble_file(path);
+}
+
+static void disasm(const struct image *img)
+{
+    uint32_t pc;
+    for (pc = 0; (uint64_t)pc + 12 <= img->header.image_size; pc += 12) {
+        uint32_t a = mem_read32(img->data, pc);
+        uint32_t b = mem_read32(img->data, pc + 4);
+        uint32_t c = mem_read32(img->data, pc + 8);
+        printf("%08" PRIx32 ": subleq %08" PRIx32 " %08" PRIx32
+               " %08" PRIx32 "\n", pc, a, b, c);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) {
+        usage(stderr);
+        return 2;
+    }
+    if (strcmp(argv[1], "asm") == 0) {
+        const char *input;
+        const char *output = NULL;
+        struct image img;
+        if (argc < 3) {
+            usage(stderr);
+            return 2;
+        }
+        input = argv[2];
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
+                output = argv[++i];
+            else
+                die("unknown option '%s'", argv[i]);
+        }
+        if (!output)
+            die("assembler needs -o OUTPUT");
+        img = assemble_source(input);
+        write_image(output, &img);
+        free(img.data);
+        return 0;
+    }
+    if (strcmp(argv[1], "run") == 0) {
+        const char *input;
+        int trace = 0;
+        uint32_t memory_size = 0;
+        struct image img;
+        if (argc < 3) {
+            usage(stderr);
+            return 2;
+        }
+        input = argv[2];
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--trace") == 0)
+                trace = 1;
+            else if (strcmp(argv[i], "--memory") == 0 && i + 1 < argc)
+                memory_size = (uint32_t)strtoul(argv[++i], NULL, 0);
+            else
+                die("unknown option '%s'", argv[i]);
+        }
+        img = read_image(input);
+        int rc = run_image(&img, trace, memory_size);
+        free(img.data);
+        return rc;
+    }
+    if (strcmp(argv[1], "run-source") == 0) {
+        const char *input;
+        int trace = 0;
+        struct image img;
+        if (argc < 3) {
+            usage(stderr);
+            return 2;
+        }
+        input = argv[2];
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "--trace") == 0)
+                trace = 1;
+            else
+                die("unknown option '%s'", argv[i]);
+        }
+        img = assemble_source(input);
+        int rc = run_image(&img, trace, 0);
+        free(img.data);
+        return rc;
+    }
+    if (strcmp(argv[1], "disasm") == 0) {
+        struct image img;
+        if (argc != 3) {
+            usage(stderr);
+            return 2;
+        }
+        img = read_image(argv[2]);
+        if (img.header.model != SQ_MODEL_FLAT)
+            die("banked disassembly is not implemented");
+        disasm(&img);
+        free(img.data);
+        return 0;
+    }
+    usage(stderr);
+    return 2;
+}

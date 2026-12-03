@@ -1,0 +1,222 @@
+# OISC Lab: SUBLEQ on TinyCC
+
+这是一个围绕 SUBLEQ、TinyCC 单遍编译器和小型 OISC 运行时的实验仓库。
+
+当前版本已经把 TinyCC 作为一个真正的新目标接入，而不是先把 C 编译成宿主
+机器码再模拟。TinyCC 仍然负责预处理、语法分析、类型检查、值栈和单遍代码
+生成；新增的 SUBLEQ 后端负责：
+
+- 将 TCC 的虚拟寄存器映射到内存单元
+- 生成 `subleq a, b, c`
+- 管理函数参数、返回地址、比较结果和局部变量
+- 用自修改代码实现指针所需的间接读写
+- 生成可被本仓库模拟器加载的自定义映像
+
+固定使用的 TinyCC 上游版本：
+
+```text
+79ba990875c3c316f8cd06672896063e38f40887
+2026-11-27
+```
+
+## 快速开始
+
+```sh
+make test
+```
+
+这条命令会在 `build/` 下构建：
+
+- `build/tcc/subleq-tcc`: SUBLEQ 目标的 TinyCC
+- `build/sqvm`: SUBLEQ 模拟器、汇编器和反汇编器
+
+手工编译一个 C 程序：
+
+```sh
+cat > hello.c <<'EOF'
+#include "oisc.h"
+
+int main(void)
+{
+    putchar('H');
+    putchar('i');
+    putchar('\n');
+    return 0;
+}
+EOF
+
+build/tcc/subleq-tcc -Bbuild/tcc -Iinclude -nostdlib hello.c -o hello.slexe
+build/sqvm run hello.slexe
+```
+
+汇编并运行经典 flat SUBLEQ：
+
+```sh
+build/sqvm asm tests/samples/hello.sq -o hello-sq.slexe
+build/sqvm run hello-sq.slexe
+```
+
+运行多代码流、多数据流的 banked 实验：
+
+```sh
+build/sqvm asm tests/samples/banked.sq -o banked.slexe
+build/sqvm run banked.slexe
+```
+
+## 两种机器模型
+
+### Flat SUBLEQ
+
+核心执行仍然是一条指令：
+
+```text
+mem[b] -= mem[a]
+if mem[b] <= 0:
+    pc = c
+else:
+    pc += 12
+```
+
+为了保持普通 C 的字节布局，flat 模型采用：
+
+- 字节寻址
+- 每个可寻址单元是 32 位小端词
+- 允许非对齐 32 位读写
+- 一条指令占三个 32 位词，共 12 字节
+
+这不是唯一的 SUBLEQ 定义，但它让 `char`、`int`、指针和 TCC 的数据布局能
+直接对齐。模拟器通过读改写 4 个相邻字节实现非对齐词访问。
+
+I/O 使用保留地址：
+
+```text
+a = 0xffffffff       输入一个字节到 mem[b]
+b = 0xffffffff       输出 mem[a] 的低 8 位
+b = 0xfffffffe       以 mem[a] 的低 8 位作为退出码
+pc = 0xffffffff      停机
+```
+
+### Banked SUBLEQ
+
+banked 模型把指令流和数据流拆开：
+
+```text
+address = (bank << 24) | word_offset
+pc 总是落在 code bank
+a/b 总是落在 data bank
+c 总是落在 code bank
+```
+
+当前实验支持最多 256 个代码 bank 和 256 个数据 bank。每个 bank 使用独立大小，
+所以可以构造 Harvard 风格的多指令流、多数据流程序。`tests/samples/banked.sq`
+使用两个代码 bank、两个数据 bank，并从 bank 1 跳回 bank 0 停机。
+
+## TinyCC 后端设计
+
+### 值栈与机器寄存器
+
+TCC 的 `SValue` 值栈仍是编译期唯一的值栈。后端只把 TCC 分配的虚拟整数寄存器
+映射为固定内存单元：
+
+```text
+virtual register r -> REG_BASE + 4*r
+```
+
+后端没有另造表达式 IR。`load()`、`store()`、`gen_opi()`、`gfunc_call()`、
+`gfunc_prolog()` 和 `gfunc_epilog()` 直接遵循 TCC 的调用契约。
+
+主要映射如下：
+
+| `SValue` 状态 | SUBLEQ 后端行为 |
+| --- | --- |
+| `VT_CONST` | 立即数或符号地址 |
+| `VT_LOCAL|VT_LVAL` | 静态函数帧中的直接字 |
+| `VT_LLOCAL` | 先取指针，再走间接读写 |
+| 寄存器 + `VT_LVAL` | 自修改指令实现 `*p` |
+| `VT_CMP` | 固定比较结果单元驱动条件跳转 |
+| `VT_JMP/VT_JMPI` | 复用 TCC 的跳转链 |
+
+### 函数 ABI
+
+- 参数先放入固定 `ARG0..ARGn` 单元
+- 被调函数在 prologue 中复制到自己的静态帧
+- 返回值放在 `REG0`
+- `RET_SLOT` 保存当前调用点
+- 函数入口再保存 `RET_SLOT`，所以普通嵌套调用可工作
+
+函数帧地址由函数名哈希决定，因此多个 `.c` 文件一次传给同一个 TCC 进程时，
+不同函数不会复用同一帧。这个设计很简单，但代价是当前不支持递归。
+
+### 指针与自修改代码
+
+经典 SUBLEQ 没有间接寻址。当前后端在调用点生成一小段自修改代码：
+
+1. 把指针值复制到某个 `subleq` 操作数词中
+2. 执行该指令，相当于访问 `*p`
+3. 对读操作再取反恢复原值
+
+这保持了单指令语义，同时让局部数组、全局数组、函数参数指针和函数指针可用。
+
+## 当前 C 子集
+
+已经验证：
+
+- `int`、指针、函数返回
+- 全局变量、局部变量、数组
+- `if`、`while`、`for`
+- `+`、`-`
+- `*`、`/`、`%`
+- 有符号比较
+- 普通函数调用、嵌套调用、函数指针调用
+- 多 `.c` 文件在同一次 TCC 调用中编译和链接
+- `putchar`、`getchar`、`exit`
+
+## 已知边界
+
+这是探索型后端，不是完整 C ABI：
+
+- 不支持递归。静态函数帧和每个函数的返回槽会被递归覆盖。
+- 不支持浮点、`long long`、结构体按值传递、变参函数和 VLA。
+- 位运算和移位尚未实现。
+- 4 字节以下的完整 store 语义尚未完成。读取字符串字节和 `putchar` 可用，
+  但 `char` 数组写入、`short` 和 `_Bool` 存储还需要字节掩码与符号扩展。
+- 当前 `-c` 可以生成目标格式的 ELF 对象，但跨对象内部的绝对分支还没有完整
+  重定位，因此稳定的多文件方式是同时把多个 `.c` 文件交给一次
+  `subleq-tcc` 调用。
+- 还没有 QEMU 自定义前端。当前优先验证编译器和机器语义，模拟器更便于观察
+  自修改代码、比较标志和 bank 跳转。
+
+## 测试
+
+`tests/run.sh` 覆盖：
+
+- 返回值和循环
+- 多层函数调用
+- 函数指针
+- 全局/局部数组与指针读写
+- 纯 SUBLEQ 的乘除法辅助例程
+- 字符输出
+- 多 C 源文件
+- flat 汇编程序
+- banked 多代码流、多数据流程序
+
+## 后续方向
+
+1. 用真正的运行时栈替代静态函数帧，支持递归和可变参数。
+2. 完成字节、半字、位域和移位操作。
+3. 为对象文件里的内部绝对分支增加 section-relative relocation。
+4. 把比较和算术辅助例程做成可链接的 SUBLEQ 标准库。
+5. 在机器语义稳定后，再决定 QEMU 前端是否值得实现。
+
+## 参考资料
+
+- TinyCC: https://github.com/TinyCC/tinycc
+- David Roberts 的 SUBLEQ CPU 与解释器:
+  https://github.com/davidar/subleq
+- Oleg Mazonka 的 Higher Subleq:
+  https://github.com/8l/hsq
+- Tom Hebb 的 C 到 FlipJump 编译器，作为 C 到 OISC 的工程参考:
+  https://github.com/tomhea/c2fj
+
+TinyCC 原源码及许可证保留在 `vendor/tinycc/`。新增的 SUBLEQ 目标代码从
+`subleq-gen.c`、`subleq-link.c` 开始阅读。

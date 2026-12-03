@@ -1,0 +1,11 @@
+/build/
+/vendor/tinycc/config.mak
+/vendor/tinycc/config.h
+/vendor/tinycc/*.o
+/vendor/tinycc/*-tcc
+/vendor/tinycc/tcc
+/vendor/tinycc/c2str.exe
+/vendor/tinycc/tccdefs_.h
+/vendor/tinycc/tcc.1
+/vendor/tinycc/tcc-doc.html
+/vendor/tinycc/tcc-doc.info

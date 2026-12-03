@@ -1,0 +1,38 @@
+; Experimental banked SUBLEQ:
+;   code banks: 0 = boot/finish, 1 = worker
+;   data banks: 0 and 1 hold separate pieces of the message
+.model banked
+
+.code 0 16
+.entry boot
+boot:
+    subleq Z, Z, worker
+
+.code 1 32
+worker:
+    subleq H, -1
+    subleq I, -1
+    subleq S, -1
+    subleq C, -1
+    subleq NL, -1
+    subleq Z, Z, done
+
+.code 0 16
+done:
+    subleq Z, Z, -1
+
+.data 0 8
+Z:
+    .word 0
+H:
+    .word 72
+I:
+    .word 105
+
+.data 1 8
+S:
+    .word 83
+C:
+    .word 67
+NL:
+    .word 10

@@ -1,0 +1,52 @@
+#ifndef OISC_SUBLEQ_H
+#define OISC_SUBLEQ_H
+
+#include <stdint.h>
+
+#define SQ_MAGIC "SUBLEQ1"
+#define SQ_MAGIC_SIZE 8
+#define SQ_VERSION 1u
+
+#define SQ_MODEL_FLAT 0u
+#define SQ_MODEL_BANKED 1u
+
+#define SQ_IO_INPUT  UINT32_C(0xffffffff)
+#define SQ_IO_OUTPUT UINT32_C(0xffffffff)
+#define SQ_IO_EXIT   UINT32_C(0xfffffffe)
+
+#define SQ_DEFAULT_MEMORY_SIZE (4u * 1024u * 1024u)
+#define SQ_BANK_MASK UINT32_C(0xff000000)
+#define SQ_OFFSET_MASK UINT32_C(0x00ffffff)
+#define SQ_BANK(addr) ((uint32_t)(addr) >> 24)
+#define SQ_OFFSET(addr) ((uint32_t)(addr) & SQ_OFFSET_MASK)
+#define SQ_ADDR(bank, offset) \
+    (((uint32_t)(bank) << 24) | ((uint32_t)(offset) & SQ_OFFSET_MASK))
+
+struct sq_header {
+    char magic[SQ_MAGIC_SIZE];
+    uint32_t version;
+    uint32_t model;
+    uint32_t entry;
+    uint32_t image_size;
+    uint32_t memory_size;
+    uint32_t flags;
+    uint32_t reserved[2];
+};
+
+static inline uint32_t sq_read32(const uint8_t *p)
+{
+    return (uint32_t)p[0]
+         | (uint32_t)p[1] << 8
+         | (uint32_t)p[2] << 16
+         | (uint32_t)p[3] << 24;
+}
+
+static inline void sq_write32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+#endif
