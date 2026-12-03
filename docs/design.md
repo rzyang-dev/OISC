@@ -502,6 +502,9 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 单独编译的倒计数词得到 72。token 缓冲和控制栈都有显式深度上限；超长 token、
 未知词、未闭合控制结构和第 17 层嵌套都会调用目标侧 `abort`，不再静默覆盖
 相邻状态。
+同一 tokenizer 还能读取 `: name ... ;` 形式的连续定义，运行时为每个名字调用
+`new-word` 并安装代码；测试中的 `twice` 与 `answer` 来自同一 source 流，
+后者调用前者并最终得到 42。
 
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。

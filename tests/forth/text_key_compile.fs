@@ -17,12 +17,15 @@ here 116 , 104 , 101 , 110 , 0 , constant then-name
 
 variable stream-done
 variable ch
+variable stop-char
 variable token-len
 variable token-index
 variable is-number
 variable sign
 variable target
 variable control-depth
+variable in-definition
+variable current-word
 variable patch
 variable current
 variable marker-begin
@@ -66,12 +69,12 @@ variable marker-then
         key ch !
     repeat
     0 token-len !
-    ch @ 59 = if
+    ch @ stop-char @ = if
         -1 stream-done !
     else
         begin
             ch @ whitespace? 0=
-            ch @ 59 <> &
+            ch @ stop-char @ <> &
             ch @ 0 <> &
         while
             token-len @ 15 >= if abort then
@@ -79,7 +82,7 @@ variable marker-then
             token-len @ 1 + token-len !
             key ch !
         repeat
-        ch @ 59 = if -1 stream-done ! then
+        ch @ stop-char @ = if -1 stream-done ! then
         ch @ 0 = if -1 stream-done ! then
     then
     token-buffer token-len @ cells + 0 swap ! ;
@@ -249,6 +252,7 @@ variable marker-then
 
 : compile-key-stream ( target -- )
     target !
+    59 stop-char !
     0 stream-done !
     0 control-depth !
     next-token
@@ -265,6 +269,52 @@ variable marker-then
         then
     repeat
     control-depth @ 0= not if abort then ;
+
+: begin-definition
+    next-token
+    token-len @ 0= if abort then
+    token-buffer token-len @ new-word current-word !
+    current-word @ target !
+    0 control-depth !
+    -1 in-definition ! ;
+
+: end-definition
+    in-definition @ 0= if abort then
+    control-depth @ 0= not if abort then
+    0 in-definition ! ;
+
+: program-token
+    token-len @ 1 =
+    token-buffer @ 58 =
+    &
+    if
+        begin-definition
+    else
+        token-len @ 1 =
+        token-buffer @ 59 =
+        &
+        if
+            end-definition
+        else
+            in-definition @ 0= if abort then
+            compile-token
+        then
+    then ;
+
+: compile-program
+    125 stop-char !
+    0 stream-done !
+    0 in-definition !
+    next-token
+    begin
+        stream-done @ 0=
+        token-len @ 0= not
+        &
+    while
+        program-token
+        next-token
+    repeat
+    in-definition @ if abort then ;
 
 \ Create control markers after all compiler words are defined.
 begin-name 5 new-word marker-begin !
@@ -296,4 +346,10 @@ streamed execute print cr
 recursive compile-key-stream
 dup if 1 - recurse 10 + else drop 42 then ;
 3 recursive execute print cr
+
+compile-program
+: twice 2 * ;
+: answer 21 twice ;
+}
+answer print cr
 bye
