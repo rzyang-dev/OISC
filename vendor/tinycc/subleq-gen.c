@@ -135,7 +135,8 @@ static struct SqNamedConst sq_named_consts[SQ_NAMED_COUNT] = {
     { "__sq_mask16_hi", 0xffff0000u, 0, {0} },
 };
 static Section *sq_named_symtab;
-static Sym *sq_text_base_sym;
+static Sym sq_text_base_sym;
+static int sq_text_base_index;
 static Section *sq_text_base_symtab;
 
 static struct SqRef sq_imm(uint32_t value)
@@ -158,18 +159,20 @@ static struct SqRef sq_sym(Sym *sym, int addend)
 
 static Sym *sq_get_text_base(void)
 {
-    CType type;
-
     if (sq_text_base_symtab != symtab_section) {
         sq_text_base_symtab = symtab_section;
-        sq_text_base_sym = NULL;
+        sq_text_base_index = 0;
     }
-    if (!sq_text_base_sym) {
-        type.t = VT_INT;
-        type.ref = NULL;
-        sq_text_base_sym = get_sym_ref(&type, text_section, 0, 0);
+    if (!sq_text_base_index) {
+        sq_text_base_index =
+            set_elf_sym(symtab_section, 0, 0,
+                        ELFW(ST_INFO)(STB_LOCAL, STT_NOTYPE), 0,
+                        text_section->sh_num, "__sq_text_base");
     }
-    return sq_text_base_sym;
+    memset(&sq_text_base_sym, 0, sizeof(sq_text_base_sym));
+    sq_text_base_sym.c = sq_text_base_index;
+    sq_text_base_sym.type.t = VT_INT;
+    return &sq_text_base_sym;
 }
 
 static struct SqRef sq_code(uint32_t addr)

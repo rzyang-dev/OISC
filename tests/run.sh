@@ -114,6 +114,17 @@ if [ "$object_multi_rc" -ne 30 ]; then
 fi
 echo "ok   object-multi"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/runtime.c" -o "$tmp/runtime.slexe"
+"$SQVM" run "$tmp/runtime.slexe" >"$tmp/runtime.out"
+runtime=$(cat "$tmp/runtime.out")
+if [ "$runtime" != "runtime
+42" ]; then
+    echo "FAIL runtime: unexpected output '$runtime'" >&2
+    exit 1
+fi
+echo "ok   runtime"
+
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
 hello=$(cat "$tmp/hello.out")

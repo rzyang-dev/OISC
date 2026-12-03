@@ -197,6 +197,17 @@ R_SUBLEQ_JUMP_SLOT
 所有 `gsym_addr()` 回填、调用返回地址、自修改操作数地址和顺序执行 C 操作数
 都会进入统一代码重定位。当前测试覆盖带循环的独立 `.o` 与另一对象链接。
 
+## Freestanding Runtime
+
+`runtime/oisc.c` 使用本目标的 C 子集实现字符串与内存函数。构建顺序是：
+
+1. 构建 `subleq-tcc`
+2. 用 `subleq-tcc -nostdlib -c` 编译 `runtime/oisc.c`
+3. 安装为 `$(tcc_lib_path)/subleq/oisc.o`
+
+最终链接时，如果没有指定 `-nostdlib`，`tcc_set_output_type()` 自动加载该对象。
+运行时中的循环、指针、窄内存访问和函数调用与普通用户代码走完全相同后端。
+
 ## 多流模型
 
 flat 模型是学术上最常见的单内存空间。banked 模型是额外的工程实验：

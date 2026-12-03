@@ -45,7 +45,7 @@ int main(void)
 }
 EOF
 
-build/tcc/subleq-tcc -Bbuild/tcc -Iinclude -nostdlib hello.c -o hello.slexe
+build/tcc/subleq-tcc -Bbuild/tcc -Iinclude hello.c -o hello.slexe
 build/sqvm run hello.slexe
 ```
 
@@ -148,6 +148,17 @@ virtual register r -> REG_BASE + 4*r
 `FP` 指向帧中点，局部变量通过 `FP + TCC loc` 计算地址，再走现有的自修改间接
 读写。递归和函数指针调用共用同一套 ABI。
 
+### Freestanding 运行时
+
+`make` 会生成 `build/tcc/subleq/oisc.o`。除非使用 `-nostdlib`，
+`subleq-tcc` 会自动链接该对象。当前提供：
+
+- `puts`、`putint`
+- `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
+- `oisc_memcpy`、`oisc_memset`
+
+这些函数由 SUBLEQ 后端自己编译，不依赖宿主 libc。
+
 ### 指针与自修改代码
 
 经典 SUBLEQ 没有间接寻址。当前后端在调用点生成一小段自修改代码：
@@ -175,6 +186,7 @@ virtual register r -> REG_BASE + 4*r
 - 直接递归、双递归和跨递归保留局部变量
 - 多 `.c` 文件在同一次 TCC 调用中编译和链接
 - 独立 `-c` 对象文件之间的函数、分支和内部常量重定位
+- 自动链接由 SUBLEQ 自身编译的 freestanding 运行时
 - `putchar`、`getchar`、`exit`
 
 ## 已知边界
@@ -205,6 +217,7 @@ virtual register r -> REG_BASE + 4*r
 - 字符输出
 - 多 C 源文件
 - 单对象和跨两个对象的 `.o` 链接
+- freestanding 运行时自动链接与字符串/数字输出
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 

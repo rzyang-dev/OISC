@@ -5,16 +5,19 @@ TCC_BUILD := $(BUILD)/tcc
 TCC_SRC := $(ROOT)/vendor/tinycc
 TCC_BIN := $(TCC_BUILD)/subleq-tcc
 SQVM := $(BUILD)/sqvm
+RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test clean tcc vm
+.PHONY: all test clean tcc runtime vm
 
-all: tcc vm
+all: tcc runtime vm
 
 tcc: $(TCC_BIN)
 
 vm: $(SQVM)
+
+runtime: $(RUNTIME_OBJ)
 
 $(TCC_BUILD)/config.mak:
 	mkdir -p $(TCC_BUILD)
@@ -22,6 +25,11 @@ $(TCC_BUILD)/config.mak:
 
 $(TCC_BIN): $(TCC_BUILD)/config.mak $(TCC_SOURCES)
 	$(MAKE) -C $(TCC_BUILD) ONE_SOURCE=yes subleq-tcc
+
+$(RUNTIME_OBJ): $(TCC_BIN) runtime/oisc.c include/oisc.h
+	mkdir -p $(dir $@)
+	$(TCC_BIN) -B$(TCC_BUILD) -I$(ROOT)/include -nostdlib \
+		-c $(ROOT)/runtime/oisc.c -o $@
 
 $(SQVM): tools/sqvm.c include/subleq.h
 	mkdir -p $(BUILD)
