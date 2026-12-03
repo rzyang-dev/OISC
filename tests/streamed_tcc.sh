@@ -77,4 +77,26 @@ if ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
     exit 1
 fi
 echo "ok   streamed-tcc-static"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/qsort.c" -o "$tmp/qsort.slexe"
+"$SQVM" wrap-streamed "$tmp/qsort.slexe" -o "$tmp/qsort2.slexe" \
+    --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/qsort2.slexe" --max-steps 10000000 --stats \
+    >"$tmp/qsort.out" 2>"$tmp/qsort.err"
+qsort_rc=$?
+set -e
+if [ "$qsort_rc" -ne 141 ]; then
+    echo "FAIL streamed-tcc-qsort: expected exit 141, got $qsort_rc" >&2
+    cat "$tmp/qsort.err" >&2
+    exit 1
+fi
+if ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' "$tmp/qsort.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' "$tmp/qsort.err"; then
+    echo "FAIL streamed-tcc-qsort: both streams must make progress" >&2
+    cat "$tmp/qsort.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-qsort"
 echo "ok   streamed-tcc"
