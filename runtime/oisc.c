@@ -182,3 +182,29 @@ void *calloc(unsigned count, unsigned size)
         oisc_memset(ptr, 0, total);
     return ptr;
 }
+
+void qsort(void *base, unsigned count, unsigned size,
+           int (*compare)(const void *, const void *))
+{
+    char *data = (char *)base;
+    unsigned i;
+    unsigned j;
+    unsigned k;
+
+    if (count < 2 || size == 0)
+        return;
+
+    for (i = 0; i < count; i = i + 1) {
+        for (j = 0; j + 1 < count - i; j = j + 1) {
+            char *a = data + j * size;
+            char *b = a + size;
+            if (compare(a, b) > 0) {
+                for (k = 0; k < size; k = k + 1) {
+                    char tmp = a[k];
+                    a[k] = b[k];
+                    b[k] = tmp;
+                }
+            }
+        }
+    }
+}

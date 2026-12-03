@@ -174,6 +174,18 @@ if [ "$sort_heap_rc" -ne 141 ]; then
 fi
 echo "ok   sort-heap"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/qsort.c" -o "$tmp/qsort.slexe"
+set +e
+"$SQVM" run "$tmp/qsort.slexe"
+qsort_rc=$?
+set -e
+if [ "$qsort_rc" -ne 141 ]; then
+    echo "FAIL qsort: expected exit 141, got $qsort_rc" >&2
+    exit 1
+fi
+echo "ok   qsort"
+
 compile "$tmp/args.slexe" "$ROOT/tests/cases/args.c"
 set +e
 "$SQVM" run "$tmp/args.slexe" a b

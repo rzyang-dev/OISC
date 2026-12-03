@@ -164,6 +164,7 @@ virtual register r -> REG_BASE + 4*r
 - `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
 - `oisc_memcpy`、`oisc_memset`
 - `malloc`、`calloc`、`free`（4 MiB bump heap）
+- 带函数指针比较器的 `qsort`
 
 这些函数由 SUBLEQ 后端自己编译，不依赖宿主 libc。
 
@@ -238,6 +239,7 @@ virtual register r -> REG_BASE + 4*r
 - 自定义 variadic ABI 和基础 `printf`
 - 运行时堆分配和动态数组访问
 - 堆数组冒泡排序集成程序
+- 回调式 `qsort` 集成程序
 - `main(argc, argv)` 字符串和指针数组
 - switch、do/while、goto 与逻辑短路
 - flat 汇编程序

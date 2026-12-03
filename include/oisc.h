@@ -19,5 +19,7 @@ int printf(const char *fmt, ...);
 void *malloc(unsigned size);
 void free(void *ptr);
 void *calloc(unsigned count, unsigned size);
+void qsort(void *base, unsigned count, unsigned size,
+           int (*compare)(const void *, const void *));
 
 #endif
