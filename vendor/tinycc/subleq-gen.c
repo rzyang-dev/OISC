@@ -69,6 +69,8 @@
 #define SQ_TMP18       0x00c10048u
 #define SQ_TMP19       0x00c1004cu
 #define SQ_TMP20       0x00c10050u
+#define SQ_DIV_ARG     0x00c10054u
+#define SQ_DIV_RET     0x00c10058u
 #define SQ_REG(r)      (SQ_REG_BASE + (uint32_t)(r) * SQ_WORD_SIZE)
 
 ST_DATA const char * const target_machine_defs =
@@ -115,6 +117,7 @@ static Section *sq_pow_symtab;
 
 static int sq_define_if_undefined(const char *name, int offset);
 static int sq_helper_needed(const char *name);
+static int sq_find_symbol(const char *name);
 static void sq_emit_signed_compare_body(int op, int diff_reg);
 static void sq_emit_unsigned_compare_body(int op, int diff_reg);
 static void sq_emit_eq_helper_body(int invert);
@@ -395,6 +398,30 @@ static Sym *sq_get_one(void)
     one_sym.c = one_index;
     one_sym.type.t = VT_INT;
     return &one_sym;
+}
+
+static Sym *sq_get_internal_shr(void)
+{
+    static Sym sym;
+    static Section *symtab;
+    static int index;
+
+    if (symtab != symtab_section) {
+        symtab = symtab_section;
+        index = 0;
+    }
+    if (!index) {
+        index = sq_find_symbol("__sq_internal_shr_v1");
+        if (!index)
+            index = set_elf_sym(symtab_section, 0, 0,
+                                ELFW(ST_INFO)(STB_GLOBAL, STT_NOTYPE),
+                                SHN_UNDEF, SHN_UNDEF,
+                                "__sq_internal_shr_v1");
+    }
+    memset(&sym, 0, sizeof(sym));
+    sym.c = index;
+    sym.type.t = VT_FUNC;
+    return &sym;
 }
 
 static Sym *sq_get_stack_top(void)
@@ -1895,6 +1922,7 @@ static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
     int loop;
     int done;
     int end;
+    Sym *shr = sq_get_internal_shr();
 
     sq_zero(quotient);
     sq_copy_raw(remainder, dividend);
@@ -1924,11 +1952,16 @@ static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
     sq_zero(remainder);
     end = sq_jmp_chain(end);
     gsym(fast_two);
-    sq_copy_raw(SQ_REG(0), dividend);
-    sq_emit_shift_right_step(0);
-    sq_copy_raw(quotient, SQ_REG(1));
-    sq_copy_raw(SQ_TMP14, dividend);
-    sq_copy_raw(SQ_TMP0, SQ_REG(1));
+    sq_copy_raw(SQ_DIV_ARG, dividend);
+    sq_copy_raw(SQ_DIV_RET, SQ_RET_SLOT);
+    sq_store_raw(SQ_ARG_BASE, SQ_DIV_ARG);
+    sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
+    sq_store_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_TMP0);
+    sq_emit_call_sym(shr, 0);
+    sq_copy_raw(quotient, SQ_REG(REG_IRET));
+    sq_copy_raw(SQ_RET_SLOT, SQ_DIV_RET);
+    sq_copy_raw(SQ_TMP14, SQ_DIV_ARG);
+    sq_copy_raw(SQ_TMP0, quotient);
     sq_add_raw(SQ_TMP0, SQ_TMP0);
     sq_sub(SQ_TMP14, SQ_TMP0);
     sq_copy_raw(remainder, SQ_TMP14);
@@ -2091,6 +2124,7 @@ static int sq_reject_internal_overrides(TCCState *s1)
         "__sq_sgt", "__sq_sge", "__sq_ult", "__sq_ule",
         "__sq_ugt", "__sq_uge", "__sq_ld8u", "__sq_ld8s",
         "__sq_ld16u", "__sq_ld16s", "__sq_st8", "__sq_st16",
+        "__sq_internal_shr_v1",
     };
     unsigned i;
     int errors = 0;
@@ -2210,6 +2244,7 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_shift_helper("__sq_shl", TOK_SHL);
     sq_emit_shift_helper("__sq_shr", TOK_SHR);
     sq_emit_shift_helper("__sq_sar", TOK_SAR);
+    sq_emit_shift_helper("__sq_internal_shr_v1", TOK_SHR);
     sq_debug("shift helpers emitted");
     sq_emit_narrow_load_helper("__sq_ld8u", 8, 0);
     sq_emit_narrow_load_helper("__sq_ld8s", 8, 1);

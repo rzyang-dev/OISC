@@ -105,6 +105,7 @@ check_rc function 42 "$ROOT/tests/cases/function.c"
 check_rc pointer 42 "$ROOT/tests/cases/pointer.c"
 check_rc arithmetic 52 "$ROOT/tests/cases/arithmetic.c"
 check_rc helper_override 13 "$ROOT/tests/cases/helper_override.c"
+check_rc helper_override_shr 42 "$ROOT/tests/cases/helper_override_shr.c"
 check_fail helper-override-compare 1 "helper '__sq_eq' cannot be overridden" \
     "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
     "$ROOT/tests/cases/helper_override_compare_unsupported.c" \
