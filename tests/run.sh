@@ -269,14 +269,30 @@ upstream_tests="
     11_precedence
     13_integer_literals
     14_if
+    15_recursion
+    16_nesting
     17_enum
     19_pointer_arithmetic
     20_pointer_comparison
     21_char_array
+    25_quicksort
     26_character_constants
     27_sizeof
     28_strings
     29_array_address
+    30_hanoi
+    32_led
+    35_sizeof
+    39_typedef
+    43_void_param
+    44_scoped_declarations
+    45_empty_for
+    47_switch_return
+    48_nested_break
+    50_logical_second_arg
+    51_static
+    52_unnamed_enum
+    54_goto
 "
 
 for test_name in $upstream_tests; do
