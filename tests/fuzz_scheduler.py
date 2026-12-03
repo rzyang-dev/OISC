@@ -20,7 +20,9 @@ CHANNEL_COUNT = 4
 
 def make_case(rng, steps_per_stream):
     stream_count = rng.randint(2, 4)
-    ops = [[] for _ in range(stream_count)]
+    bodies = [[] for _ in range(stream_count)]
+    loop_counts = [rng.randint(1, 3) for _ in range(stream_count)]
+    ops = []
     for stream in range(stream_count):
         peers = [peer for peer in range(stream_count) if peer != stream]
         for _ in range(steps_per_stream):
@@ -29,21 +31,33 @@ def make_case(rng, steps_per_stream):
             if rng.randrange(2):
                 value = rng.choice(BOUNDARY_VALUES) \
                     if rng.random() < 0.4 else rng.getrandbits(32)
-                ops[stream].append({
+                bodies[stream].append({
                     "type": "send",
                     "channel": channel,
                     "target": peer,
                     "value": value,
                 })
             else:
-                ops[stream].append({
+                bodies[stream].append({
                     "type": "recv",
                     "channel": channel,
                     "source": peer,
                 })
-        ops[stream].append({
+
+    for stream in range(stream_count):
+        expanded = []
+        for _ in range(loop_counts[stream]):
+            expanded.append({"type": "nop"})
+            for op in bodies[stream]:
+                expanded.append(dict(op))
+                if op["type"] == "recv":
+                    expanded.append({"type": "out"})
+            expanded.append({"type": "nop"})
+        expanded.append({"type": "nop"})
+        expanded.append({
             "type": "exit" if stream == 0 else "halt",
         })
+        ops.append(expanded)
 
     capacities = {}
     for source in range(stream_count):
@@ -52,15 +66,15 @@ def make_case(rng, steps_per_stream):
                 continue
             for channel in range(CHANNEL_COUNT):
                 capacities[(channel, source, target)] = rng.randint(1, 3)
-    return ops, capacities
+    return bodies, loop_counts, ops, capacities
 
 
 def channel_addr(channel, stream):
     return 0xFF000000 | (channel << 6) | stream
 
 
-def make_source(ops, capacities):
-    stream_count = len(ops)
+def make_source(bodies, loop_counts, capacities):
+    stream_count = len(bodies)
     lines = [".model streamed"]
     for stream in range(stream_count):
         lines.append(f".stream s{stream}")
@@ -76,7 +90,11 @@ def make_source(ops, capacities):
         ])
         values = []
         got = []
-        for index, op in enumerate(ops[stream]):
+        lines.append(
+            f"    subleq S{stream}_ONE, S{stream}_COUNTER, "
+            f"S{stream}_LOOP_EXIT"
+        )
+        for op in bodies[stream]:
             if op["type"] == "send":
                 value_index = len(values)
                 values.append(op["value"])
@@ -84,7 +102,7 @@ def make_source(ops, capacities):
                     f"    subleq VALUE_{stream}_{value_index}, "
                     f"0x{channel_addr(op['channel'], op['target']):08x}"
                 )
-            elif op["type"] == "recv":
+            else:
                 got_index = len(got)
                 got.append(got_index)
                 lines.extend([
@@ -93,15 +111,23 @@ def make_source(ops, capacities):
                     f"GOT_{stream}_{got_index}",
                     f"    subleq GOT_{stream}_{got_index}, -1",
                 ])
-            elif op["type"] == "halt":
-                lines.append(
-                    f"    subleq S{stream}_ZERO, S{stream}_ZERO, -1"
-                )
-            else:
-                lines.append(f"    subleq S{stream}_RESULT, -2")
+        lines.extend([
+            f"    subleq S{stream}_ZERO, S{stream}_ZERO, s{stream}",
+            f"S{stream}_LOOP_EXIT:",
+        ])
+        if stream == 0:
+            lines.append(f"    subleq S{stream}_RESULT, -2")
+        else:
+            lines.append(
+                f"    subleq S{stream}_ZERO, S{stream}_ZERO, -1"
+            )
         lines.extend([
             f"S{stream}_ZERO:",
             "    .word 0",
+            f"S{stream}_ONE:",
+            "    .word 1",
+            f"S{stream}_COUNTER:",
+            f"    .word {loop_counts[stream] + 1}",
             f"S{stream}_RESULT:",
             "    .word 42",
         ])
@@ -184,7 +210,11 @@ def reference_run(ops, capacities):
 
             op = stream_ops[stream][pcs[stream]]
             kind = op["type"]
-            if kind == "send":
+            if kind == "nop":
+                pcs[stream] += 1
+                steps += 1
+                progress = True
+            elif kind == "send":
                 queue = queues[(op["channel"], stream, op["target"])]
                 if len(queue) < capacities[(op["channel"], stream,
                                             op["target"])]:
@@ -230,18 +260,6 @@ def reference_run(ops, capacities):
     return result(False, 0)
 
 
-def expand_ops(ops):
-    expanded = []
-    for stream_ops in ops:
-        stream_expanded = []
-        for op in stream_ops:
-            stream_expanded.append(dict(op))
-            if op["type"] == "recv":
-                stream_expanded.append({"type": "out"})
-        expanded.append(stream_expanded)
-    return expanded
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--sqvm", required=True)
@@ -254,11 +272,15 @@ def main():
         temp = Path(temp)
         for case in range(args.count):
             rng = random.Random((args.seed << 32) ^ case)
-            ops, capacities = make_case(rng, args.steps)
-            expected = reference_run(expand_ops(ops), capacities)
+            bodies, loop_counts, ops, capacities = make_case(
+                rng, args.steps
+            )
+            expected = reference_run(ops, capacities)
             source = temp / f"case_{case}.sq"
             image = temp / f"case_{case}.slexe"
-            source.write_text(make_source(ops, capacities))
+            source.write_text(
+                make_source(bodies, loop_counts, capacities)
+            )
 
             assemble = subprocess.run(
                 [args.sqvm, "asm", str(source), "-o", str(image)],

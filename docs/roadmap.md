@@ -76,10 +76,10 @@ mailbox barrier 验证一个 stream 写数组、另一个 stream 读取；
 
 `fuzz_scheduler.py` 已提供独立 Python round-robin 调度器，随机生成 send、
 recv、output、halt、exit 和逐 channel 容量，支持随机 2..4 个 stream，
-并比较退出码、stdout、总步数、逐流等待/唤醒次数、队列高水位以及
-deadlock。下一阶段可以扩展为：
+每流 body 还经过 1..3 轮真实 SUBLEQ loop。模型比较退出码、stdout、
+总步数、逐流等待/唤醒次数、队列高水位以及 deadlock。下一阶段可以扩展为：
 
-- 有限循环和条件分支。
+- 条件分支和数据相关跳转。
 - 对 deadlock 用例比较等待方向，而不只比较退出码。
 
 这是继续增强 VM 置信度最便宜的方式。
