@@ -242,6 +242,8 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 `INT_MIN` 位模式，每轮都用双向 mailbox handshake 隔开共享写和共享读。
 `tests/fuzz_shared.py` 随机生成共享数组长度和值，编译真实 TCC 程序并
 逐轮按 barrier 收发；`make fuzz` 默认跑 12 个 seed。
+`stream_shared_bytes.c` 通过同一个 shared pointer 写字符串和 16 位数组，
+覆盖 `unsigned char`、`unsigned short` 的窄读写 helper。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

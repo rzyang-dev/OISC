@@ -332,6 +332,32 @@ fi
 echo "ok   streamed-tcc-shared-sequence"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_shared_bytes.c" \
+    -o "$tmp/stream_shared_bytes.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_shared_bytes.slexe" \
+    -o "$tmp/stream_shared_bytes2.slexe" \
+    --streams 2 --context 0 --shared 4096
+set +e
+"$SQVM" run "$tmp/stream_shared_bytes2.slexe" \
+    --max-steps 1000000 --stats \
+    >"$tmp/stream_shared_bytes.out" \
+    2>"$tmp/stream_shared_bytes.err"
+stream_shared_bytes_rc=$?
+set -e
+if [ "$stream_shared_bytes_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_shared_bytes.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_bytes.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_bytes.err"; then
+    echo "FAIL streamed-tcc-shared-bytes" >&2
+    cat "$tmp/stream_shared_bytes.out" >&2
+    cat "$tmp/stream_shared_bytes.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared-bytes"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 "$SQVM" wrap-streamed "$tmp/argv_sum.slexe" -o "$tmp/argv_sum2.slexe" \
     --streams 2 --context 0

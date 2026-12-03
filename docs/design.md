@@ -468,6 +468,9 @@ TinyCC helper 暴露 `oisc_shared_base()` 与 `oisc_shared_size()`。
 `stream_shared_sequence.c` 连续四轮复用共享槽，覆盖 `0`、全 1、
 `INT_MAX` 和 `INT_MIN` 位模式；每轮 reader 验证值后才发送 ack，writer
 收到 ack 后才覆盖下一轮数据。
+`stream_shared_bytes.c` 验证 shared bank 上的字节串和 `unsigned short`
+数组；这些访问经过 TCC 的 `__sq_st8/__sq_st16` 和窄加载 helper，而不是
+只走 32 位字路径。
 
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`
