@@ -493,7 +493,7 @@ if ! diff -u "$ROOT/tests/forth/text_compile.expect" \
     exit 1
 fi
 echo "ok   forth-text-compile"
-"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4500000000 \
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 5000000000 \
     <"$ROOT/tests/forth/text_key_compile.fs" >"$tmp/forth-text-key-compile.out"
 if ! diff -u "$ROOT/tests/forth/text_key_compile.expect" \
     "$tmp/forth-text-key-compile.out" >/dev/null; then
@@ -697,6 +697,11 @@ if [ "$streamed_mp_mailbox_rc" -ne 42 ] ||
     cat "$tmp/streamed_mp_mailbox.err" >&2
     exit 1
 fi
+if ! grep -F -q "stream=0 stream-steps=2" "$tmp/streamed_mp_mailbox.err" ||
+   ! grep -F -q "stream=1 stream-steps=2" "$tmp/streamed_mp_mailbox.err"; then
+    echo "FAIL streamed-mp-mailbox: unexpected per-stream steps" >&2
+    exit 1
+fi
 echo "ok   streamed-mp-mailbox"
 check_fail streamed-mp-step-limit 1 \
     "stream 0 pc=00:000000: instruction limit reached" \
@@ -742,6 +747,19 @@ if [ "$streamed_mp_backpressure_rc" -ne 42 ] ||
     cat "$tmp/streamed_mp_backpressure.err" >&2
     exit 1
 fi
+set +e
+"$SQVM" run "$tmp/streamed_mp_backpressure.slexe" --trace \
+    >/dev/null 2>"$tmp/streamed_mp_backpressure.trace"
+streamed_backpressure_trace_rc=$?
+set -e
+if ! grep -F -q "event=send-wait stream=1" \
+       "$tmp/streamed_mp_backpressure.trace" ||
+   ! grep -F -q "event=send-wake stream=1" \
+       "$tmp/streamed_mp_backpressure.trace" ||
+   [ "$streamed_backpressure_trace_rc" -ne 42 ]; then
+    echo "FAIL streamed-mp-backpressure: missing wait/wake trace" >&2
+    exit 1
+fi
 echo "ok   streamed-mp-backpressure"
 
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_fifo.sq" \
@@ -755,6 +773,11 @@ if [ "$streamed_mp_fifo_rc" -ne 42 ] ||
    ! grep -F -q "steps=10" "$tmp/streamed_mp_fifo.err"; then
     echo "FAIL streamed-mp-fifo: expected exit 42 and steps=10" >&2
     cat "$tmp/streamed_mp_fifo.err" >&2
+    exit 1
+fi
+if ! grep -F -q "stream=0 stream-steps=6" "$tmp/streamed_mp_fifo.err" ||
+   ! grep -F -q "stream=1 stream-steps=4" "$tmp/streamed_mp_fifo.err"; then
+    echo "FAIL streamed-mp-fifo: unexpected per-stream steps" >&2
     exit 1
 fi
 "$SQVM" disasm "$tmp/streamed_mp_fifo.slexe" >"$tmp/streamed_mp_fifo.dis"

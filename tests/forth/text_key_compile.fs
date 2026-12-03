@@ -278,12 +278,40 @@ variable marker-then
     0 control-depth !
     -1 in-definition ! ;
 
+: token-is ( length first-char -- flag )
+    swap token-len @ =
+    swap token-buffer @ =
+    & ;
+
+: make-variable
+    in-definition @ if abort then
+    next-token
+    token-len @ 0= if abort then
+    token-buffer token-len @ new-word current-word !
+    current-word @ here compile-lit
+    1 allot ;
+
+: make-constant
+    in-definition @ if abort then
+    next-token
+    token-len @ 0= if abort then
+    token-buffer token-len @ new-word current-word !
+    next-token
+    number-token? 0= if abort then
+    parse-number current-word @ swap compile-lit ;
+
 : end-definition
     in-definition @ 0= if abort then
     control-depth @ 0= not if abort then
     0 in-definition ! ;
 
 : program-token
+    8 118 token-is if
+        make-variable
+    else
+    8 99 token-is if
+        make-constant
+    else
     token-len @ 1 =
     token-buffer @ 58 =
     &
@@ -299,7 +327,7 @@ variable marker-then
             in-definition @ 0= if abort then
             compile-token
         then
-    then ;
+    then then then ;
 
 : compile-program
     125 stop-char !
@@ -350,6 +378,10 @@ dup if 1 - recurse 10 + else drop 42 then ;
 compile-program
 : twice 2 * ;
 : answer 21 twice ;
+variable counter
+: init-counter 5 counter ! ;
+: bump counter @ 1 + dup counter ! ;
 }
 answer print cr
+init-counter bump bump counter @ print cr
 bye

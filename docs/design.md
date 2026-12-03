@@ -407,6 +407,10 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `c=0xffffffff` 只停止当前 stream，`b=0xfffffffe` 退出整机。所有剩余 stream
 都在等待且一整轮没有进展时报告确定性 deadlock。
 
+`--stats` 除总 retired steps 外还输出每个 stream 的独立步数；`--trace` 会
+标记 send/recv wait、wake 和 halt 事件。mailbox/FIFO 调度问题因此可以直接
+从确定性 trace 定位，而不是只看总步数。
+
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`
 让 worker 在 main 消费第一个值前尝试第二次发送，验证槽满阻塞和确定性唤醒，
@@ -517,6 +521,9 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 同一 tokenizer 还能读取 `: name ... ;` 形式的连续定义，运行时为每个名字调用
 `new-word` 并安装代码；测试中的 `twice` 与 `answer` 来自同一 source 流，
 后者调用前者并最终得到 42。
+`variable`/`constant` 同样由 source driver 处理：前者用 `here` 保留数据单元并
+把地址编译进新词，后者读取下一条数字 token 并编译为字面量。测试随后定义
+`init-counter` 和 `bump`，连续执行两次更新后得到 7。
 
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。

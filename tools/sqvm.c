@@ -102,6 +102,7 @@ struct mp_core {
     uint32_t data_addr;
     uint32_t value;
     uint32_t peer;
+    uint64_t steps;
     int state;
 };
 
@@ -457,8 +458,10 @@ static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...
     exit(1);
 }
 
-static void streamed_step(uint32_t stream, uint32_t pc, uint64_t *steps)
+static void streamed_step(struct mp_core *core, uint32_t stream, uint32_t pc,
+                          uint64_t *steps)
 {
+    core->steps++;
     *steps = *steps + 1;
     if (*steps > instruction_limit)
         streamed_pc_error(stream, pc, "instruction limit reached");
@@ -672,6 +675,7 @@ static int run_banked_image(const struct image *img, int trace)
             cores[i].data_addr = 0;
             cores[i].value = 0;
             cores[i].peer = 0;
+            cores[i].steps = 0;
             cores[i].state = MP_RUNNABLE;
         }
         code_perms = xmalloc(code_count * sizeof(*code_perms));
@@ -1019,6 +1023,7 @@ static int run_streamed_image(const struct image *img, int trace,
         streams[i].data_addr = 0;
         streams[i].value = 0;
         streams[i].peer = 0;
+        streams[i].steps = 0;
         streams[i].state = MP_RUNNABLE;
     }
     if (streamed.bank_count > 0 &&
@@ -1051,8 +1056,13 @@ static int run_streamed_image(const struct image *img, int trace,
                     streamed_queue_push(queue, stream->value);
                     stream->pc = stream->data_addr;
                     stream->state = MP_RUNNABLE;
+                    if (trace)
+                        fprintf(stderr,
+                                "event=send-wake stream=%" PRIu32
+                                " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                                i, SQ_BANK(retired_pc), SQ_OFFSET(retired_pc));
                     progress = 1;
-                    streamed_step(i, retired_pc, &steps);
+                    streamed_step(stream, i, retired_pc, &steps);
                 }
                 continue;
             }
@@ -1067,8 +1077,14 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = stream->value;
                         stream->state = MP_RUNNABLE;
+                        if (trace)
+                            fprintf(stderr,
+                                    "event=recv-wake stream=%" PRIu32
+                                    " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                                    i, SQ_BANK(retired_pc),
+                                    SQ_OFFSET(retired_pc));
                         progress = 1;
-                        streamed_step(i, retired_pc, &steps);
+                        streamed_step(stream, i, retired_pc, &steps);
                     }
                 }
                 continue;
@@ -1114,13 +1130,18 @@ static int run_streamed_image(const struct image *img, int trace,
                     {
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
-                        streamed_step(i, retired_pc, &steps);
+                        streamed_step(stream, i, retired_pc, &steps);
                     }
                 } else {
                     stream->state = MP_WAITING_RECV;
                     stream->peer = source;
                     stream->data_addr = b;
                     stream->value = next_pc;
+                    if (trace)
+                        fprintf(stderr,
+                                "event=recv-wait stream=%" PRIu32
+                                " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                                i, bank, offset);
                 }
                 progress = 1;
                 continue;
@@ -1142,13 +1163,18 @@ static int run_streamed_image(const struct image *img, int trace,
                     {
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
-                        streamed_step(i, retired_pc, &steps);
+                        streamed_step(stream, i, retired_pc, &steps);
                     }
                 } else {
                     stream->state = MP_WAITING_SEND;
                     stream->peer = target;
                     stream->data_addr = next_pc;
                     stream->value = va;
+                    if (trace)
+                        fprintf(stderr,
+                                "event=send-wait stream=%" PRIu32
+                                " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                                i, bank, offset);
                 }
                 progress = 1;
                 continue;
@@ -1171,7 +1197,7 @@ static int run_streamed_image(const struct image *img, int trace,
             } else if (b == SQ_IO_EXIT) {
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "exit");
-                streamed_step(i, stream->pc, &steps);
+                streamed_step(stream, i, stream->pc, &steps);
                 rc = (int)(va & 0xff);
                 goto done;
             } else {
@@ -1187,6 +1213,11 @@ static int run_streamed_image(const struct image *img, int trace,
                     if (c == SQ_IO_INPUT) {
                         stream->state = MP_HALTED;
                         alive--;
+                        if (trace)
+                            fprintf(stderr,
+                                    "event=halt stream=%" PRIu32
+                                    " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                                    i, bank, offset);
                     } else {
                         stream->pc = c;
                     }
@@ -1197,15 +1228,19 @@ static int run_streamed_image(const struct image *img, int trace,
                 }
             }
             progress = 1;
-            streamed_step(i, SQ_ADDR(bank, offset), &steps);
+            streamed_step(stream, i, SQ_ADDR(bank, offset), &steps);
         }
         if (!progress)
             die("streamed scheduler deadlock: all remaining streams are waiting");
     }
 
 done:
-    if (show_stats)
+    if (show_stats) {
         fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+        for (i = 0; i < stream_count; i++)
+            fprintf(stderr, "stream=%" PRIu32 " stream-steps=%" PRIu64 "\n",
+                    i, streams[i].steps);
+    }
     for (i = 0; i < queue_count; i++)
         streamed_queue_destroy(&queues[i]);
     free(streams);

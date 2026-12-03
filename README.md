@@ -118,6 +118,8 @@ Forth 和 runtime 优化的实际收益。
 `while/repeat`、`until` 和 `recurse`，还能读取 `: name ... ;` 连续安装多个
 运行期词，并让后定义的词调用前一个词。它支持行/括号注释，并对超长 token、
 未知词、控制栈溢出和未闭合结构 fail-fast。
+同一路径也识别 `variable` 和 `constant`，可在目标运行期分配数据单元并定义
+读写这些单元的普通 Forth 词。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
