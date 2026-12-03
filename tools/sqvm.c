@@ -43,6 +43,21 @@ struct banked_patch {
     char *expr;
 };
 
+enum {
+    MP_RUNNABLE,
+    MP_WAITING_SEND,
+    MP_WAITING_RECV,
+    MP_HALTED
+};
+
+struct mp_core {
+    uint32_t pc;
+    uint32_t data_addr;
+    uint32_t value;
+    uint32_t peer;
+    int state;
+};
+
 static uint64_t instruction_limit = UINT64_C(1000000000);
 
 static void die(const char *fmt, ...)
@@ -133,7 +148,8 @@ static struct image read_image(const char *path)
     if (img.header.version != SQ_VERSION)
         die("unsupported image version %" PRIu32, img.header.version);
     if (img.header.model != SQ_MODEL_FLAT &&
-        img.header.model != SQ_MODEL_BANKED)
+        img.header.model != SQ_MODEL_BANKED &&
+        img.header.model != SQ_MODEL_BANKED_MP)
         die("unsupported image model %" PRIu32, img.header.model);
     if (img.header.model == SQ_MODEL_FLAT &&
         img.header.image_size > img.header.memory_size)
@@ -207,6 +223,24 @@ static uint32_t banked_u32(const uint8_t **pp, const uint8_t *end)
     return v;
 }
 
+static void mp_require_data(uint32_t data_count, const uint32_t *data_sizes,
+                            const uint32_t *data_perms, uint32_t addr,
+                            uint32_t permission, uint32_t core, uint32_t pc,
+                            const char *operation)
+{
+    uint32_t bank = SQ_BANK(addr);
+    uint32_t offset = SQ_OFFSET(addr);
+
+    if (bank >= data_count || offset >= data_sizes[bank])
+        die("core %" PRIu32 " pc=%08" PRIx32
+            ": %s data address out of range %08" PRIx32,
+            core, pc, operation, addr);
+    if ((data_perms[bank] & permission) != permission)
+        die("core %" PRIu32 " pc=%08" PRIx32
+            ": %s denied for data bank %" PRIu32,
+            core, pc, operation, bank);
+}
+
 static int run_banked_image(const struct image *img, int trace)
 {
     const uint8_t *p = img->data;
@@ -214,6 +248,11 @@ static int run_banked_image(const struct image *img, int trace)
     uint32_t code_count, data_count;
     uint32_t *code_sizes = NULL, *data_sizes = NULL;
     uint32_t **code = NULL, **data = NULL;
+    uint32_t *code_perms = NULL, *data_perms = NULL;
+    struct mp_core *cores = NULL;
+    uint8_t *mailbox_full = NULL;
+    uint32_t *mailbox_value = NULL;
+    uint32_t core_count = 0;
     uint32_t pc = img->header.entry;
     uint64_t steps = 0;
     int rc = 0;
@@ -249,8 +288,273 @@ static int run_banked_image(const struct image *img, int trace)
             data[i][j] = sq_read32(p + (size_t)j * 4);
         p += bytes;
     }
-    if (p != end)
+    if (img->header.model == SQ_MODEL_BANKED_MP) {
+        uint32_t extension_size;
+        uint32_t extension_flags;
+        const uint8_t *extension_end;
+        int k;
+
+        if (img->header.entry != 0 || img->header.flags != 0 ||
+            img->header.reserved[0] != 0 || img->header.reserved[1] != 0)
+            die("invalid banked-mp header fields");
+        if (code_count > 255 || data_count > 255)
+            die("banked-mp reserves bank 255");
+        extension_size = banked_u32(&p, end);
+        if ((size_t)(end - p) < extension_size)
+            die("truncated banked-mp trailer");
+        extension_end = p + extension_size;
+        extension_flags = banked_u32(&p, extension_end);
+        if (extension_flags != 0)
+            die("unsupported banked-mp extension flags");
+        core_count = banked_u32(&p, extension_end);
+        if (core_count == 0 || core_count > 64)
+            die("unsupported core count");
+        cores = xmalloc(core_count * sizeof(*cores));
+        for (i = 0; i < core_count; i++) {
+            cores[i].pc = banked_u32(&p, extension_end);
+            cores[i].data_addr = 0;
+            cores[i].value = 0;
+            cores[i].peer = 0;
+            cores[i].state = MP_RUNNABLE;
+        }
+        code_perms = xmalloc(code_count * sizeof(*code_perms));
+        data_perms = xmalloc((data_count ? data_count : 1) *
+                             sizeof(*data_perms));
+        for (i = 0; i < code_count; i++) {
+            code_perms[i] = banked_u32(&p, extension_end);
+            if ((code_perms[i] & ~SQ_PERM_EXEC) != 0 ||
+                (code_perms[i] & SQ_PERM_EXEC) == 0)
+                die("invalid code permissions");
+        }
+        for (i = 0; i < data_count; i++) {
+            data_perms[i] = banked_u32(&p, extension_end);
+            if ((data_perms[i] & ~(SQ_PERM_READ | SQ_PERM_WRITE)) != 0 ||
+                data_perms[i] == 0)
+                die("invalid data permissions");
+        }
+        if (p != extension_end || p != end)
+            die("trailing bytes in banked-mp image");
+        for (k = 0; k < (int)core_count; k++) {
+            uint32_t cb = SQ_BANK(cores[k].pc);
+            uint32_t co = SQ_OFFSET(cores[k].pc);
+            if (cb >= code_count || (co % 3) != 0 ||
+                co + 3 > code_sizes[cb] ||
+                (code_perms[cb] & SQ_PERM_EXEC) == 0)
+                die("invalid core %d entry pc %08" PRIx32,
+                    k, cores[k].pc);
+        }
+        mailbox_full = xmalloc((size_t)core_count * core_count);
+        mailbox_value = xmalloc((size_t)core_count * core_count *
+                                sizeof(*mailbox_value));
+        memset(mailbox_full, 0, (size_t)core_count * core_count);
+        memset(mailbox_value, 0, (size_t)core_count * core_count *
+                                 sizeof(*mailbox_value));
+    } else if (p != end) {
         die("trailing bytes in banked image");
+    }
+
+    if (img->header.model == SQ_MODEL_BANKED_MP) {
+        uint32_t alive = core_count;
+
+        while (alive > 0) {
+            int progress = 0;
+
+            for (i = 0; i < core_count; i++) {
+                struct mp_core *core = &cores[i];
+                uint32_t cb;
+                uint32_t co;
+                uint32_t a;
+                uint32_t b;
+                uint32_t c;
+                uint32_t ab;
+                uint32_t ao;
+                uint32_t bb;
+                uint32_t bo;
+                uint32_t va;
+                uint32_t vb;
+                uint32_t result;
+                uint32_t next_pc;
+
+                if (core->state == MP_HALTED)
+                    continue;
+                if (core->state == MP_WAITING_SEND) {
+                    size_t slot = (size_t)i * core_count + core->peer;
+                    if (!mailbox_full[slot]) {
+                        mailbox_full[slot] = 1;
+                        mailbox_value[slot] = core->value;
+                        core->pc = core->data_addr;
+                        core->state = MP_RUNNABLE;
+                        progress = 1;
+                    }
+                    continue;
+                }
+                if (core->state == MP_WAITING_RECV) {
+                    size_t slot = (size_t)core->peer * core_count + i;
+                    if (mailbox_full[slot]) {
+                        uint32_t value = mailbox_value[slot];
+                        mailbox_full[slot] = 0;
+                        bb = SQ_BANK(core->data_addr);
+                        bo = SQ_OFFSET(core->data_addr);
+                        if (bb >= data_count || bo >= data_sizes[bb])
+                            die("waiting core %" PRIu32
+                                " receive destination out of range", i);
+                        data[bb][bo] = value;
+                        core->pc = core->value;
+                        core->state = MP_RUNNABLE;
+                        progress = 1;
+                        steps++;
+                        if (steps > instruction_limit)
+                            die("instruction limit reached");
+                    }
+                    continue;
+                }
+
+                cb = SQ_BANK(core->pc);
+                co = SQ_OFFSET(core->pc);
+                if (cb >= code_count || (co % 3) != 0 ||
+                    co + 3 > code_sizes[cb])
+                    die("core %" PRIu32 " pc out of range: %08" PRIx32,
+                        i, core->pc);
+                if ((code_perms[cb] & SQ_PERM_EXEC) == 0)
+                    die("core %" PRIu32 " pc=%08" PRIx32
+                        ": instruction fetch not executable",
+                        i, core->pc);
+                a = code[cb][co];
+                b = code[cb][co + 1];
+                c = code[cb][co + 2];
+                if (trace)
+                    fprintf(stderr, "%10" PRIu64
+                            " core=%" PRIu32
+                            " pc=%02" PRIx32 ":%06" PRIx32
+                            " a=%08" PRIx32 " b=%08" PRIx32
+                            " c=%08" PRIx32 "\n",
+                            steps, i, cb, co, a, b, c);
+                next_pc = SQ_ADDR(cb, co + 3);
+
+                if (c == SQ_IO_INPUT) {
+                    core->state = MP_HALTED;
+                    alive = alive - 1;
+                    progress = 1;
+                    steps++;
+                    if (steps > instruction_limit)
+                        die("instruction limit reached");
+                    continue;
+                }
+
+                if (SQ_IS_MP_CHANNEL(a)) {
+                    uint32_t source = SQ_MP_CHANNEL_CORE(a);
+                    size_t slot;
+                    if (source >= core_count)
+                        die("core %" PRIu32 " pc=%08" PRIx32
+                            ": receive source core %" PRIu32
+                            " out of range", i, core->pc, source);
+                    mp_require_data(data_count, data_sizes, data_perms, b,
+                                    SQ_PERM_WRITE, i, core->pc, "receive");
+                    slot = (size_t)source * core_count + i;
+                    if (mailbox_full[slot]) {
+                        uint32_t value = mailbox_value[slot];
+                        mailbox_full[slot] = 0;
+                        bb = SQ_BANK(b);
+                        bo = SQ_OFFSET(b);
+                        data[bb][bo] = value;
+                        core->pc = next_pc;
+                        steps++;
+                        if (steps > instruction_limit)
+                            die("instruction limit reached");
+                    } else {
+                        core->state = MP_WAITING_RECV;
+                        core->peer = source;
+                        core->data_addr = b;
+                        core->value = next_pc;
+                    }
+                    progress = 1;
+                    continue;
+                }
+
+                if (SQ_IS_MP_CHANNEL(b)) {
+                    uint32_t target = SQ_MP_CHANNEL_CORE(b);
+                    size_t slot;
+                    if (target >= core_count)
+                        die("core %" PRIu32 " pc=%08" PRIx32
+                            ": send target core %" PRIu32
+                            " out of range", i, core->pc, target);
+                    mp_require_data(data_count, data_sizes, data_perms, a,
+                                    SQ_PERM_READ, i, core->pc, "send");
+                    slot = (size_t)i * core_count + target;
+                    ab = SQ_BANK(a);
+                    ao = SQ_OFFSET(a);
+                    va = data[ab][ao];
+                    if (!mailbox_full[slot]) {
+                        mailbox_full[slot] = 1;
+                        mailbox_value[slot] = va;
+                        core->pc = next_pc;
+                        steps++;
+                        if (steps > instruction_limit)
+                            die("instruction limit reached");
+                    } else {
+                        core->state = MP_WAITING_SEND;
+                        core->peer = target;
+                        core->data_addr = next_pc;
+                        core->value = va;
+                    }
+                    progress = 1;
+                    continue;
+                }
+
+                if (a == SQ_IO_INPUT) {
+                    int ch = getchar();
+                    if (ch == EOF)
+                        ch = 0;
+                    mp_require_data(data_count, data_sizes, data_perms, b,
+                                    SQ_PERM_WRITE, i, core->pc, "input");
+                    bb = SQ_BANK(b);
+                    bo = SQ_OFFSET(b);
+                    data[bb][bo] = (uint32_t)ch;
+                    core->pc = next_pc;
+                } else if (b == SQ_IO_OUTPUT) {
+                    mp_require_data(data_count, data_sizes, data_perms, a,
+                                    SQ_PERM_READ, i, core->pc, "output");
+                    ab = SQ_BANK(a);
+                    ao = SQ_OFFSET(a);
+                    fputc((int)(data[ab][ao] & 0xff), stdout);
+                    core->pc = next_pc;
+                } else if (b == SQ_IO_EXIT) {
+                    mp_require_data(data_count, data_sizes, data_perms, a,
+                                    SQ_PERM_READ, i, core->pc, "exit");
+                    ab = SQ_BANK(a);
+                    ao = SQ_OFFSET(a);
+                    rc = (int)(data[ab][ao] & 0xff);
+                    goto done;
+                } else {
+                    mp_require_data(data_count, data_sizes, data_perms, a,
+                                    SQ_PERM_READ, i, core->pc, "read");
+                    mp_require_data(data_count, data_sizes, data_perms, b,
+                                    SQ_PERM_READ | SQ_PERM_WRITE,
+                                    i, core->pc, "write");
+                    ab = SQ_BANK(a);
+                    ao = SQ_OFFSET(a);
+                    bb = SQ_BANK(b);
+                    bo = SQ_OFFSET(b);
+                    va = data[ab][ao];
+                    vb = data[bb][bo];
+                    result = vb - va;
+                    data[bb][bo] = result;
+                    if ((int32_t)result <= 0)
+                        core->pc = c;
+                    else
+                        core->pc = next_pc;
+                }
+                progress = 1;
+                steps++;
+                if (steps > instruction_limit)
+                    die("instruction limit reached");
+            }
+            if (!progress)
+                die("scheduler deadlock: all remaining cores are waiting");
+        }
+        rc = 0;
+        goto done;
+    }
 
     while (pc != SQ_IO_INPUT) {
         uint32_t cb = SQ_BANK(pc);
@@ -315,6 +619,11 @@ done:
         free(data[i]);
     free(code);
     free(data);
+    free(code_perms);
+    free(data_perms);
+    free(cores);
+    free(mailbox_full);
+    free(mailbox_value);
     free(code_sizes);
     free(data_sizes);
     return rc;
@@ -327,7 +636,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
     uint32_t pc = img->header.entry;
     uint64_t steps = 0;
 
-    if (img->header.model == SQ_MODEL_BANKED)
+    if (img->header.model == SQ_MODEL_BANKED ||
+        img->header.model == SQ_MODEL_BANKED_MP)
         return run_banked_image(img, trace);
     if (memory_size < img->header.memory_size)
         memory_size = img->header.memory_size;
@@ -864,6 +1174,17 @@ static void bank_add_patch(struct banked_patch **patches, size_t *count,
     (*count)++;
 }
 
+static void stream_add(char ***streams, size_t *count, size_t *capacity,
+                       const char *expr)
+{
+    if (*count == *capacity) {
+        *capacity = *capacity ? *capacity * 2 : 8;
+        *streams = xrealloc(*streams, *capacity * sizeof((*streams)[0]));
+    }
+    (*streams)[*count] = xstrdup(expr);
+    *count = *count + 1;
+}
+
 static void banked_emit_word(struct bank *banks, int data, unsigned bank,
                              uint32_t value)
 {
@@ -885,7 +1206,12 @@ static struct image assemble_banked_file(const char *path)
     struct symbols syms = {0};
     struct banked_patch *patches = NULL;
     size_t patch_count = 0, patch_capacity = 0;
+    char **stream_exprs = NULL;
+    size_t stream_count = 0, stream_capacity = 0;
+    uint32_t code_perms[256];
+    uint32_t data_perms[256];
     int kind = -1;
+    int is_mp = 0;
     unsigned current_bank = 0;
     unsigned max_code = 0, max_data = 0;
     char *entry_expr = NULL;
@@ -893,8 +1219,14 @@ static struct image assemble_banked_file(const char *path)
     struct image img;
     size_t payload_size;
     uint8_t *payload;
+    uint32_t *stream_entries = NULL;
     size_t pos = 0;
     unsigned i;
+
+    for (i = 0; i < 256; i++) {
+        code_perms[i] = SQ_PERM_EXEC;
+        data_perms[i] = SQ_PERM_READ | SQ_PERM_WRITE;
+    }
 
     if (!f)
         die("cannot open '%s': %s", path, strerror(errno));
@@ -969,13 +1301,50 @@ static struct image assemble_banked_file(const char *path)
             if (*p)
                 banks[256 + bank].declared = (size_t)strtoul(p, NULL, 0);
         } else if (strncmp(s, ".model", 6) == 0) {
-            if (strcmp(trim((char *)s + 6), "banked") != 0)
-                die("banked file must use .model banked");
+            const char *model = trim((char *)s + 6);
+            if (strcmp(model, "banked") == 0)
+                is_mp = 0;
+            else if (strcmp(model, "banked-mp") == 0)
+                is_mp = 1;
+            else
+                die("banked file must use .model banked or banked-mp");
         } else if (strncmp(s, ".entry", 6) == 0) {
             const char *p = s + 6;
             skip_space(&p);
             free(entry_expr);
             entry_expr = xstrdup(trim((char *)p));
+        } else if (strncmp(s, ".stream", 7) == 0) {
+            const char *p = s + 7;
+            skip_space(&p);
+            if (!*p)
+                die("missing stream entry");
+            stream_add(&stream_exprs, &stream_count, &stream_capacity,
+                       trim((char *)p));
+        } else if (strncmp(s, ".perm", 5) == 0) {
+            char space[16];
+            char access[16];
+            unsigned bank;
+            if (sscanf(s + 5, "%15s %u %15s", space, &bank, access) != 3)
+                die("bad .perm directive");
+            if (bank > 255)
+                die("permission bank out of range");
+            if (strcmp(space, "code") == 0) {
+                if (strcmp(access, "x") == 0)
+                    code_perms[bank] = SQ_PERM_EXEC;
+                else if (strcmp(access, "rx") == 0)
+                    code_perms[bank] = SQ_PERM_READ | SQ_PERM_EXEC;
+                else
+                    die("unsupported code permission");
+            } else if (strcmp(space, "data") == 0) {
+                if (strcmp(access, "ro") == 0)
+                    data_perms[bank] = SQ_PERM_READ;
+                else if (strcmp(access, "rw") == 0)
+                    data_perms[bank] = SQ_PERM_READ | SQ_PERM_WRITE;
+                else
+                    die("unsupported data permission");
+            } else {
+                die("permission target must be code or data");
+            }
         } else if (strncmp(s, "subleq", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
                     s[6] == ',')) {
@@ -1102,9 +1471,22 @@ static struct image assemble_banked_file(const char *path)
         free(patches[i].expr);
     }
     free(patches);
+    if (is_mp && stream_count == 0)
+        die("banked-mp image needs at least one .stream");
+    if (!is_mp && stream_count != 0)
+        die(".stream requires .model banked-mp");
     if (entry_expr)
         entry = (uint32_t)eval_expr(&syms, entry_expr);
     free(entry_expr);
+    if (stream_count) {
+        stream_entries = xmalloc(stream_count * sizeof(stream_entries[0]));
+        for (i = 0; i < stream_count; i++) {
+            stream_entries[i] =
+                (uint32_t)eval_expr(&syms, stream_exprs[i]);
+            free(stream_exprs[i]);
+        }
+    }
+    free(stream_exprs);
 
     for (i = 0; i <= max_code; i++)
         if (banks[i].count > banks[i].declared)
@@ -1118,6 +1500,9 @@ static struct image assemble_banked_file(const char *path)
         payload_size += 4 * banks[i].declared;
     for (i = 0; i <= max_data; i++)
         payload_size += 4 * banks[256 + i].declared;
+    if (is_mp)
+        payload_size += 12 + 4 * stream_count +
+                        4 * (max_code + 1) + 4 * (max_data + 1);
     payload = xmalloc(payload_size);
     sq_write32(payload + pos, max_code + 1);
     pos += 4;
@@ -1141,18 +1526,42 @@ static struct image assemble_banked_file(const char *path)
                4 * banks[256 + i].declared);
         pos += 4 * banks[256 + i].declared;
     }
+    if (is_mp) {
+        uint32_t extension_size = 8 + 4 * stream_count +
+                                  4 * (max_code + 1) +
+                                  4 * (max_data + 1);
+        sq_write32(payload + pos, extension_size);
+        pos += 4;
+        sq_write32(payload + pos, 0);
+        pos += 4;
+        sq_write32(payload + pos, (uint32_t)stream_count);
+        pos += 4;
+        for (i = 0; i < stream_count; i++) {
+            sq_write32(payload + pos, stream_entries[i]);
+            pos += 4;
+        }
+        for (i = 0; i <= max_code; i++) {
+            sq_write32(payload + pos, code_perms[i]);
+            pos += 4;
+        }
+        for (i = 0; i <= max_data; i++) {
+            sq_write32(payload + pos, data_perms[i]);
+            pos += 4;
+        }
+    }
 
     for (i = 0; i < 512; i++)
         free(banks[i].words);
     for (i = 0; i < syms.count; i++)
         free(syms.items[i].name);
     free(syms.items);
+    free(stream_entries);
 
     memset(&img, 0, sizeof(img));
     memcpy(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
     img.header.version = SQ_VERSION;
-    img.header.model = SQ_MODEL_BANKED;
-    img.header.entry = entry;
+    img.header.model = is_mp ? SQ_MODEL_BANKED_MP : SQ_MODEL_BANKED;
+    img.header.entry = is_mp ? 0 : entry;
     img.header.image_size = (uint32_t)payload_size;
     img.header.memory_size = 0;
     img.data = payload;
@@ -1174,7 +1583,9 @@ static int source_is_banked(const char *path)
             *comment = 0;
         s = trim(s);
         if (strncmp(s, ".model", 6) == 0) {
-            banked = strcmp(trim(s + 6), "banked") == 0;
+            const char *model = trim(s + 6);
+            banked = strcmp(model, "banked") == 0 ||
+                     strcmp(model, "banked-mp") == 0;
             break;
         }
     }
@@ -1234,6 +1645,32 @@ static void disasm_banked(const struct image *img)
                    sq_read32(p + (size_t)j * 4));
         putchar('\n');
         p += (size_t)sizes[code_count + i] * 4;
+    }
+    if (img->header.model == SQ_MODEL_BANKED_MP) {
+        uint32_t extension_size;
+        uint32_t flags;
+        uint32_t core_count;
+        const uint8_t *extension_end;
+
+        extension_size = banked_u32(&p, end);
+        if ((size_t)(end - p) < extension_size)
+            die("truncated banked-mp trailer");
+        extension_end = p + extension_size;
+        flags = banked_u32(&p, extension_end);
+        core_count = banked_u32(&p, extension_end);
+        printf("scheduler flags=%" PRIx32 " cores=%" PRIu32 "\n",
+               flags, core_count);
+        for (i = 0; i < core_count; i++) {
+            uint32_t entry = banked_u32(&p, extension_end);
+            printf("core %" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                   i, SQ_BANK(entry), SQ_OFFSET(entry));
+        }
+        for (i = 0; i < code_count; i++)
+            printf("perm code %02" PRIx32 "=%" PRIx32 "\n",
+                   i, banked_u32(&p, extension_end));
+        for (i = 0; i < data_count; i++)
+            printf("perm data %02" PRIx32 "=%" PRIx32 "\n",
+                   i, banked_u32(&p, extension_end));
     }
     free(sizes);
 }
@@ -1336,7 +1773,8 @@ int main(int argc, char **argv)
             return 2;
         }
         img = read_image(argv[2]);
-        if (img.header.model == SQ_MODEL_BANKED)
+        if (img.header.model == SQ_MODEL_BANKED ||
+            img.header.model == SQ_MODEL_BANKED_MP)
             disasm_banked(&img);
         else
             disasm(&img);

@@ -308,11 +308,38 @@ flat 模型是学术上最常见的单内存空间。banked 模型是额外的�
 - 同一算术指令读取两个不同数据 bank 的操作数
 - 代码 bank 最后一个完整指令和数据 bank 最后一个词
 - 非法 pc、数据操作数和 I/O 源目标的边界失败
-- 将来的多核/多流 SUBLEQ 调度
+- 确定性多 PC round-robin、mailbox 和权限检查
 
-当前映像格式只描述 code/data bank 数量、大小和内容，没有逐 bank 的 R/W/X
-权限位。现阶段验证的是结构分离和越界检查；只读数据、不可执行数据等权限语义
-需要等映像格式扩展后再加入。
+legacy `SQ_MODEL_BANKED` 只描述 code/data bank 数量、大小和内容；
+`SQ_MODEL_BANKED_MP` 使用独立 model 编号和 trailer 增加逐 bank 权限与调度元数据。
+
+### Banked 多 PC
+
+多 PC 映像沿用 legacy payload 前缀，尾部追加：
+
+```text
+extension_bytes
+flags = 0
+core_count
+core_entry[core_count]
+code_permissions[code_count]
+data_permissions[data_count]
+```
+
+汇编器语法是 `.stream LABEL` 和 `.perm data BANK ro|rw`。所有 core 共享代码和
+数据 bank，但拥有独立 `pc`、mailbox 等待状态，并按 core 编号严格 round-robin，
+每轮每个 runnable core 只退休一条 SUBLEQ。
+
+通信只提供单槽 mailbox：
+
+```text
+a = 0xff000000 | sender_core    receive from sender
+b = 0xff000000 | target_core    send value at a to target
+```
+
+槽满时发送者等待，槽空时接收者等待；全部 core halt 正常退出，仍有 core 等待但
+没有可执行进展时报告 deadlock。`c = -1` halt 当前 core，`b = -2` 退出整机。
+数据 bank 权限按 `R/W` 检查，code bank 权限按 `X` 检查；model 1 行为不变。
 
 ## 小型 Forth 工作负载
 

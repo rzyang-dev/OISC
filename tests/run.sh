@@ -362,6 +362,46 @@ check_fail banked-data-oob 1 "data operand out of range" \
 check_fail banked-output-oob 1 "output source out of range" \
     "$SQVM" run "$tmp/banked_output_oob.slexe"
 
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_mailbox.sq" \
+    -o "$tmp/banked_mp_mailbox.slexe"
+set +e
+"$SQVM" run "$tmp/banked_mp_mailbox.slexe"
+banked_mp_mailbox_rc=$?
+set -e
+if [ "$banked_mp_mailbox_rc" -ne 7 ]; then
+    echo "FAIL banked-mp-mailbox: expected exit 7, got $banked_mp_mailbox_rc" >&2
+    exit 1
+fi
+echo "ok   banked-mp-mailbox"
+"$SQVM" disasm "$tmp/banked_mp_mailbox.slexe" >"$tmp/banked_mp_mailbox.dis"
+if ! grep -F -q "scheduler flags=0 cores=2" "$tmp/banked_mp_mailbox.dis"; then
+    echo "FAIL banked-mp-disasm" >&2
+    exit 1
+fi
+echo "ok   banked-mp-disasm"
+
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_halt.sq" \
+    -o "$tmp/banked_mp_halt.slexe"
+set +e
+"$SQVM" run "$tmp/banked_mp_halt.slexe"
+banked_mp_halt_rc=$?
+set -e
+if [ "$banked_mp_halt_rc" -ne 0 ]; then
+    echo "FAIL banked-mp-halt: expected exit 0, got $banked_mp_halt_rc" >&2
+    exit 1
+fi
+echo "ok   banked-mp-halt"
+
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_deadlock.sq" \
+    -o "$tmp/banked_mp_deadlock.slexe"
+check_fail banked-mp-deadlock 1 "scheduler deadlock" \
+    "$SQVM" run "$tmp/banked_mp_deadlock.slexe"
+
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_ro.sq" \
+    -o "$tmp/banked_mp_ro.slexe"
+check_fail banked-mp-ro 1 "write denied" \
+    "$SQVM" run "$tmp/banked_mp_ro.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/infinite.sq" -o "$tmp/infinite.slexe"
 check_fail step-limit 1 "instruction limit reached" \
     "$SQVM" run "$tmp/infinite.slexe" --max-steps 8

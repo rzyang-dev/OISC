@@ -132,6 +132,19 @@ c 总是落在 code bank
 所以可以构造 Harvard 风格的多指令流、多数据流程序。测试覆盖跨代码 bank 跳转、
 跨数据 bank 算术、末尾词访问、两操作数简写和非法 pc/数据/I/O 边界。
 
+`.model banked-mp` 进一步加入确定性多 PC 调度：
+
+```text
+.stream producer
+.stream consumer
+.perm data 0 ro
+```
+
+多个 stream 按编号严格轮转，每个可运行 stream 每轮执行一条指令。一条指令的
+`a` 或 `b` 可以使用 `0xff000000 | core_id` 作为单槽 mailbox 通道；`c=-1`
+只停止当前 stream，`b=-2` 仍退出整个机器。数据 bank 权限支持 `ro` 和 `rw`，
+所有等待中的 stream 无法继续时报告确定性 deadlock。
+
 ## TinyCC 后端设计
 
 ### 值栈与机器寄存器

@@ -9,10 +9,20 @@
 
 #define SQ_MODEL_FLAT 0u
 #define SQ_MODEL_BANKED 1u
+#define SQ_MODEL_BANKED_MP 2u
 
 #define SQ_IO_INPUT  UINT32_C(0xffffffff)
 #define SQ_IO_OUTPUT UINT32_C(0xffffffff)
 #define SQ_IO_EXIT   UINT32_C(0xfffffffe)
+
+#define SQ_PERM_READ  UINT32_C(0x00000001)
+#define SQ_PERM_WRITE UINT32_C(0x00000002)
+#define SQ_PERM_EXEC  UINT32_C(0x00000004)
+
+#define SQ_MP_CHANNEL(core) (UINT32_C(0xff000000) | (UINT32_C(core) & 0x3fu))
+#define SQ_MP_CHANNEL_CORE(addr) ((uint32_t)(addr) & 0x3fu)
+#define SQ_IS_MP_CHANNEL(addr) (((uint32_t)(addr) & UINT32_C(0xffffffc0)) == \
+                                UINT32_C(0xff000000))
 
 #define SQ_DEFAULT_MEMORY_SIZE (16u * 1024u * 1024u)
 #define SQ_ABI_ARGC_ADDR UINT32_C(0x00800000)

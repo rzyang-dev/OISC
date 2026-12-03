@@ -25,6 +25,7 @@ banked 模型：
 - `bank << 24 | word_offset`
 - 多 code bank 与多 data bank
 - 输入、输出、退出使用保留地址
+- `banked-mp` 使用确定性 round-robin 多 PC、单槽 mailbox 和 bank 权限
 
 ## 可行的 QEMU 路径
 

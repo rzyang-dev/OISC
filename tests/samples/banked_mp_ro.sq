@@ -1,0 +1,15 @@
+.model banked-mp
+
+.stream writer
+
+.code 0 4
+writer:
+    subleq ONE, TARGET, 0
+
+.data 0 2
+ONE:
+    .word 1
+TARGET:
+    .word 0
+
+.perm data 0 ro

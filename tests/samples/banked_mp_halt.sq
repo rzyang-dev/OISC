@@ -1,0 +1,16 @@
+.model banked-mp
+
+.stream one
+.stream two
+
+.code 0 1
+one:
+    subleq Z, Z, -1
+
+.code 1 1
+two:
+    subleq Z, Z, -1
+
+.data 0 1
+Z:
+    .word 0

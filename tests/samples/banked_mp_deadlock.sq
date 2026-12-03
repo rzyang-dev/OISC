@@ -1,0 +1,18 @@
+.model banked-mp
+
+.stream left
+.stream right
+
+.code 0 4
+left:
+    subleq 0xff000001, LEFT_VALUE, 0
+
+.code 1 4
+right:
+    subleq 0xff000000, RIGHT_VALUE, 0
+
+.data 0 2
+LEFT_VALUE:
+    .word 0
+RIGHT_VALUE:
+    .word 0
