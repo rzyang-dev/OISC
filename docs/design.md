@@ -525,6 +525,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 `--seed` 与 `--count`。该测试关注算术、比较、位运算、移位和 helper 组合，
 不替代手写 ABI、对象重定位和机器边界测试。
 
+`tests/fuzz_streamed.py` 随机生成 model 3 下跨两个数据 bank 的直线 SUBLEQ
+程序。宿主编译器侧独立执行相同的 32 位回绕减法，再把结果低 8 位与 `sqvm`
+退出码比较。它覆盖汇编器标签、统一 bank 寻址和读写语义；默认 `make fuzz`
+跑 16 个 12 指令用例，手工可增加 `--instructions`。
+
 ## 性能基线
 
 `make bench` 使用 `sqvm --stats` 记录目标镜像大小和 retired SUBLEQ 指令数。

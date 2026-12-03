@@ -49,6 +49,8 @@ test: all
 fuzz: all
 	python3 $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT) --seed 1 --count 8
+	python3 $(ROOT)/tests/fuzz_streamed.py --sqvm $(SQVM) \
+		--seed 1 --count 16
 
 bench: all
 	python3 $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
