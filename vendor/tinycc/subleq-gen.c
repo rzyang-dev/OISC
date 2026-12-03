@@ -977,7 +977,7 @@ static void sq_emit_narrow_load_body(int bits, int is_signed)
     if (is_signed) {
         int skip;
         sq_copy_sym(SQ_REG(1), sq_get_pow(bits - 1), 0);
-        sq_emit_compare(TOK_GT, 0, 1);
+        sq_emit_compare(TOK_GE, 0, 1);
         skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
         sq_ins(sq_sym(sq_get_pow(bits), 0), sq_imm(SQ_REG(0)),
                sq_code(ind + SQ_INSN_SIZE));
