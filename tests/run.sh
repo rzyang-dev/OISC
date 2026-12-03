@@ -375,6 +375,14 @@ if ! diff -u "$ROOT/tests/forth/exec_xt.expect" "$tmp/forth-exec-xt.out" >/dev/n
     exit 1
 fi
 echo "ok   forth-exec-xt"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 500000000 \
+    <"$ROOT/tests/forth/threaded_compile.fs" >"$tmp/forth-threaded-compile.out"
+if ! diff -u "$ROOT/tests/forth/threaded_compile.expect" "$tmp/forth-threaded-compile.out" >/dev/null; then
+    echo "FAIL forth-threaded-compile" >&2
+    diff -u "$ROOT/tests/forth/threaded_compile.expect" "$tmp/forth-threaded-compile.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-threaded-compile"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

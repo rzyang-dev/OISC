@@ -90,6 +90,8 @@ Forth 和 runtime 优化的实际收益。
 
 `'` 和 `execute` 同时支持用户词与 primitive words，原始词使用负 execution token，
 可用于 Forth 自己构造和执行 threaded-code 数组。
+`tests/forth/threaded_compile.fs` 会把这些 token 编译成代码数组并执行，
+其中算术操作直接分派回 Forth primitive。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
