@@ -555,6 +555,35 @@ if ! grep -F -q "stream 0 pc=00:000000" "$tmp/streamed_basic.dis" ||
 fi
 echo "ok   streamed-disasm"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_mailbox.sq" \
+    -o "$tmp/streamed_mp_mailbox.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --stats \
+    >"$tmp/streamed_mp_mailbox.out" 2>"$tmp/streamed_mp_mailbox.err"
+streamed_mp_mailbox_rc=$?
+set -e
+if [ "$streamed_mp_mailbox_rc" -ne 42 ] ||
+   ! grep -F -q "steps=4" "$tmp/streamed_mp_mailbox.err"; then
+    echo "FAIL streamed-mp-mailbox: expected exit 42 and steps=4" >&2
+    cat "$tmp/streamed_mp_mailbox.err" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-mailbox"
+
+"$SQVM" disasm "$tmp/streamed_mp_mailbox.slexe" \
+    >"$tmp/streamed_mp_mailbox.dis"
+if ! grep -F -q "stream 1 pc=00:000024" \
+    "$tmp/streamed_mp_mailbox.dis"; then
+    echo "FAIL streamed-mp-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-disasm"
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
+    -o "$tmp/streamed_mp_deadlock.slexe"
+check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \
+    "$SQVM" run "$tmp/streamed_mp_deadlock.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/banked_pc_oob.sq" \
     -o "$tmp/banked_pc_oob.slexe"
 check_fail banked-pc-oob 1 "banked pc out of range" \

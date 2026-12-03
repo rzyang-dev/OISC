@@ -1,0 +1,22 @@
+; Two static streams exchange one value through a single-slot mailbox.
+.model streamed
+.stream main
+.stream worker
+
+.bank 0 128
+main:
+    subleq 0xff000001, GOT, fail
+    subleq GOT, -2
+fail:
+    subleq ZERO, -2
+
+worker:
+    subleq RESULT, 0xff000000
+    subleq ZERO, ZERO, -1
+
+ZERO:
+    .word 0
+GOT:
+    .word 0
+RESULT:
+    .word 42

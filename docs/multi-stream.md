@@ -18,9 +18,9 @@ TinyCC 后端、`sqvm` 和已有映像。
 - 新能力应作为新 model 加入。不要改写 model 0/1/2 的已测语义，否则
   回退、差分测试和旧映像都会一起变形。
 
-实现状态：model 3 的第一阶段已经落地，当前支持一个 stream、统一字节 bank、
-非对齐 32 位访问、逐 bank `R/W/X` 权限、自修改和跨 bank 数据访问。多 stream
-调度与 mailbox 尚未接入 model 3；它们继续保留在下面作为下一阶段验收目标。
+实现状态：model 3 已支持统一字节 bank、非对齐 32 位访问、逐 bank `R/W/X`
+权限、自修改、静态多 stream、严格 round-robin、单槽 mailbox 和 deadlock
+检测。固定容量 FIFO、动态创建 stream 和 per-stream ABI 仍属于后续阶段。
 
 ## 1. 当前映像格式和 VM 的真实约束
 

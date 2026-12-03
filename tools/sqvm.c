@@ -60,7 +60,8 @@ struct streamed_patch {
 
 struct streamed_image {
     uint32_t bank_count;
-    uint32_t stream_pc;
+    uint32_t stream_count;
+    uint32_t *stream_pcs;
     struct stream_bank *banks;
 };
 
@@ -278,6 +279,7 @@ static void free_streamed_image(struct streamed_image *img)
     for (i = 0; i < img->bank_count; i++)
         free(img->banks[i].data);
     free(img->banks);
+    free(img->stream_pcs);
     memset(img, 0, sizeof(*img));
 }
 
@@ -302,8 +304,8 @@ static struct streamed_image load_streamed_image(const struct image *img)
     stream_count = streamed_u32(&p, end, "stream count");
     if (bank_count == 0 || bank_count > 255)
         die("unsupported streamed bank count %" PRIu32, bank_count);
-    if (stream_count != 1)
-        die("streamed prototype requires exactly one stream");
+    if (stream_count == 0 || stream_count > 64)
+        die("unsupported streamed stream count %" PRIu32, stream_count);
 
     sizes = xmalloc(bank_count * sizeof(*sizes));
     perms = xmalloc(bank_count * sizeof(*perms));
@@ -312,7 +314,10 @@ static struct streamed_image load_streamed_image(const struct image *img)
         if (sizes[i] > UINT32_C(0x01000000))
             die("streamed bank %" PRIu32 " exceeds 24-bit address space", i);
     }
-    out.stream_pc = streamed_u32(&p, end, "stream pc");
+    out.stream_count = stream_count;
+    out.stream_pcs = xmalloc(stream_count * sizeof(*out.stream_pcs));
+    for (i = 0; i < stream_count; i++)
+        out.stream_pcs[i] = streamed_u32(&p, end, "stream pc");
     for (i = 0; i < bank_count; i++) {
         perms[i] = streamed_u32(&p, end, "bank permissions");
         if ((perms[i] & ~(SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC)) != 0)
@@ -340,25 +345,26 @@ static struct streamed_image load_streamed_image(const struct image *img)
     if (p != end)
         die("trailing bytes in streamed image");
 
-    {
-        uint32_t bank = SQ_BANK(out.stream_pc);
-        uint32_t offset = SQ_OFFSET(out.stream_pc);
+    for (i = 0; i < out.stream_count; i++) {
+        uint32_t bank = SQ_BANK(out.stream_pcs[i]);
+        uint32_t offset = SQ_OFFSET(out.stream_pcs[i]);
         if (bank >= out.bank_count || (offset & 3u) != 0 ||
             (uint64_t)offset + 12u > out.banks[bank].size)
-            die("invalid streamed entry pc=%02" PRIx32 ":%06" PRIx32,
-                bank, offset);
+            die("invalid streamed %" PRIu32 " entry pc=%02" PRIx32
+                ":%06" PRIx32, i, bank, offset);
         if ((out.banks[bank].perms & SQ_PERM_EXEC) == 0)
-            die("streamed entry pc=%02" PRIx32 ":%06" PRIx32
-                " is not executable", bank, offset);
+            die("streamed %" PRIu32 " entry pc=%02" PRIx32 ":%06" PRIx32
+                " is not executable", i, bank, offset);
     }
     return out;
 }
 
-static void streamed_pc_error(uint32_t pc, const char *fmt, ...)
+static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...)
 {
     va_list ap;
-    fprintf(stderr, "sqvm: stream 0 pc=%02" PRIx32 ":%06" PRIx32 ": ",
-            SQ_BANK(pc), SQ_OFFSET(pc));
+    fprintf(stderr, "sqvm: stream %" PRIu32
+            " pc=%02" PRIx32 ":%06" PRIx32 ": ",
+            stream, SQ_BANK(pc), SQ_OFFSET(pc));
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
@@ -367,7 +373,7 @@ static void streamed_pc_error(uint32_t pc, const char *fmt, ...)
 }
 
 static void streamed_require(const struct streamed_image *img, uint32_t addr,
-                             uint32_t permission, uint32_t pc,
+                             uint32_t permission, uint32_t stream, uint32_t pc,
                              const char *operation)
 {
     uint32_t bank = SQ_BANK(addr);
@@ -375,31 +381,33 @@ static void streamed_require(const struct streamed_image *img, uint32_t addr,
 
     if (bank >= img->bank_count || (uint64_t)offset + 4u >
                                    img->banks[bank].size)
-        streamed_pc_error(pc, "%s address out of range: %08" PRIx32,
+        streamed_pc_error(stream, pc, "%s address out of range: %08" PRIx32,
                           operation, addr);
     if ((img->banks[bank].perms & permission) != permission)
-        streamed_pc_error(pc, "%s denied for bank %" PRIu32
+        streamed_pc_error(stream, pc, "%s denied for bank %" PRIu32
                           " permissions=%" PRIx32,
                           operation, bank, img->banks[bank].perms);
 }
 
 static uint32_t streamed_read32(const struct streamed_image *img,
                                 uint32_t addr, uint32_t permission,
-                                uint32_t pc, const char *operation)
+                                uint32_t stream, uint32_t pc,
+                                const char *operation)
 {
     uint32_t bank = SQ_BANK(addr);
     uint32_t offset = SQ_OFFSET(addr);
-    streamed_require(img, addr, permission, pc, operation);
+    streamed_require(img, addr, permission, stream, pc, operation);
     return sq_read32(img->banks[bank].data + offset);
 }
 
 static void streamed_write32(const struct streamed_image *img, uint32_t addr,
-                             uint32_t value, uint32_t permission, uint32_t pc,
+                             uint32_t value, uint32_t permission,
+                             uint32_t stream, uint32_t pc,
                              const char *operation)
 {
     uint32_t bank = SQ_BANK(addr);
     uint32_t offset = SQ_OFFSET(addr);
-    streamed_require(img, addr, permission, pc, operation);
+    streamed_require(img, addr, permission, stream, pc, operation);
     sq_write32(img->banks[bank].data + offset, value);
 }
 
@@ -819,85 +827,214 @@ done:
 static int run_streamed_image(const struct image *img, int trace)
 {
     struct streamed_image streamed = load_streamed_image(img);
-    uint32_t pc = streamed.stream_pc;
+    uint32_t stream_count = streamed.stream_count;
+    struct mp_core *streams = xmalloc(stream_count * sizeof(*streams));
+    uint8_t *mailbox_full = xmalloc((size_t)stream_count * stream_count);
+    uint32_t *mailbox_value = xmalloc((size_t)stream_count * stream_count *
+                                      sizeof(*mailbox_value));
+    uint32_t alive = stream_count;
     uint64_t steps = 0;
     int rc = 0;
+    uint32_t i;
 
-    for (;;) {
-        uint32_t bank = SQ_BANK(pc);
-        uint32_t offset = SQ_OFFSET(pc);
-        uint32_t next_pc;
-        uint32_t a;
-        uint32_t b;
-        uint32_t c;
-        uint32_t va;
-        uint32_t vb;
-        uint32_t result;
+    memset(mailbox_full, 0, (size_t)stream_count * stream_count);
+    memset(mailbox_value, 0, (size_t)stream_count * stream_count *
+                             sizeof(*mailbox_value));
+    for (i = 0; i < stream_count; i++) {
+        streams[i].pc = streamed.stream_pcs[i];
+        streams[i].data_addr = 0;
+        streams[i].value = 0;
+        streams[i].peer = 0;
+        streams[i].state = MP_RUNNABLE;
+    }
 
-        if (bank >= streamed.bank_count || (offset & 3u) != 0 ||
-            (uint64_t)offset + 12u > streamed.banks[bank].size)
-            streamed_pc_error(pc, "instruction fetch out of range");
-        if ((streamed.banks[bank].perms & SQ_PERM_EXEC) == 0)
-            streamed_pc_error(pc, "instruction fetch denied for bank %"
-                              PRIu32 " permissions=%" PRIx32,
-                              bank, streamed.banks[bank].perms);
-        a = sq_read32(streamed.banks[bank].data + offset);
-        b = sq_read32(streamed.banks[bank].data + offset + 4);
-        c = sq_read32(streamed.banks[bank].data + offset + 8);
-        if (trace)
-            fprintf(stderr, "%10" PRIu64
-                    " stream=0 pc=%02" PRIx32 ":%06" PRIx32
-                    " a=%08" PRIx32 " b=%08" PRIx32
-                    " c=%08" PRIx32 "\n",
-                    steps, bank, offset, a, b, c);
-        next_pc = SQ_ADDR(bank, offset + 12);
+    while (alive > 0) {
+        int progress = 0;
 
-        if (a == SQ_IO_INPUT) {
-            int ch = getchar();
-            if (ch == EOF)
-                ch = 0;
-            streamed_write32(&streamed, b, (uint32_t)ch, SQ_PERM_WRITE,
-                             pc, "input");
-            pc = next_pc;
-        } else if (b == SQ_IO_OUTPUT) {
-            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "output");
-            fputc((int)(va & 0xff), stdout);
-            pc = next_pc;
-        } else if (b == SQ_IO_EXIT) {
-            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "exit");
-            steps++;
-            if (steps > instruction_limit)
-                streamed_pc_error(pc, "instruction limit reached");
-            rc = (int)(va & 0xff);
-            goto done;
-        } else {
-            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "read");
-            vb = streamed_read32(&streamed, b,
-                                 SQ_PERM_READ | SQ_PERM_WRITE,
-                                 pc, "read-modify-write");
-            result = vb - va;
-            streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
-                             pc, "write");
-            if ((int32_t)result <= 0) {
-                if (c == SQ_IO_INPUT) {
+        for (i = 0; i < stream_count; i++) {
+            struct mp_core *stream = &streams[i];
+            uint32_t bank;
+            uint32_t offset;
+            uint32_t next_pc;
+            uint32_t a;
+            uint32_t b;
+            uint32_t c;
+            uint32_t va;
+            uint32_t vb;
+            uint32_t result;
+
+            if (stream->state == MP_HALTED)
+                continue;
+            if (stream->state == MP_WAITING_SEND) {
+                size_t slot = (size_t)i * stream_count + stream->peer;
+                if (!mailbox_full[slot]) {
+                    mailbox_full[slot] = 1;
+                    mailbox_value[slot] = stream->value;
+                    stream->pc = stream->data_addr;
+                    stream->state = MP_RUNNABLE;
+                    progress = 1;
                     steps++;
                     if (steps > instruction_limit)
-                        streamed_pc_error(pc, "instruction limit reached");
-                    goto done;
+                        streamed_pc_error(i, stream->pc,
+                                          "instruction limit reached");
                 }
-                pc = c;
-            } else {
-                pc = next_pc;
+                continue;
             }
+            if (stream->state == MP_WAITING_RECV) {
+                size_t slot = (size_t)stream->peer * stream_count + i;
+                if (mailbox_full[slot]) {
+                    uint32_t value = mailbox_value[slot];
+                    mailbox_full[slot] = 0;
+                    streamed_write32(&streamed, stream->data_addr, value,
+                                     SQ_PERM_WRITE, i, stream->pc, "receive");
+                    stream->pc = stream->value;
+                    stream->state = MP_RUNNABLE;
+                    progress = 1;
+                    steps++;
+                    if (steps > instruction_limit)
+                        streamed_pc_error(i, stream->pc,
+                                          "instruction limit reached");
+                }
+                continue;
+            }
+
+            bank = SQ_BANK(stream->pc);
+            offset = SQ_OFFSET(stream->pc);
+            if (bank >= streamed.bank_count || (offset & 3u) != 0 ||
+                (uint64_t)offset + 12u > streamed.banks[bank].size)
+                streamed_pc_error(i, stream->pc,
+                                  "instruction fetch out of range");
+            if ((streamed.banks[bank].perms & SQ_PERM_EXEC) == 0)
+                streamed_pc_error(i, stream->pc,
+                                  "instruction fetch denied for bank %"
+                                  PRIu32 " permissions=%" PRIx32,
+                                  bank, streamed.banks[bank].perms);
+            a = sq_read32(streamed.banks[bank].data + offset);
+            b = sq_read32(streamed.banks[bank].data + offset + 4);
+            c = sq_read32(streamed.banks[bank].data + offset + 8);
+            if (trace)
+                fprintf(stderr, "%10" PRIu64
+                        " stream=%" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32
+                        " a=%08" PRIx32 " b=%08" PRIx32
+                        " c=%08" PRIx32 "\n",
+                        steps, i, bank, offset, a, b, c);
+            next_pc = SQ_ADDR(bank, offset + 12);
+
+            if (SQ_IS_MP_CHANNEL(a)) {
+                uint32_t source = SQ_MP_CHANNEL_CORE(a);
+                size_t slot;
+                if (source >= stream_count)
+                    streamed_pc_error(i, stream->pc,
+                                      "receive source stream %" PRIu32
+                                      " out of range", source);
+                streamed_require(&streamed, b, SQ_PERM_WRITE, i, stream->pc,
+                                 "receive");
+                slot = (size_t)source * stream_count + i;
+                if (mailbox_full[slot]) {
+                    uint32_t value = mailbox_value[slot];
+                    mailbox_full[slot] = 0;
+                    streamed_write32(&streamed, b, value, SQ_PERM_WRITE,
+                                     i, stream->pc, "receive");
+                    stream->pc = next_pc;
+                    steps++;
+                    if (steps > instruction_limit)
+                        streamed_pc_error(i, stream->pc,
+                                          "instruction limit reached");
+                } else {
+                    stream->state = MP_WAITING_RECV;
+                    stream->peer = source;
+                    stream->data_addr = b;
+                    stream->value = next_pc;
+                }
+                progress = 1;
+                continue;
+            }
+
+            if (SQ_IS_MP_CHANNEL(b)) {
+                uint32_t target = SQ_MP_CHANNEL_CORE(b);
+                size_t slot;
+                if (target >= stream_count)
+                    streamed_pc_error(i, stream->pc,
+                                      "send target stream %" PRIu32
+                                      " out of range", target);
+                va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
+                                     stream->pc, "send");
+                slot = (size_t)i * stream_count + target;
+                if (!mailbox_full[slot]) {
+                    mailbox_full[slot] = 1;
+                    mailbox_value[slot] = va;
+                    stream->pc = next_pc;
+                    steps++;
+                    if (steps > instruction_limit)
+                        streamed_pc_error(i, stream->pc,
+                                          "instruction limit reached");
+                } else {
+                    stream->state = MP_WAITING_SEND;
+                    stream->peer = target;
+                    stream->data_addr = next_pc;
+                    stream->value = va;
+                }
+                progress = 1;
+                continue;
+            }
+
+            if (a == SQ_IO_INPUT) {
+                int ch = getchar();
+                if (ch == EOF)
+                    ch = 0;
+                streamed_write32(&streamed, b, (uint32_t)ch, SQ_PERM_WRITE,
+                                 i, stream->pc, "input");
+                stream->pc = next_pc;
+            } else if (b == SQ_IO_OUTPUT) {
+                va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
+                                     stream->pc, "output");
+                fputc((int)(va & 0xff), stdout);
+                stream->pc = next_pc;
+            } else if (b == SQ_IO_EXIT) {
+                va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
+                                     stream->pc, "exit");
+                steps++;
+                if (steps > instruction_limit)
+                    streamed_pc_error(i, stream->pc,
+                                      "instruction limit reached");
+                rc = (int)(va & 0xff);
+                goto done;
+            } else {
+                va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
+                                     stream->pc, "read");
+                vb = streamed_read32(&streamed, b,
+                                     SQ_PERM_READ | SQ_PERM_WRITE,
+                                     i, stream->pc, "read-modify-write");
+                result = vb - va;
+                streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
+                                 i, stream->pc, "write");
+                if ((int32_t)result <= 0) {
+                    if (c == SQ_IO_INPUT) {
+                        stream->state = MP_HALTED;
+                        alive--;
+                    } else {
+                        stream->pc = c;
+                    }
+                } else {
+                    stream->pc = next_pc;
+                }
+            }
+            progress = 1;
+            steps++;
+            if (steps > instruction_limit)
+                streamed_pc_error(i, SQ_ADDR(bank, offset),
+                                  "instruction limit reached");
         }
-        steps++;
-        if (steps > instruction_limit)
-            streamed_pc_error(SQ_ADDR(bank, offset), "instruction limit reached");
+        if (!progress)
+            die("streamed scheduler deadlock: all remaining streams are waiting");
     }
 
 done:
     if (show_stats)
         fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+    free(streams);
+    free(mailbox_full);
+    free(mailbox_value);
     free_streamed_image(&streamed);
     return rc;
 }
@@ -1906,7 +2043,7 @@ static struct image assemble_streamed_file(const char *path)
     int have_bank = 0;
     unsigned current_bank = 0;
     unsigned max_bank = 0;
-    uint32_t stream_pc = 0;
+    uint32_t *stream_pcs = NULL;
     struct image img;
     uint64_t payload_size;
     uint8_t *payload;
@@ -2135,10 +2272,13 @@ static struct image assemble_streamed_file(const char *path)
         die("missing .model streamed");
     if (!have_bank)
         die("streamed image needs at least one .bank");
-    if (stream_count != 1)
-        die("streamed prototype requires exactly one .stream");
-    stream_pc = (uint32_t)eval_expr(&syms, stream_exprs[0]);
-    free(stream_exprs[0]);
+    if (stream_count == 0 || stream_count > 64)
+        die("streamed image needs between 1 and 64 .stream entries");
+    stream_pcs = xmalloc(stream_count * sizeof(*stream_pcs));
+    for (i = 0; i < stream_count; i++) {
+        stream_pcs[i] = (uint32_t)eval_expr(&syms, stream_exprs[i]);
+        free(stream_exprs[i]);
+    }
     free(stream_exprs);
 
     for (i = 0; i <= max_bank; i++) {
@@ -2147,16 +2287,17 @@ static struct image assemble_streamed_file(const char *path)
         if (banks[i].size > banks[i].declared)
             die("streamed bank %u exceeds its declared byte size", i);
     }
-    {
-        uint32_t bank = SQ_BANK(stream_pc);
-        uint32_t offset = SQ_OFFSET(stream_pc);
+    for (i = 0; i < stream_count; i++) {
+        uint32_t bank = SQ_BANK(stream_pcs[i]);
+        uint32_t offset = SQ_OFFSET(stream_pcs[i]);
         if (bank > max_bank || (offset & 3u) != 0 ||
             (uint64_t)offset + 12u > banks[bank].declared)
-            die("invalid streamed entry pc=%02" PRIx32 ":%06" PRIx32,
-                bank, offset);
+            die("invalid streamed %u entry pc=%02" PRIx32 ":%06" PRIx32,
+                i, bank, offset);
     }
 
-    payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) + 4u +
+    payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) +
+                   4u * ((uint64_t)stream_count) +
                    4u * ((uint64_t)max_bank + 1u);
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
@@ -2166,14 +2307,16 @@ static struct image assemble_streamed_file(const char *path)
     memset(payload, 0, (size_t)payload_size);
     sq_write32(payload + pos, max_bank + 1);
     pos += 4;
-    sq_write32(payload + pos, 1);
+    sq_write32(payload + pos, (uint32_t)stream_count);
     pos += 4;
     for (i = 0; i <= max_bank; i++) {
         sq_write32(payload + pos, (uint32_t)banks[i].declared);
         pos += 4;
     }
-    sq_write32(payload + pos, stream_pc);
-    pos += 4;
+    for (i = 0; i < stream_count; i++) {
+        sq_write32(payload + pos, stream_pcs[i]);
+        pos += 4;
+    }
     for (i = 0; i <= max_bank; i++) {
         sq_write32(payload + pos,
                    SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
@@ -2187,6 +2330,7 @@ static struct image assemble_streamed_file(const char *path)
 
     for (i = 0; i <= max_bank; i++)
         free(banks[i].data);
+    free(stream_pcs);
     for (i = 0; i < syms.count; i++)
         free(syms.items[i].name);
     free(syms.items);
@@ -2354,8 +2498,10 @@ static void disasm_streamed(const struct image *img)
     struct streamed_image streamed = load_streamed_image(img);
     uint32_t i;
 
-    printf("stream 0 pc=%02" PRIx32 ":%06" PRIx32 "\n",
-           SQ_BANK(streamed.stream_pc), SQ_OFFSET(streamed.stream_pc));
+    for (i = 0; i < streamed.stream_count; i++)
+        printf("stream %" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+               i, SQ_BANK(streamed.stream_pcs[i]),
+               SQ_OFFSET(streamed.stream_pcs[i]));
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;

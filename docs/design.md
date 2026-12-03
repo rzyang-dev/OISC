@@ -378,16 +378,27 @@ b = 0xff000000 | target_core    send value at a to target
 加载测试还覆盖截断 bank、core_count=0、非法入口、非法 code 权限和 trailer
 尾随字节，run 与 disasm 使用相同的边界检查。
 
-### Streamed 单流原型
+### Streamed 多流原型
 
 model 3 的 payload 顺序为 bank 数量、stream 数量、逐 bank 字节大小、入口 PC、
-逐 bank `R/W/X` 权限和按 4 字节填充的 bank 内容。当前只接受一个 stream。
-地址的高 8 位选择 bank，低 24 位是字节偏移；一个 32 位词允许非对齐访问。
+逐 bank `R/W/X` 权限和按 4 字节填充的 bank 内容。当前最多支持 64 个静态
+stream。地址的高 8 位选择 bank，低 24 位是字节偏移；一个 32 位词允许非对齐
+访问，代码和数据共享同一个可写空间。
 
 `tests/samples/streamed_basic.sq` 从 bank 0 执行，在 bank 1 的两个非对齐地址
 读写并返回 42。`tests/samples/streamed_selfmod.sq` 在执行中改写下一条指令的
 `b` 操作数，再读取结果并返回 42。两项都固定检查 retired steps，防止加载器
 或调度语义悄然变化。
+
+model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream 每轮执行
+一条 SUBLEQ。`a` 或 `b` 为 `0xff000000 | stream_id` 时使用单槽 mailbox；
+发送方在槽满时等待，接收方在槽空时等待，成功投递和唤醒各计一步。
+`c=0xffffffff` 只停止当前 stream，`b=0xfffffffe` 退出整机。所有剩余 stream
+都在等待且一整轮没有进展时报告确定性 deadlock。
+
+`streamed_mp_mailbox.sq` 让 main 先等待，worker 发送 42 后停机，main 被唤醒并
+退出 42，固定为 4 步。`streamed_mp_deadlock.sq` 让两个 stream 互相等待并验证
+统一错误文本。
 
 ## 小型 Forth 工作负载
 
@@ -495,10 +506,10 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 | --- | ---: | ---: |
 | return42 | 2040 | 160 |
 | bitwise-high | 126004 | 15398 |
-| sort-heap | 549340 | 96964 |
-| qsort | 542536 | 1202859 |
-| Forth smoke | 1076072 | 27920855 |
-| Forth advanced | 1076072 | 38712952 |
+| sort-heap | 553096 | 97001 |
+| qsort | 546292 | 1202896 |
+| Forth smoke | 1081080 | 27921533 |
+| Forth advanced | 1081080 | 38713988 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。

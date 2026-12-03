@@ -1,0 +1,12 @@
+; Both streams wait forever for a message that the other one cannot send.
+.model streamed
+.stream first
+.stream second
+
+.bank 0 64
+first:
+    subleq 0xff000001, ZERO, -1
+second:
+    subleq 0xff000000, ZERO, -1
+ZERO:
+    .word 0
