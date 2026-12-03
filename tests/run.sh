@@ -260,18 +260,23 @@ echo "ok   banked-disasm"
 
 upstream_tests="
     00_assignment
+    01_comment
+    02_printf
     04_for
     05_array
+    06_case
     07_function
     08_while
     09_do_while
     10_pointer
     11_precedence
+    12_hashdefine
     13_integer_literals
     14_if
     15_recursion
     16_nesting
     17_enum
+    18_include
     19_pointer_arithmetic
     20_pointer_comparison
     21_char_array
@@ -283,7 +288,9 @@ upstream_tests="
     30_hanoi
     32_led
     35_sizeof
+    36_array_initialisers
     39_typedef
+    41_hashif
     43_void_param
     44_scoped_declarations
     45_empty_for
@@ -293,6 +300,17 @@ upstream_tests="
     51_static
     52_unnamed_enum
     54_goto
+    64_macro_nesting
+    67_macro_concat
+    77_push_pop_macro
+    81_types
+    82_attribs_position
+    103_implicit_memmove
+    105_local_extern
+    135_func_arg_struct_compare
+    143_void_expr
+    149_parameter_qualifiers
+    152_designator_chain
 "
 
 for test_name in $upstream_tests; do

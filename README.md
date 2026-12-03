@@ -250,7 +250,7 @@ virtual register r -> REG_BASE + 4*r
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 - banked 反汇编输出
-- 33 个 TinyCC 上游 `tests2` 逐字输出兼容用例
+- 51 个 TinyCC 上游 `tests2` 逐字输出兼容用例
 
 ## 后续方向
 

@@ -229,7 +229,7 @@ R_SUBLEQ_JUMP_SLOT
 堆从 `0x00400000` 开始，上限为 `0x00800000`，当前采用只前进的 bump allocator。
 
 仓库还提供最小 `stdio.h`、`string.h`、`stdlib.h`、`assert.h`，避免目标程序误用
-宿主 SDK 头文件和宿主 ABI。当前测试直接编译并逐字比对 33 个 TinyCC 上游
+宿主 SDK 头文件和宿主 ABI。当前测试直接编译并逐字比对 51 个 TinyCC 上游
 `tests2` 用例。
 
 ## 命令行 ABI
