@@ -464,6 +464,9 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 `subleq-tcc` 编译，再比较 `putint`/`puthex` 输出。高位无符号结果使用十六进制
 输出，避免纯 SUBLEQ 十进制除法主导运行时间。
 
+生成器同时覆盖 `!!x`、比较取反、比较恒等关系、布尔优先级和嵌套三元表达式，
+用于约束 `VT_CMP`/`CMP_VALUE` 的物化语义，而不只验证算术指令。
+
 `make fuzz` 默认只跑 8 个用例，适合本地和有限 CI；更深批次可手工增加
 `--seed` 与 `--count`。该测试关注算术、比较、位运算、移位和 helper 组合，
 不替代手写 ABI、对象重定位和机器边界测试。

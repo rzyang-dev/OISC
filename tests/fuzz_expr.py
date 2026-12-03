@@ -22,7 +22,7 @@ def make_case(rng):
     u = unsigned_operand(rng)
     v = unsigned_operand(rng)
     n = rng.randint(0, 31)
-    kind = rng.randrange(16)
+    kind = rng.randrange(20)
 
     if kind == 0:
         kind, expr = "d", "(a + b)"
@@ -56,8 +56,16 @@ def make_case(rng):
         kind, expr = "d", "(a >> n)"
     elif kind == 14:
         kind, expr = "d", "((u < v) + ((u >= v) << 1))"
-    else:
+    elif kind == 15:
         kind, expr = "d", "((a + c) ^ (b - c))"
+    elif kind == 16:
+        kind, expr = "d", "((!!a) + ((!!b) << 1) + ((!(a == b)) << 2))"
+    elif kind == 17:
+        kind, expr = "d", "(((a < b) == (a != b)) + (((u < v) == (u != v)) << 1))"
+    elif kind == 18:
+        kind, expr = "d", "((a < b) ? (a == 0 ? 1 : 2) : (b != 0 ? 4 : 8))"
+    else:
+        kind, expr = "d", "((!a) + ((!b) << 1) + ((!(a < b)) << 2))"
     return kind, expr, a, b, c, u, v, n
 
 

@@ -418,6 +418,8 @@ TCC 前端语义是否可信。
 - 编译运行最小 `__sq_eq` override 用例：目标退出 `1`，说明 override
   返回值没有进入比较结果通道
 - 修复阶段运行 `make test`、`make fuzz`、`make sanitize-test`，全部通过
+- 扩展 fuzz 生成器到 `!!x`、比较取反和嵌套三元后，额外跑 seed 4/5 各 128 例，
+  均无差分
 - 使用 ASan 构建宿主编译器，定向编译比较、无符号除法、有符号除法和 signed
   arithmetic 用例，未再发现输出期 heap-use-after-free
 
