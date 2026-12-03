@@ -403,12 +403,12 @@ b = 0xff000000 | target_core    send value at a to target
 
 | 工作负载 | 镜像字节 | 指令数 |
 | --- | ---: | ---: |
-| return42 | 2040 | 159 |
-| bitwise-high | 133492 | 16407 |
-| sort-heap | 557212 | 41324 |
-| qsort | 550408 | 1230607 |
-| Forth smoke | 995572 | 24668989 |
-| Forth advanced | 995572 | 33492111 |
+| return42 | 2040 | 160 |
+| bitwise-high | 133492 | 16408 |
+| sort-heap | 557212 | 41325 |
+| qsort | 550408 | 1230608 |
+| Forth smoke | 995572 | 24668990 |
+| Forth advanced | 995572 | 33492112 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。
