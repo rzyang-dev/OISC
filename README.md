@@ -242,6 +242,7 @@ virtual register r -> REG_BASE + 4*r
 SUBLEQ 调用路径放到 `ARG0/ARG1`，结果从 `REG0` 返回。若用户代码已经定义
 `__sq_mul`、`__sq_udiv`、`__sq_shl` 等符号，后端会跳过自动 helper 生成，
 因此可以在 C 中替换或实验自己的实现。当前稳定测试只覆盖 `__sq_mul` 覆盖。
+比较和窄内存 helper 使用内部结果通道，不支持同名覆盖。
 
 ### 指针与自修改代码
 

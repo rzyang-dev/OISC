@@ -406,6 +406,8 @@ TCC 前端语义是否可信。
 - 编译 `tests2/33_ternary_op.c`：在第 74 行得到
   `SUBLEQ: incompatible condition`；该行是目标不支持的 `long long`
   压力表达式，后续应改成清晰的 unsupported 错误
+- 新增 `long_long_unsupported.c` 验证普通 64 位整数算术会直接报
+  `64-bit integer operations are not supported`；复杂 64 位比较路径仍需单独拦截
 - 修复前 `!!x` 目标退出 `20`、宿主退出 `42`；修复后目标退出 `42`
 - 修复前无符号除数 `0x80000000` 目标退出 `1`；修复后商和余数边界用例退出
   `42`

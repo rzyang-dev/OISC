@@ -1604,6 +1604,10 @@ ST_FUNC void gen_opi(int op)
 {
     int left, right;
 
+    if ((vtop[-1].type.t & VT_BTYPE) == VT_LLONG ||
+        (vtop[0].type.t & VT_BTYPE) == VT_LLONG)
+        tcc_error("SUBLEQ: 64-bit integer operations are not supported");
+
     gv2(RC_INT, RC_INT);
     left = vtop[-1].r;
     right = vtop[0].r;
@@ -1686,8 +1690,7 @@ ST_FUNC void gen_opi(int op)
     case TOK_SUBC1:
     case TOK_SUBC2:
     case TOK_UMULL:
-        tcc_error("SUBLEQ: '%s' is not implemented in the first backend",
-                  get_tok_str(op, NULL));
+        tcc_error("SUBLEQ: 64-bit integer operations are not supported");
     default:
         tcc_error("SUBLEQ: unsupported integer operator");
     }
