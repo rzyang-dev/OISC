@@ -46,6 +46,21 @@ check_output() {
     echo "ok   $name"
 }
 
+check_output_runtime() {
+    name="$1"
+    expected="$2"
+    source="$3"
+    "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" "$source" \
+        -o "$tmp/$name.slexe"
+    "$SQVM" run "$tmp/$name.slexe" >"$tmp/$name.out"
+    actual=$(cat "$tmp/$name.out")
+    if [ "$actual" != "$expected" ]; then
+        echo "FAIL $name: expected '$expected', got '$actual'" >&2
+        exit 1
+    fi
+    echo "ok   $name"
+}
+
 check_fail() {
     name="$1"
     expected="$2"
@@ -92,8 +107,14 @@ check_rc arithmetic 52 "$ROOT/tests/cases/arithmetic.c"
 check_rc helper_override 13 "$ROOT/tests/cases/helper_override.c"
 check_rc comparison_dynamic 14 "$ROOT/tests/cases/comparison_dynamic.c"
 check_rc comparison_boundary 42 "$ROOT/tests/cases/comparison_boundary.c"
+check_rc comparison_materialize 42 "$ROOT/tests/cases/comparison_materialize.c"
 check_rc unsigned_compare 15 "$ROOT/tests/cases/unsigned_compare.c"
+check_rc unsigned_division_boundary 42 "$ROOT/tests/cases/unsigned_division_boundary.c"
+check_output_runtime codeopt "okay
+okay
+okay: 42 1" "$ROOT/vendor/tinycc/tests/tests2/88_codeopt.c"
 check_rc signed_arithmetic 42 "$ROOT/tests/cases/signed_arithmetic.c"
+check_rc signed_division_boundary 42 "$ROOT/tests/cases/signed_division_boundary.c"
 check_rc bitwise 180 "$ROOT/tests/cases/bitwise.c"
 check_rc bitwise_sign 170 "$ROOT/tests/cases/bitwise_sign.c"
 check_rc bitwise_dynamic 254 "$ROOT/tests/cases/bitwise_dynamic.c"
