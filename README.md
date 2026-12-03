@@ -178,6 +178,10 @@ c 总是落在 code bank
 只在减法结果小于等于零时停止当前 stream，`b=-2` 仍退出整个机器。数据 bank 权限支持 `ro` 和 `rw`，
 所有等待中的 stream 无法继续时报告确定性 deadlock。
 
+现有 banked 模型为什么还不是可直接承载 TinyCC 的多流目标、如何以新 model
+逐步加入统一字节 bank，以及三条按风险排序的实验，见
+[docs/multi-stream.md](docs/multi-stream.md)。
+
 ## TinyCC 后端设计
 
 ### 值栈与机器寄存器
