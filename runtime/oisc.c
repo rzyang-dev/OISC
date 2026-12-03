@@ -11,6 +11,11 @@ unsigned oisc_strlen(const char *s)
     return n;
 }
 
+unsigned strlen(const char *s)
+{
+    return oisc_strlen(s);
+}
+
 void *oisc_memcpy(void *dst, const void *src, unsigned n)
 {
     char *d = (char *)dst;
@@ -22,6 +27,11 @@ void *oisc_memcpy(void *dst, const void *src, unsigned n)
         n = n - 1;
     }
     return dst;
+}
+
+void *memcpy(void *dst, const void *src, unsigned n)
+{
+    return oisc_memcpy(dst, src, n);
 }
 
 void *memmove(void *dst, const void *src, unsigned n)
@@ -55,12 +65,34 @@ void *oisc_memset(void *dst, int value, unsigned n)
     return dst;
 }
 
+void *memset(void *dst, int value, unsigned n)
+{
+    return oisc_memset(dst, value, n);
+}
+
 int oisc_strcmp(const char *a, const char *b)
 {
     while (*a && *a == *b) {
         a = a + 1;
         b = b + 1;
     }
+    return (unsigned char)*a - (unsigned char)*b;
+}
+
+int strcmp(const char *a, const char *b)
+{
+    return oisc_strcmp(a, b);
+}
+
+int strncmp(const char *a, const char *b, unsigned n)
+{
+    while (n > 0 && *a && *a == *b) {
+        a = a + 1;
+        b = b + 1;
+        n = n - 1;
+    }
+    if (n == 0)
+        return 0;
     return (unsigned char)*a - (unsigned char)*b;
 }
 
@@ -92,6 +124,76 @@ char *oisc_strcpy(char *dst, const char *src)
         src = src + 1;
     }
     return result;
+}
+
+char *strcpy(char *dst, const char *src)
+{
+    return oisc_strcpy(dst, src);
+}
+
+char *strncpy(char *dst, const char *src, unsigned n)
+{
+    char *result = dst;
+    while (n > 0 && *src) {
+        *dst = *src;
+        dst = dst + 1;
+        src = src + 1;
+        n = n - 1;
+    }
+    while (n > 0) {
+        *dst = 0;
+        dst = dst + 1;
+        n = n - 1;
+    }
+    return result;
+}
+
+char *strcat(char *dst, const char *src)
+{
+    char *result = dst;
+    while (*dst)
+        dst = dst + 1;
+    while ((*dst = *src) != 0) {
+        dst = dst + 1;
+        src = src + 1;
+    }
+    return result;
+}
+
+char *strchr(const char *s, int ch)
+{
+    while (*s && *s != ch)
+        s = s + 1;
+    if (*s == ch)
+        return (char *)s;
+    return 0;
+}
+
+char *strrchr(const char *s, int ch)
+{
+    const char *last = 0;
+    while (*s) {
+        if (*s == ch)
+            last = s;
+        s = s + 1;
+    }
+    if (ch == 0)
+        return (char *)s;
+    return (char *)last;
+}
+
+int memcmp(const void *a, const void *b, unsigned n)
+{
+    const unsigned char *pa = (const unsigned char *)a;
+    const unsigned char *pb = (const unsigned char *)b;
+    while (n > 0) {
+        if (*pa != *pb)
+            return *pa - *pb;
+        pa = pa + 1;
+        pb = pb + 1;
+        n = n - 1;
+    }
+    return 0;
 }
 
 int puts(const char *s)
@@ -212,6 +314,11 @@ void *malloc(unsigned size)
 void free(void *ptr)
 {
     (void)ptr;
+}
+
+void abort(void)
+{
+    exit(134);
 }
 
 void *calloc(unsigned count, unsigned size)

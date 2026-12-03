@@ -1257,9 +1257,11 @@ ST_FUNC void gfunc_call(int nb_args)
         int align, size, r;
         int bt = vtop->type.t & VT_BTYPE;
         size = type_size(&vtop->type, &align);
-        if (size > 4 && bt != VT_STRUCT)
-            tcc_error("SUBLEQ: arguments larger than 32 bits are unsupported");
-        if (bt == VT_STRUCT) {
+        if (size > 4 && bt != VT_STRUCT &&
+            !(vtop->type.t & VT_ARRAY))
+            tcc_error("SUBLEQ: argument type 0x%x (%d bytes) is unsupported",
+                      vtop->type.t, size);
+        if (bt == VT_STRUCT || (vtop->type.t & VT_ARRAY)) {
             mk_pointer(&vtop->type);
             gaddrof();
         }

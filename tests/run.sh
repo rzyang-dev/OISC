@@ -257,3 +257,39 @@ if ! grep -q '^01:000000: subleq' "$tmp/banked.dis"; then
     exit 1
 fi
 echo "ok   banked-disasm"
+
+upstream_tests="
+    00_assignment
+    04_for
+    05_array
+    07_function
+    08_while
+    09_do_while
+    10_pointer
+    11_precedence
+    13_integer_literals
+    14_if
+    17_enum
+    19_pointer_arithmetic
+    20_pointer_comparison
+    21_char_array
+    26_character_constants
+    27_sizeof
+    28_strings
+    29_array_address
+"
+
+for test_name in $upstream_tests; do
+    source="$ROOT/vendor/tinycc/tests/tests2/$test_name.c"
+    expected="$ROOT/vendor/tinycc/tests/tests2/$test_name.expect"
+    "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+        "$source" -o "$tmp/upstream_$test_name.slexe"
+    "$SQVM" run "$tmp/upstream_$test_name.slexe" \
+        >"$tmp/upstream_$test_name.out"
+    if ! diff -u "$expected" "$tmp/upstream_$test_name.out" >/dev/null; then
+        echo "FAIL upstream/$test_name" >&2
+        diff -u "$expected" "$tmp/upstream_$test_name.out" >&2 || true
+        exit 1
+    fi
+    echo "ok   upstream/$test_name"
+done

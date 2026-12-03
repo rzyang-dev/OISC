@@ -33,7 +33,7 @@ $(RUNTIME_OBJ): $(TCC_BIN) runtime/oisc.c include/oisc.h
 
 $(SQVM): tools/sqvm.c include/subleq.h
 	mkdir -p $(BUILD)
-	$(CC) -std=c11 -O2 -Wall -Wextra -I$(ROOT)/include \
+	$(CC) -std=c11 -O2 -Wall -Wextra -idirafter $(ROOT)/include \
 		$(ROOT)/tools/sqvm.c -o $@
 
 test: all

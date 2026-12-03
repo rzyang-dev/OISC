@@ -162,6 +162,7 @@ virtual register r -> REG_BASE + 4*r
 - `puts`、`putint`
 - 基础 `printf`：`%d/%i/%u/%x/%c/%s/%%`
 - `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
+- 标准命名 `strlen/strcmp/strcpy/strncpy/strcat/strchr/strrchr/memcmp`
 - `atoi`
 - `oisc_memcpy`、`oisc_memset`
 - `malloc`、`calloc`、`free`（4 MiB bump heap）
@@ -249,6 +250,7 @@ virtual register r -> REG_BASE + 4*r
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 - banked 反汇编输出
+- 17 个 TinyCC 上游 `tests2` 逐字输出兼容用例
 
 ## 后续方向
 
