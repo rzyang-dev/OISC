@@ -398,10 +398,11 @@ TCC 前端语义是否可信。
 - 修复前编译运行 `tests2/88_codeopt.c`：输出 `wrong2`；修复后输出恢复为
   `okay / okay / okay: 42 1`
 - 编译 `tests2/33_ternary_op.c`：在第 74 行得到
-  `SUBLEQ: incompatible condition`；该行是目标不支持的 `long long`
-  压力表达式，后续应改成清晰的 unsupported 错误
+  `SUBLEQ: incompatible condition; 64-bit integer comparisons are unsupported`；
+  该行是目标不支持的 `long long` 压力表达式
 - 新增 `long_long_unsupported.c` 验证普通 64 位整数算术会直接报
-  `64-bit integer operations are not supported`；复杂 64 位比较路径仍需单独拦截
+  `64-bit integer operations are not supported`；`long_long_compare_unsupported.c`
+  验证 64 位比较也给出明确错误
 - 自动生成 16,385 参数调用验证固定 `ARG` 槽上限；TinyCC 前端先报
   `memory full (vstack)`，因此该路径没有参数槽静默溢出
 - 修复前 `!!x` 目标退出 `20`、宿主退出 `42`；修复后目标退出 `42`
@@ -419,8 +420,8 @@ TCC 前端语义是否可信。
 - 修复阶段运行 `make test`、`make fuzz`、`make sanitize-test`，全部通过
 - 扩展 fuzz 生成器到 `!!x`、比较取反和嵌套三元后，额外跑 seed 4/5 各 128 例，
   均无差分
-- 使用 ASan 构建宿主编译器，定向编译比较、无符号除法、有符号除法和 signed
-  arithmetic 用例，未再发现输出期 heap-use-after-free
+- 使用 ASan 构建宿主编译器，并让完整 `tests/run.sh` 的所有 C 编译都经过该
+  ASan 二进制，未发现输出期内存错误
 
 本文件最初作为只读审查记录；后续自主实验已根据其中的 P0/P1 发现增加回归
 测试并修复比较物化、内部相等判断、无符号边界除法和幅值 1 的除法快速路径。
