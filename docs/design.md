@@ -180,14 +180,18 @@ R_SUBLEQ_32
 R_SUBLEQ_JUMP_SLOT
 ```
 
-对象内的外部符号和全局初始化可以重定位。内部标签跳转仍以当前 text section
-内的绝对字节地址编码，所以链接多个独立 `.o` 时不会自动加上 section 偏移。
+对象内的内部代码地址通过一个 local text-base symbol 重定位。`sq_code()` 在
+生成 `.o` 时把地址写成相对 text section 的 addend；直接可执行文件由于 text
+基址为 0，仍使用紧凑的立即数。
 
-修复思路：
+每个对象都有自己的 local `__sq_one`、`2^i`、掩码和 stack-top 常量，避免多个
+对象重复定义全局内部符号。分支链区分两种语义：
 
-- 为每个内部标签创建匿名 section-relative 符号
-- 所有 `gsym_addr()` 和固定 PC 常量都生成重定位
-- 让链接器对分支操作数执行统一的 `base + addend`
+- `sq_jmp_chain()`: 参数是待回填链
+- `sq_jmp_code()`: 参数已经是固定代码目标
+
+所有 `gsym_addr()` 回填、调用返回地址、自修改操作数地址和顺序执行 C 操作数
+都会进入统一代码重定位。当前测试覆盖带循环的独立 `.o` 与另一对象链接。
 
 ## 多流模型
 

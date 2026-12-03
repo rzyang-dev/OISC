@@ -82,6 +82,37 @@ if [ "$multi_rc" -ne 42 ]; then
 fi
 echo "ok   multi-source"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    -c "$ROOT/tests/cases/object_lib.c" -o "$tmp/object_lib.o"
+compile "$tmp/object_link.slexe" \
+    "$ROOT/tests/cases/object_main.c" \
+    "$tmp/object_lib.o"
+set +e
+"$SQVM" run "$tmp/object_link.slexe"
+object_rc=$?
+set -e
+if [ "$object_rc" -ne 55 ]; then
+    echo "FAIL object-link: expected exit 55, got $object_rc" >&2
+    exit 1
+fi
+echo "ok   object-link"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    -c "$ROOT/tests/cases/object_wrap.c" -o "$tmp/object_wrap.o"
+compile "$tmp/object_multi.slexe" \
+    "$ROOT/tests/cases/object_main_multi.c" \
+    "$tmp/object_wrap.o" \
+    "$tmp/object_lib.o"
+set +e
+"$SQVM" run "$tmp/object_multi.slexe"
+object_multi_rc=$?
+set -e
+if [ "$object_multi_rc" -ne 30 ]; then
+    echo "FAIL object-multi: expected exit 30, got $object_multi_rc" >&2
+    exit 1
+fi
+echo "ok   object-multi"
+
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
 hello=$(cat "$tmp/hello.out")
