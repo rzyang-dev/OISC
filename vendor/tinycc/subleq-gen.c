@@ -1588,9 +1588,6 @@ static void sq_emit_start(Sym *main_sym)
     int start = ind;
     sq_zero(SQ_FP);
     sq_copy_sym(SQ_SP, sq_get_stack_top(), 0);
-    sq_load_imm(0, 1);
-    sq_store_raw(SQ_ARG_BASE, SQ_REG(0));
-    sq_zero(SQ_ARG_BASE + SQ_WORD_SIZE);
     sq_emit_call_sym(main_sym, 0);
     sq_ins(sq_imm(SQ_REG(REG_IRET)), sq_imm(SQ_IO_EXIT),
            sq_code(ind + SQ_INSN_SIZE));

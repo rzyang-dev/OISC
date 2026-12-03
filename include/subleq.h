@@ -14,7 +14,10 @@
 #define SQ_IO_OUTPUT UINT32_C(0xffffffff)
 #define SQ_IO_EXIT   UINT32_C(0xfffffffe)
 
-#define SQ_DEFAULT_MEMORY_SIZE (4u * 1024u * 1024u)
+#define SQ_DEFAULT_MEMORY_SIZE (16u * 1024u * 1024u)
+#define SQ_ABI_ARGC_ADDR UINT32_C(0x00800000)
+#define SQ_ABI_ARGV_ADDR UINT32_C(0x00800004)
+#define SQ_COMMAND_LINE_BASE UINT32_C(0x00b00000)
 #define SQ_BANK_MASK UINT32_C(0xff000000)
 #define SQ_OFFSET_MASK UINT32_C(0x00ffffff)
 #define SQ_BANK(addr) ((uint32_t)(addr) >> 24)

@@ -82,7 +82,7 @@ static void usage(FILE *out)
 {
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
-        "       sqvm run INPUT.slexe [--trace] [--memory BYTES]\n"
+        "       sqvm run INPUT.slexe [--trace] [--memory BYTES] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace]\n"
         "       sqvm disasm INPUT.slexe\n"
         "\n"
@@ -158,6 +158,28 @@ static uint32_t mem_read32(const uint8_t *mem, uint32_t addr)
 static void mem_write32(uint8_t *mem, uint32_t addr, uint32_t value)
 {
     sq_write32(mem + addr, value);
+}
+
+static void init_flat_args(uint8_t *mem, uint32_t memory_size,
+                           int argc, char **argv)
+{
+    uint32_t cursor = SQ_COMMAND_LINE_BASE + (uint32_t)(argc + 1) * 4;
+    int i;
+
+    if (SQ_ABI_ARGV_ADDR + 4 > memory_size ||
+        cursor > memory_size)
+        die("argument area does not fit in memory");
+    for (i = 0; i < argc; i++) {
+        size_t len = strlen(argv[i]) + 1;
+        if ((uint64_t)cursor + len > memory_size)
+            die("command line does not fit in memory");
+        memcpy(mem + cursor, argv[i], len);
+        mem_write32(mem, SQ_COMMAND_LINE_BASE + (uint32_t)i * 4, cursor);
+        cursor = (uint32_t)((cursor + len + 3u) & ~3u);
+    }
+    mem_write32(mem, SQ_COMMAND_LINE_BASE + (uint32_t)argc * 4, 0);
+    mem_write32(mem, SQ_ABI_ARGC_ADDR, (uint32_t)argc);
+    mem_write32(mem, SQ_ABI_ARGV_ADDR, SQ_COMMAND_LINE_BASE);
 }
 
 static uint32_t banked_u32(const uint8_t **pp, const uint8_t *end)
@@ -283,7 +305,8 @@ done:
     return rc;
 }
 
-static int run_image(const struct image *img, int trace, uint32_t memory_size)
+static int run_image(const struct image *img, int trace, uint32_t memory_size,
+                     int argc, char **argv)
 {
     uint8_t *mem;
     uint32_t pc = img->header.entry;
@@ -299,6 +322,7 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size)
     if (!mem)
         die("cannot allocate %" PRIu32 " bytes of memory", memory_size);
     memcpy(mem, img->data, img->header.image_size);
+    init_flat_args(mem, memory_size, argc, argv);
 
     while (pc != SQ_IO_INPUT) {
         uint32_t a, b, c, va, vb, result;
@@ -1191,21 +1215,32 @@ int main(int argc, char **argv)
         int trace = 0;
         uint32_t memory_size = 0;
         struct image img;
+        char **program_argv;
+        int program_argc = 0;
+        int options = 1;
         if (argc < 3) {
             usage(stderr);
             return 2;
         }
         input = argv[2];
+        program_argv = xmalloc(sizeof(*program_argv) * (size_t)(argc + 1));
+        program_argv[program_argc++] = (char *)input;
         for (int i = 3; i < argc; i++) {
-            if (strcmp(argv[i], "--trace") == 0)
+            if (options && strcmp(argv[i], "--trace") == 0) {
                 trace = 1;
-            else if (strcmp(argv[i], "--memory") == 0 && i + 1 < argc)
+            } else if (options && strcmp(argv[i], "--memory") == 0 &&
+                       i + 1 < argc) {
                 memory_size = (uint32_t)strtoul(argv[++i], NULL, 0);
-            else
-                die("unknown option '%s'", argv[i]);
+            } else if (options && strcmp(argv[i], "--") == 0) {
+                options = 0;
+            } else {
+                program_argv[program_argc++] = argv[i];
+            }
         }
         img = read_image(input);
-        int rc = run_image(&img, trace, memory_size);
+        int rc = run_image(&img, trace, memory_size, program_argc,
+                           program_argv);
+        free(program_argv);
         free(img.data);
         return rc;
     }
@@ -1225,7 +1260,8 @@ int main(int argc, char **argv)
                 die("unknown option '%s'", argv[i]);
         }
         img = assemble_source(input);
-        int rc = run_image(&img, trace, 0);
+        char *program_argv[] = { (char *)input };
+        int rc = run_image(&img, trace, 0, 1, program_argv);
         free(img.data);
         return rc;
     }

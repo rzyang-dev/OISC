@@ -49,6 +49,12 @@ build/tcc/subleq-tcc -Bbuild/tcc -Iinclude hello.c -o hello.slexe
 build/sqvm run hello.slexe
 ```
 
+向 `main(argc, argv)` 传参：
+
+```sh
+build/sqvm run hello.slexe -- first second
+```
+
 汇编并运行经典 flat SUBLEQ：
 
 ```sh
@@ -185,6 +191,7 @@ virtual register r -> REG_BASE + 4*r
 - `<<`、逻辑 `>>` 和算术 `>>`
 - 有符号和无符号比较
 - 普通函数调用、嵌套调用、函数指针调用
+- `main(argc, argv)` 命令行参数
 - 直接递归、双递归和跨递归保留局部变量
 - 多 `.c` 文件在同一次 TCC 调用中编译和链接
 - 独立 `-c` 对象文件之间的函数、分支和内部常量重定位
@@ -221,6 +228,7 @@ virtual register r -> REG_BASE + 4*r
 - 单对象和跨两个对象的 `.o` 链接
 - freestanding 运行时自动链接与字符串/数字输出
 - 运行时堆分配和动态数组访问
+- `main(argc, argv)` 字符串和指针数组
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 

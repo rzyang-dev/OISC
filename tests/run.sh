@@ -138,6 +138,17 @@ if [ "$runtime_heap_rc" -ne 42 ]; then
 fi
 echo "ok   runtime-heap"
 
+compile "$tmp/args.slexe" "$ROOT/tests/cases/args.c"
+set +e
+"$SQVM" run "$tmp/args.slexe" a b
+args_rc=$?
+set -e
+if [ "$args_rc" -ne 42 ]; then
+    echo "FAIL args: expected exit 42, got $args_rc" >&2
+    exit 1
+fi
+echo "ok   args"
+
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
 hello=$(cat "$tmp/hello.out")
