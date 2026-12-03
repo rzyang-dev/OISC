@@ -180,7 +180,8 @@ int main(void)
 后续修复只把 `divisor == 0` 视为错误路径，并实现 32 步 restoring
 division。余数用 carry + low word 表示 33 位状态；逐位递减被除数副本后
 计算商余。核心生成一份私有 `__sq_internal_udivmod_v1`，供四个公开除法
-helper 共享。`unsigned_division_boundary.c` 覆盖 `0x7fffffff`、
+helper 共享；32 轮比较调用私有 `__sq_internal_uge_v1`，避免重复内联。
+`unsigned_division_boundary.c` 覆盖 `0x7fffffff`、
 `0x80000000`、`0xffffffff` 和除数 1/2/3 的组合。
 
 大商成本现在固定为 32 轮，不再随商大小增长。
