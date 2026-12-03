@@ -142,6 +142,51 @@ fi
 echo "ok   streamed-tcc-mailbox-bad-port-recv"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_bad_channel.c" \
+    -o "$tmp/stream_mailbox_bad_channel.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_bad_channel.slexe" \
+    -o "$tmp/stream_mailbox_bad_channel2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_bad_channel2.slexe" --max-steps 100000 \
+    >"$tmp/stream_mailbox_bad_channel.out" \
+    2>"$tmp/stream_mailbox_bad_channel.err"
+stream_mailbox_bad_channel_rc=$?
+set -e
+if [ "$stream_mailbox_bad_channel_rc" -eq 0 ] ||
+   ! grep -F -q "invalid stream control address" \
+       "$tmp/stream_mailbox_bad_channel.err"; then
+    echo "FAIL streamed-tcc-mailbox-bad-channel" >&2
+    cat "$tmp/stream_mailbox_bad_channel.out" >&2
+    cat "$tmp/stream_mailbox_bad_channel.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-bad-channel"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_channels.c" \
+    -o "$tmp/stream_mailbox_channels.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_channels.slexe" \
+    -o "$tmp/stream_mailbox_channels2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_channels2.slexe" --max-steps 1000000 \
+    --stats >"$tmp/stream_mailbox_channels.out" \
+    2>"$tmp/stream_mailbox_channels.err"
+stream_mailbox_channels_rc=$?
+set -e
+if [ "$stream_mailbox_channels_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_mailbox_channels.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_channels.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_channels.err"; then
+    echo "FAIL streamed-tcc-mailbox-channels" >&2
+    cat "$tmp/stream_mailbox_channels.out" >&2
+    cat "$tmp/stream_mailbox_channels.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-channels"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/stream_mailbox_fifo.c" \
     -o "$tmp/stream_mailbox_fifo.slexe"
 "$SQVM" wrap-streamed "$tmp/stream_mailbox_fifo.slexe" \

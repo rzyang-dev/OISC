@@ -102,6 +102,7 @@ struct mp_core {
     uint32_t data_addr;
     uint32_t value;
     uint32_t peer;
+    uint32_t channel;
     uint64_t steps;
     int state;
 };
@@ -474,6 +475,12 @@ static void streamed_queue_init(struct streamed_queue *queue, uint32_t capacity)
     memset(queue, 0, sizeof(*queue));
     queue->capacity = capacity;
     queue->values = xmalloc((size_t)capacity * sizeof(*queue->values));
+}
+
+static size_t streamed_queue_slot(uint32_t stream_count, uint32_t channel,
+                                  uint32_t source, uint32_t target)
+{
+    return ((size_t)channel * stream_count + source) * stream_count + target;
 }
 
 static void streamed_queue_destroy(struct streamed_queue *queue)
@@ -1012,7 +1019,8 @@ static int run_streamed_image(const struct image *img, int trace,
     struct streamed_image streamed = load_streamed_image(img);
     uint32_t stream_count = streamed.stream_count;
     struct mp_core *streams = xmalloc(stream_count * sizeof(*streams));
-    size_t queue_count = (size_t)stream_count * stream_count;
+    size_t queue_count = (size_t)stream_count * stream_count *
+                         SQ_MP_CHANNEL_COUNT;
     struct streamed_queue *queues = xmalloc(queue_count * sizeof(*queues));
     uint32_t alive = stream_count;
     uint64_t steps = 0;
@@ -1022,8 +1030,9 @@ static int run_streamed_image(const struct image *img, int trace,
     for (i = 0; i < queue_count; i++)
         streamed_queue_init(&queues[i], 1);
     for (i = 0; i < streamed.queue_count; i++) {
-        size_t slot = (size_t)streamed.queues[i].source * stream_count +
-                      streamed.queues[i].target;
+        size_t slot = streamed_queue_slot(
+            stream_count, 0, streamed.queues[i].source,
+            streamed.queues[i].target);
         streamed_queue_destroy(&queues[slot]);
         streamed_queue_init(&queues[slot], streamed.queues[i].capacity);
     }
@@ -1032,6 +1041,7 @@ static int run_streamed_image(const struct image *img, int trace,
         streams[i].data_addr = 0;
         streams[i].value = 0;
         streams[i].peer = 0;
+        streams[i].channel = 0;
         streams[i].steps = 0;
         streams[i].state = MP_RUNNABLE;
     }
@@ -1068,7 +1078,8 @@ static int run_streamed_image(const struct image *img, int trace,
             if (stream->state == MP_HALTED)
                 continue;
             if (stream->state == MP_WAITING_SEND) {
-                size_t slot = (size_t)i * stream_count + stream->peer;
+                size_t slot = streamed_queue_slot(
+                    stream_count, stream->channel, i, stream->peer);
                 struct streamed_queue *queue = &queues[slot];
                 if (!streamed_queue_full(queue)) {
                     uint32_t retired_pc = stream->pc;
@@ -1078,15 +1089,18 @@ static int run_streamed_image(const struct image *img, int trace,
                     if (trace)
                         fprintf(stderr,
                                 "event=send-wake stream=%" PRIu32
+                                " channel=%" PRIu32
                                 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
-                                i, SQ_BANK(retired_pc), SQ_OFFSET(retired_pc));
+                                i, stream->channel, SQ_BANK(retired_pc),
+                                SQ_OFFSET(retired_pc));
                     progress = 1;
                     streamed_step(stream, i, retired_pc, &steps);
                 }
                 continue;
             }
             if (stream->state == MP_WAITING_RECV) {
-                size_t slot = (size_t)stream->peer * stream_count + i;
+                size_t slot = streamed_queue_slot(
+                    stream_count, stream->channel, stream->peer, i);
                 struct streamed_queue *queue = &queues[slot];
                 if (!streamed_queue_empty(queue)) {
                     uint32_t value = streamed_queue_pop(queue);
@@ -1099,8 +1113,9 @@ static int run_streamed_image(const struct image *img, int trace,
                         if (trace)
                             fprintf(stderr,
                                     "event=recv-wake stream=%" PRIu32
+                                    " channel=%" PRIu32
                                     " pc=%02" PRIx32 ":%06" PRIx32 "\n",
-                                    i, SQ_BANK(retired_pc),
+                                    i, stream->channel, SQ_BANK(retired_pc),
                                     SQ_OFFSET(retired_pc));
                         progress = 1;
                         streamed_step(stream, i, retired_pc, &steps);
@@ -1138,8 +1153,9 @@ static int run_streamed_image(const struct image *img, int trace,
                         steps, i, bank, offset, a, b, c);
             next_pc = SQ_ADDR(bank, offset + 12);
 
-            if (SQ_IS_MP_CHANNEL(a)) {
+            if (SQ_IS_STREAM_CHANNEL(a)) {
                 uint32_t source = SQ_MP_CHANNEL_CORE(a);
+                uint32_t channel = SQ_MP_CHANNEL_ID(a);
                 size_t slot;
                 streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (source >= stream_count)
@@ -1148,7 +1164,8 @@ static int run_streamed_image(const struct image *img, int trace,
                                       " out of range", source);
                 streamed_require(&streamed, b, SQ_PERM_WRITE, i, stream->pc,
                                  "receive");
-                slot = (size_t)source * stream_count + i;
+                slot = streamed_queue_slot(stream_count, channel,
+                                           source, i);
                 if (!streamed_queue_empty(&queues[slot])) {
                     uint32_t value = streamed_queue_pop(&queues[slot]);
                     streamed_write32(&streamed, b, value, SQ_PERM_WRITE,
@@ -1161,20 +1178,23 @@ static int run_streamed_image(const struct image *img, int trace,
                 } else {
                     stream->state = MP_WAITING_RECV;
                     stream->peer = source;
+                    stream->channel = channel;
                     stream->data_addr = b;
                     stream->value = next_pc;
                     if (trace)
                         fprintf(stderr,
                                 "event=recv-wait stream=%" PRIu32
+                                " channel=%" PRIu32
                                 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
-                                i, bank, offset);
+                                i, channel, bank, offset);
                 }
                 progress = 1;
                 continue;
             }
 
-            if (SQ_IS_MP_CHANNEL(b)) {
+            if (SQ_IS_STREAM_CHANNEL(b)) {
                 uint32_t target = SQ_MP_CHANNEL_CORE(b);
+                uint32_t channel = SQ_MP_CHANNEL_ID(b);
                 size_t slot;
                 streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 if (target >= stream_count)
@@ -1183,7 +1203,8 @@ static int run_streamed_image(const struct image *img, int trace,
                                       " out of range", target);
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "send");
-                slot = (size_t)i * stream_count + target;
+                slot = streamed_queue_slot(stream_count, channel,
+                                           i, target);
                 if (!streamed_queue_full(&queues[slot])) {
                     streamed_queue_push(&queues[slot], va);
                     {
@@ -1194,13 +1215,15 @@ static int run_streamed_image(const struct image *img, int trace,
                 } else {
                     stream->state = MP_WAITING_SEND;
                     stream->peer = target;
+                    stream->channel = channel;
                     stream->data_addr = next_pc;
                     stream->value = va;
                     if (trace)
                         fprintf(stderr,
                                 "event=send-wait stream=%" PRIu32
+                                " channel=%" PRIu32
                                 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
-                                i, bank, offset);
+                                i, channel, bank, offset);
                 }
                 progress = 1;
                 continue;

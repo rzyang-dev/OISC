@@ -32,6 +32,7 @@
 #define SQ_IO_OUTPUT 0xffffffffu
 #define SQ_IO_EXIT   0xfffffffeu
 #define SQ_STREAM_ID 0xfffffff0u
+#define SQ_MP_BASE   0xff000000u
 #define SQ_MEMORY_SIZE 0x01000000u
 #define SQ_DATA_LIMIT  0x00300000u
 #define SQ_ARG_BASE    0x00800000u
@@ -448,7 +449,7 @@ static Sym *sq_get_mp_base(void)
     if (!index) {
         unsigned long off = data_section->data_offset;
         uint8_t *p = section_ptr_add(data_section, SQ_WORD_SIZE);
-        write32le(p, 0xff000000u);
+        write32le(p, SQ_MP_BASE);
         index = sq_set_local_data_sym("__sq_mp_base", off);
     }
     memset(&sym, 0, sizeof(sym));
@@ -457,22 +458,31 @@ static Sym *sq_get_mp_base(void)
     return &sym;
 }
 
-static Sym *sq_get_mailbox_patch(int send, uint32_t value)
+enum {
+    SQ_MB_SEND,
+    SQ_MB_RECV,
+    SQ_MB_SEND_CHANNEL,
+    SQ_MB_RECV_CHANNEL,
+    SQ_MB_COUNT
+};
+
+static Sym *sq_get_mailbox_patch(int kind, uint32_t value)
 {
-    static Sym syms[2];
+    static Sym syms[SQ_MB_COUNT];
     static Section *symtab;
-    static int indices[2];
-    static unsigned long offsets[2];
-    static const char *const names[2] = {
+    static int indices[SQ_MB_COUNT];
+    static unsigned long offsets[SQ_MB_COUNT];
+    static const char *const names[SQ_MB_COUNT] = {
         "__sq_send_patch",
         "__sq_recv_patch",
+        "__sq_send_channel_patch",
+        "__sq_recv_channel_patch",
     };
-    unsigned index = send ? 0 : 1;
+    unsigned index = (unsigned)kind;
 
     if (symtab != symtab_section) {
         symtab = symtab_section;
-        indices[0] = 0;
-        indices[1] = 0;
+        memset(indices, 0, sizeof(indices));
     }
     if (!indices[index]) {
         unsigned long off = data_section->data_offset;
@@ -487,25 +497,26 @@ static Sym *sq_get_mailbox_patch(int send, uint32_t value)
     return &syms[index];
 }
 
-static void sq_validate_stream_port(uint32_t port_cell)
+static void sq_validate_stream_index(uint32_t port_cell, int limit_bit,
+                                     int invalid_bit)
 {
     int invalid_low;
     int invalid_high;
     int valid;
 
     sq_copy_raw(SQ_TMP4, port_cell);
-    sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
-    sq_add_raw(SQ_TMP4, SQ_TMP0);
+    sq_copy_sym(SQ_TMP6, sq_get_one(), 0);
+    sq_add_raw(SQ_TMP4, SQ_TMP6);
     invalid_low = sq_branch_le_cell(SQ_TMP4, 0);
 
-    sq_copy_sym(SQ_TMP4, sq_get_pow(6), 0);
+    sq_copy_sym(SQ_TMP4, sq_get_pow(limit_bit), 0);
     sq_sub(SQ_TMP4, port_cell);
     invalid_high = sq_branch_le_cell(SQ_TMP4, 0);
     valid = sq_jmp_chain(0);
 
     gsym(invalid_low);
     gsym(invalid_high);
-    sq_copy_sym(port_cell, sq_get_pow(6), 0);
+    sq_copy_sym(port_cell, sq_get_pow(invalid_bit), 0);
     gsym(valid);
 }
 
@@ -1998,63 +2009,73 @@ static void sq_emit_stream_halt_helper(void)
     sq_define_if_undefined("oisc_halt", start);
 }
 
-static void sq_emit_stream_send_helper(void)
-{
-    int start = ind;
-    int jump_to_channel;
-    int send_ins;
-    int success;
-
-    if (!sq_helper_needed("oisc_send"))
-        return;
-    sq_copy_raw(SQ_TMP3, SQ_ARG_BASE + SQ_WORD_SIZE);
-    sq_validate_stream_port(SQ_TMP3);
-    sq_copy_sym(SQ_TMP1, sq_get_mp_base(), 0);
-    sq_add_raw(SQ_TMP3, SQ_TMP1);
-    sq_copy_sym(SQ_TMP2, sq_get_mailbox_patch(1, 0), 0);
-    sq_store_indirect_from(SQ_TMP2, SQ_TMP3);
-    jump_to_channel = sq_jmp_code(0);
-    success = ind;
-    sq_copy_raw(SQ_REG(REG_IRET), SQ_ARG_BASE);
-    sq_jump_dynamic(SQ_RET_SLOT);
-    send_ins = ind;
-    sq_ins(sq_imm(SQ_ARG_BASE), sq_imm(0), sq_imm(0));
-    sq_get_mailbox_patch(1, (uint32_t)(send_ins + SQ_WORD_SIZE));
-    gsym_addr(jump_to_channel, send_ins);
-    sq_jmp_code((uint32_t)success);
-    sq_define_if_undefined("oisc_send", start);
-}
-
 /*
  * The channel instruction sits after the return block. Its following jump
  * returns to that block after either immediate completion or a blocked wakeup,
  * so a nonblocking mailbox retry cannot re-enter the patching path.
  */
-static void sq_emit_stream_recv_helper(void)
+static void sq_emit_stream_mailbox_helper(const char *name, int send,
+                                          int has_channel, int patch_kind)
 {
     int start = ind;
     int jump_to_channel;
-    int recv_ins;
+    int channel_ins;
     int success;
+    int i;
 
-    if (!sq_helper_needed("oisc_recv"))
+    if (!sq_helper_needed(name))
         return;
-    sq_copy_raw(SQ_TMP3, SQ_ARG_BASE);
-    sq_validate_stream_port(SQ_TMP3);
+    sq_copy_raw(SQ_TMP3, SQ_ARG_BASE + (send ? SQ_WORD_SIZE : 0));
+    sq_validate_stream_index(SQ_TMP3, 6, 8);
+    if (has_channel) {
+        sq_copy_raw(SQ_TMP0, SQ_ARG_BASE +
+                                (send ? 2u : 1u) * SQ_WORD_SIZE);
+        sq_validate_stream_index(SQ_TMP0, 2, 2);
+        for (i = 0; i < 6; i++)
+            sq_add_raw(SQ_TMP0, SQ_TMP0);
+        sq_add_raw(SQ_TMP3, SQ_TMP0);
+    }
     sq_copy_sym(SQ_TMP1, sq_get_mp_base(), 0);
     sq_add_raw(SQ_TMP3, SQ_TMP1);
-    sq_copy_sym(SQ_TMP2, sq_get_mailbox_patch(0, 0), 0);
+    sq_copy_sym(SQ_TMP2, sq_get_mailbox_patch(patch_kind, 0), 0);
     sq_store_indirect_from(SQ_TMP2, SQ_TMP3);
     jump_to_channel = sq_jmp_code(0);
     success = ind;
     sq_copy_raw(SQ_REG(REG_IRET), SQ_ARG_BASE);
     sq_jump_dynamic(SQ_RET_SLOT);
-    recv_ins = ind;
-    sq_ins(sq_imm(0), sq_imm(SQ_ARG_BASE), sq_imm(0));
-    sq_get_mailbox_patch(0, (uint32_t)recv_ins);
-    gsym_addr(jump_to_channel, recv_ins);
+    channel_ins = ind;
+    if (send)
+        sq_ins(sq_imm(SQ_ARG_BASE), sq_imm(0), sq_imm(0));
+    else
+        sq_ins(sq_imm(0), sq_imm(SQ_ARG_BASE), sq_imm(0));
+    sq_get_mailbox_patch(patch_kind,
+                         (uint32_t)(channel_ins +
+                                    (send ? SQ_WORD_SIZE : 0)));
+    gsym_addr(jump_to_channel, channel_ins);
     sq_jmp_code((uint32_t)success);
-    sq_define_if_undefined("oisc_recv", start);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_stream_send_helper(void)
+{
+    sq_emit_stream_mailbox_helper("oisc_send", 1, 0, SQ_MB_SEND);
+}
+
+static void sq_emit_stream_recv_helper(void)
+{
+    sq_emit_stream_mailbox_helper("oisc_recv", 0, 0, SQ_MB_RECV);
+}
+
+static void sq_emit_stream_send_channel_helper(void)
+{
+    sq_emit_stream_mailbox_helper("oisc_send_channel", 1, 1,
+                                  SQ_MB_SEND_CHANNEL);
+}
+
+static void sq_emit_stream_recv_channel_helper(void)
+{
+    sq_emit_stream_mailbox_helper("oisc_recv_channel", 0, 1,
+                                  SQ_MB_RECV_CHANNEL);
 }
 
 static void sq_emit_builtin_getchar(void)
@@ -2521,6 +2542,8 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_debug("stream halt emitted");
     sq_emit_stream_send_helper();
     sq_emit_stream_recv_helper();
+    sq_emit_stream_send_channel_helper();
+    sq_emit_stream_recv_channel_helper();
     sq_debug("stream mailbox helpers emitted");
     sq_emit_builtin_getchar();
     sq_debug("getchar emitted");

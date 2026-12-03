@@ -428,8 +428,15 @@ TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过�
 实际收到的 `42`，避免发送 helper 的返回值掩盖消息丢失。
 helper 在计算 channel 地址前检查端口是否落在无符号 `0..63`。检查使用
 `port+1 <= 0` 和 `64-port <= 0` 两组 SUBLEQ 分支，覆盖负数、`INT_MAX`
-及高位回绕值；非法端口被改写为 `0xff000040`，由 model 3 报
+及高位回绕值；非法端口被改写为 `0xff000100`，由 model 3 报
 `invalid stream control address`。
+同一对流现在有 4 个逻辑通道。地址低 8 位解释为
+`(channel << 6) | stream`，因此 `0xff000000..0xff0000ff` 全部属于 streamed
+mailbox 控制区；model 2 仍只识别 channel 0 的旧范围。C ABI 对应
+`oisc_send_channel(value,target,channel)` 和
+`oisc_recv_channel(source,channel)`。channel 1..3 默认单槽；`.queue` 继续
+只配置 channel 0 的 FIFO 容量。非法 channel `4` 或负数会被改写为
+`0xff000100` 并报统一控制地址错误。
 `fuzz_mailbox.py` 用随机消息和容量驱动 producer/consumer 双流程序，直接
 比较 stdout 字节序列、退出码和两边 retired steps，补上调度与 FIFO 的随机
 差分覆盖。

@@ -22,10 +22,19 @@
 #define SQ_PERM_WRITE UINT32_C(0x00000002)
 #define SQ_PERM_EXEC  UINT32_C(0x00000004)
 
-#define SQ_MP_CHANNEL(core) (UINT32_C(0xff000000) | (UINT32_C(core) & 0x3fu))
+#define SQ_MP_CHANNEL_COUNT 4u
+#define SQ_MP_CHANNEL(core) \
+    (UINT32_C(0xff000000) | (UINT32_C(core) & 0x3fu))
+#define SQ_MP_CHANNEL_SELECT(core, channel) \
+    (UINT32_C(0xff000000) | \
+     (((UINT32_C(channel) & 0x3u) << 6)) | \
+     (UINT32_C(core) & 0x3fu))
 #define SQ_MP_CHANNEL_CORE(addr) ((uint32_t)(addr) & 0x3fu)
+#define SQ_MP_CHANNEL_ID(addr) (((uint32_t)(addr) >> 6) & 0x3u)
 #define SQ_IS_MP_CHANNEL(addr) (((uint32_t)(addr) & UINT32_C(0xffffffc0)) == \
                                 UINT32_C(0xff000000))
+#define SQ_IS_STREAM_CHANNEL(addr) \
+    (((uint32_t)(addr) & UINT32_C(0xffffff00)) == UINT32_C(0xff000000))
 
 #define SQ_DEFAULT_MEMORY_SIZE (16u * 1024u * 1024u)
 #define SQ_ABI_ARGC_ADDR UINT32_C(0x00800000)
