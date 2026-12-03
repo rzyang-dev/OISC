@@ -312,6 +312,8 @@ static void sq_store_sym(Sym *sym, int addend, uint32_t src)
 static int sq_jmp_chain(int link)
 {
     int pos = ind + 8;
+    if (nocode_wanted)
+        return link;
     sq_ins(sq_imm(SQ_TMP7), sq_imm(SQ_TMP7), sq_imm((uint32_t)link));
     return pos;
 }
@@ -319,6 +321,8 @@ static int sq_jmp_chain(int link)
 static int sq_jmp_code(uint32_t target)
 {
     int pos = ind + 8;
+    if (nocode_wanted)
+        return 0;
     sq_ins(sq_imm(SQ_TMP7), sq_imm(SQ_TMP7), sq_code(target));
     return pos;
 }
@@ -326,6 +330,8 @@ static int sq_jmp_code(uint32_t target)
 static int sq_branch_le_cell(uint32_t cell, int link)
 {
     int pos;
+    if (nocode_wanted)
+        return link;
     sq_zero(SQ_TMP8);
     sq_copy_raw(SQ_TMP9, cell);
     pos = ind + 8;
