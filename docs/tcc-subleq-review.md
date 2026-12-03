@@ -219,7 +219,7 @@ README/design 已把 `INT_MIN / -1` 标为溢出未定义，但除数为正数�
 剩余问题仍在：`INT_MIN / 2`、`INT_MIN / 3` 等没有快速路径，仍会按商的大小
 循环。应按“算术性能与边界”实验单独处理，不要把它混入比较语义修复。
 
-## P2：helper override 的名义契约与实际返回通道不一致
+## P2：helper override 的名义契约与实际返回通道不一致（已显式拒绝）
 
 相关代码：
 
@@ -237,8 +237,8 @@ README/design 已把 `INT_MIN / -1` 标为溢出未定义，但除数为正数�
 - 窄内存读取 helper：结果在 `SQ_TMP20`
 
 `sq_helper_needed()` 只检查符号是否还是 `SHN_UNDEF`，然后跳过同名自动实现。
-它不知道调用方期待哪种返回通道。于是用户定义 `__sq_eq(int, int)` 时，普通
-C ABI 会把返回值放在 `REG0`，但比较调用点继续读取 `SQ_CMP_VALUE`。
+它不知道调用方期待哪种返回通道。若不加保护，用户定义 `__sq_eq(int, int)` 时，
+普通 C ABI 会把返回值放在 `REG0`，但比较调用点读取 `SQ_CMP_VALUE`。
 
 最小验证用例：
 
@@ -260,13 +260,13 @@ int main(void)
 }
 ```
 
-当前目标退出 `1`，说明用户 helper 的返回值没有进入比较结果通道。README
-关于“定义同名符号即可覆盖”的说法目前只对 `__sq_mul` 等二元算术 helper
-可靠；`tests/cases/helper_override.c` 也只验证了这一种通道。
+现在 `sq_reject_internal_overrides()` 在最终输出前拒绝比较和窄内存 helper
+覆盖，编译以 `helper '__sq_eq' cannot be overridden` 失败，而不是静默生成
+错误代码。`tests/cases/helper_override.c` 继续验证唯一公开支持的二元算术覆盖。
 
-建议二选一：
+保留的扩展选择：
 
-- 只允许二元算术 helper 被覆盖，比较/窄内存 helper 在链接阶段显式报错
+- 当前规则就是只允许二元算术 helper 覆盖
 - 把 helper ABI 统一成“参数在固定槽，结果写入指定的结果槽”，并给 override
   测试增加比较和窄读取两例
 
@@ -411,8 +411,8 @@ TCC 前端语义是否可信。
   `signed_division_boundary.c` 退出 `42`
 - 编译运行 8 参数、嵌套 `twice()` 调用压力用例：通过，退出 `42`
 - 编译运行 16 字节对齐函数用例：通过，退出 `42`
-- 编译运行最小 `__sq_eq` override 用例：目标退出 `1`，说明 override
-  返回值没有进入比较结果通道
+- `helper_override_compare_unsupported.c` 验证 `__sq_eq` 覆盖会在输出阶段
+  被明确拒绝
 - 修复阶段运行 `make test`、`make fuzz`、`make sanitize-test`，全部通过
 - 扩展 fuzz 生成器到 `!!x`、比较取反和嵌套三元后，额外跑 seed 4/5 各 128 例，
   均无差分

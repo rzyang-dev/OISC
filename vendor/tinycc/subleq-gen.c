@@ -2069,6 +2069,35 @@ static int sq_report_undefined(TCCState *s1)
     return errors;
 }
 
+static int sq_reject_internal_overrides(TCCState *s1)
+{
+    static const char *const names[] = {
+        "__sq_eq", "__sq_ne", "__sq_slt", "__sq_sle",
+        "__sq_sgt", "__sq_sge", "__sq_ult", "__sq_ule",
+        "__sq_ugt", "__sq_uge", "__sq_ld8u", "__sq_ld8s",
+        "__sq_ld16u", "__sq_ld16s", "__sq_st8", "__sq_st16",
+    };
+    unsigned i;
+    int errors = 0;
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        int index = sq_find_symbol(names[i]);
+        ElfW(Sym) *sym;
+
+        if (!index)
+            continue;
+        sym = (ElfW(Sym) *)symtab_section->data + index;
+        if (sym->st_shndx == SHN_UNDEF)
+            continue;
+        fprintf(stderr, "tcc: error: SUBLEQ: helper '%s' cannot be overridden\n",
+                names[i]);
+        errors = 1;
+    }
+    if (errors)
+        s1->nb_errors = 1;
+    return errors;
+}
+
 static const char *const sq_runtime_symbols[] = {
     "memcpy", "memmove", "memset", "memcmp",
     "oisc_memcpy", "oisc_memset", "oisc_strlen", "oisc_strcmp",
@@ -2127,6 +2156,10 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_debug("enter output");
     resolve_common_syms(s1);
     sq_debug("common symbols resolved");
+    if (sq_reject_internal_overrides(s1)) {
+        tcc_exit_state(s1);
+        return -1;
+    }
 
     main_index = sq_find_symbol("main");
     if (!main_index ||

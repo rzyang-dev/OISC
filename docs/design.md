@@ -277,7 +277,8 @@ caller 把两个参数写入 `ARG_BASE` 和 `ARG_BASE + 4`，通过统一动态�
 从 `REG0` 读取结果。`sq_helper_needed()` 只在该符号仍为 `SHN_UNDEF` 时生成实现。
 因此用户可以在 C 中定义同名函数覆盖二元算术 helper；
 `tests/cases/helper_override.c` 用自定义 `__sq_mul` 验证参数、返回值和跳过
-生成三条契约。比较和窄内存 helper 使用内部结果/保存通道，不在公开覆盖契约内。
+生成三条契约。比较和窄内存 helper 使用内部结果/保存通道，不在公开覆盖契约内；
+最终输出会拒绝这些同名定义。
 
 ## Freestanding Runtime
 
