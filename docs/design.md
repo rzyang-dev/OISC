@@ -234,6 +234,20 @@ R_SUBLEQ_JUMP_SLOT
 `_start` 直接调用 `main`，因此 TCC prologue 会从固定 ABI 槽复制 `argc/argv`。
 程序名也会作为 `argv[0]` 提供。
 
+## Variadic ABI
+
+caller 在调用前把实参数量写到 `0x00810010`。variadic function 的 prologue 在
+固定参数复制完成后，把所有 `ARG` 槽快照到 `0x00a00000`，避免后续嵌套调用覆盖。
+运行时通过 `__oisc_arg(index)` helper 读取快照。
+
+这不是标准 `va_list` 实现，但足以让由 SUBLEQ 自己编译的 `printf` 支持：
+
+```text
+%d %i %u %x %c %s %%
+```
+
+目前不支持 width、precision、浮点和超过固定快照容量的参数集合。
+
 ## 多流模型
 
 flat 模型是学术上最常见的单内存空间。banked 模型是额外的工程实验：

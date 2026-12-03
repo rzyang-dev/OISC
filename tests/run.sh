@@ -140,6 +140,16 @@ fi
 echo "ok   runtime"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/printf.c" -o "$tmp/printf.slexe"
+"$SQVM" run "$tmp/printf.slexe" >"$tmp/printf.out"
+printf_out=$(cat "$tmp/printf.out")
+if [ "$printf_out" != "n=-42 u=42 x=0000002a c=A s=hi %" ]; then
+    echo "FAIL printf: unexpected output '$printf_out'" >&2
+    exit 1
+fi
+echo "ok   printf"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/runtime_heap.c" -o "$tmp/runtime_heap.slexe"
 set +e
 "$SQVM" run "$tmp/runtime_heap.slexe"

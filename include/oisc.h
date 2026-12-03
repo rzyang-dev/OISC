@@ -13,6 +13,9 @@ char *oisc_strcpy(char *dst, const char *src);
 
 int puts(const char *s);
 int putint(int value);
+int putuint(unsigned value);
+int puthex(unsigned value);
+int printf(const char *fmt, ...);
 void *malloc(unsigned size);
 void free(void *ptr);
 void *calloc(unsigned count, unsigned size);

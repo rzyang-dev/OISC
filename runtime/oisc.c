@@ -85,6 +85,76 @@ int putint(int value)
     return 0;
 }
 
+int putuint(unsigned value)
+{
+    char digits[12];
+    int n = 0;
+
+    do {
+        digits[n++] = '0' + (value % 10);
+        value = value / 10;
+    } while (value);
+    while (n > 0)
+        putchar(digits[--n]);
+    return 0;
+}
+
+int puthex(unsigned value)
+{
+    static const char hex[] = "0123456789abcdef";
+    char digits[8];
+    int i;
+
+    for (i = 0; i < 8; i = i + 1) {
+        digits[7 - i] = hex[value & 15];
+        value = value >> 4;
+    }
+    for (i = 0; i < 8; i = i + 1)
+        putchar(digits[i]);
+    return 0;
+}
+
+int __oisc_arg(int index);
+
+int printf(const char *fmt, ...)
+{
+    int arg = 1;
+
+    while (*fmt) {
+        if (*fmt != '%') {
+            putchar(*fmt++);
+            continue;
+        }
+        fmt = fmt + 1;
+        if (!*fmt)
+            break;
+        if (*fmt == 'd' || *fmt == 'i') {
+            putint(__oisc_arg(arg));
+            arg = arg + 1;
+        } else if (*fmt == 'u') {
+            putuint((unsigned)__oisc_arg(arg));
+            arg = arg + 1;
+        } else if (*fmt == 'x') {
+            puthex((unsigned)__oisc_arg(arg));
+            arg = arg + 1;
+        } else if (*fmt == 'c') {
+            putchar(__oisc_arg(arg));
+            arg = arg + 1;
+        } else if (*fmt == 's') {
+            const char *s = (const char *)__oisc_arg(arg);
+            while (*s)
+                putchar(*s++);
+            arg = arg + 1;
+        } else if (*fmt == '%') {
+            putchar('%');
+        } else {
+            putchar('?');
+        }
+        fmt = fmt + 1;
+    }
+    return 0;
+}
+
 void *malloc(unsigned size)
 {
     unsigned result;

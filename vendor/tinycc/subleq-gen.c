@@ -38,6 +38,8 @@
 #define SQ_CMP_VALUE   0x00810004u
 #define SQ_FP          0x00810008u
 #define SQ_SP          0x0081000cu
+#define SQ_VARARG_COUNT 0x00810010u
+#define SQ_VARARG_BASE  0x00a00000u
 #define SQ_STACK_TOP   0x00f00000u
 #define SQ_STACK_BASE  0x00d00000u
 #define SQ_FRAME_SIZE  0x00001000u
@@ -119,6 +121,7 @@ enum {
     SQ_NAMED_MASK16,
     SQ_NAMED_MASK8_HI,
     SQ_NAMED_MASK16_HI,
+    SQ_NAMED_VARARG_BASE,
     SQ_NAMED_COUNT
 };
 
@@ -134,6 +137,7 @@ static struct SqNamedConst sq_named_consts[SQ_NAMED_COUNT] = {
     { "__sq_mask16", 0x0000ffffu, 0, {0} },
     { "__sq_mask8_hi", 0xffffff00u, 0, {0} },
     { "__sq_mask16_hi", 0xffff0000u, 0, {0} },
+    { "__sq_vararg_base", 0x00a00000u, 0, {0} },
 };
 static Section *sq_named_symtab;
 static Sym sq_text_base_sym;
@@ -478,6 +482,15 @@ static void sq_add_constant(uint32_t cell, int value)
         sq_sub(cell, SQ_TMP0);
     else
         sq_add_raw(cell, SQ_TMP0);
+}
+
+static void sq_set_cell_imm(uint32_t cell, uint32_t value)
+{
+    sq_zero(cell);
+    if (value) {
+        sq_copy_sym(SQ_TMP0, sq_make_const(value), 0);
+        sq_add_raw(cell, SQ_TMP0);
+    }
 }
 
 static void sq_frame_address(int offset, uint32_t out_cell)
@@ -1244,6 +1257,7 @@ ST_FUNC void gfunc_call(int nb_args)
         vpop();
     }
 
+    sq_set_cell_imm(SQ_VARARG_COUNT, (uint32_t)nb_args);
     direct = (vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM))
              == (VT_CONST | VT_SYM);
     if (direct) {
@@ -1266,9 +1280,6 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
         (func_vt.t & VT_BTYPE) == VT_LLONG ||
         (func_vt.t & VT_BTYPE) == VT_STRUCT)
         tcc_error("SUBLEQ: unsupported function return type");
-    if (func_var)
-        tcc_error("SUBLEQ: variadic functions are not supported yet");
-
     loc = 0;
     sq_frame_size_sym = sq_make_data_const(SQ_FRAME_SIZE,
                                            &sq_frame_size_offset);
@@ -1310,6 +1321,24 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
         idx++;
     }
     sq_frame_param_end = addr;
+
+    if (func_var) {
+        int loop;
+        int done;
+        sq_copy_raw(SQ_REG(7), SQ_VARARG_COUNT);
+        sq_copy_sym(SQ_TMP10, sq_make_const(SQ_ARG_BASE), 0);
+        sq_copy_sym(SQ_TMP11, sq_make_const(SQ_VARARG_BASE), 0);
+        loop = ind;
+        done = sq_branch_le_cell(SQ_REG(7), 0);
+        sq_load_indirect_to(SQ_REG(0), SQ_TMP10);
+        sq_store_indirect_from(SQ_TMP11, SQ_REG(0));
+        sq_add_constant(SQ_TMP10, SQ_WORD_SIZE);
+        sq_add_constant(SQ_TMP11, SQ_WORD_SIZE);
+        sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
+        sq_sub(SQ_REG(7), SQ_TMP0);
+        sq_jmp_code(loop);
+        gsym(done);
+    }
 }
 
 ST_FUNC void gfunc_epilog(void)
@@ -1560,6 +1589,23 @@ static void sq_emit_builtin_exit(void)
     sq_define_if_undefined("exit", start);
 }
 
+static void sq_emit_vararg_helper(void)
+{
+    int start = ind;
+
+    if (!sq_helper_needed("__oisc_arg"))
+        return;
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_add_raw(SQ_REG(0), SQ_REG(0));
+    sq_add_raw(SQ_REG(0), SQ_REG(0));
+    sq_copy_sym(SQ_TMP10,
+                sq_get_named_const(SQ_NAMED_VARARG_BASE), 0);
+    sq_add_raw(SQ_TMP10, SQ_REG(0));
+    sq_load_indirect_to(SQ_REG(0), SQ_TMP10);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined("__oisc_arg", start);
+}
+
 static void sq_emit_mul_helper(void)
 {
     int start = ind;
@@ -1808,6 +1854,8 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_debug("getchar emitted");
     sq_emit_builtin_exit();
     sq_debug("exit emitted");
+    sq_emit_vararg_helper();
+    sq_debug("vararg helper emitted");
     sq_emit_mul_helper();
     sq_debug("mul helper emitted");
     sq_emit_signed_div_helper("__sq_div", 0);

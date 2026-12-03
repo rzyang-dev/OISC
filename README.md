@@ -160,6 +160,7 @@ virtual register r -> REG_BASE + 4*r
 `subleq-tcc` 会自动链接该对象。当前提供：
 
 - `puts`、`putint`
+- 基础 `printf`：`%d/%i/%u/%x/%c/%s/%%`
 - `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
 - `oisc_memcpy`、`oisc_memset`
 - `malloc`、`calloc`、`free`（4 MiB bump heap）
@@ -233,6 +234,7 @@ virtual register r -> REG_BASE + 4*r
 - 多 C 源文件
 - 单对象和跨两个对象的 `.o` 链接
 - freestanding 运行时自动链接与字符串/数字输出
+- 自定义 variadic ABI 和基础 `printf`
 - 运行时堆分配和动态数组访问
 - 堆数组冒泡排序集成程序
 - `main(argc, argv)` 字符串和指针数组
