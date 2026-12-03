@@ -99,6 +99,7 @@ check_rc narrow_endian 42 "$ROOT/tests/cases/narrow_endian.c"
 check_rc narrow_unaligned 42 "$ROOT/tests/cases/narrow_unaligned.c"
 check_rc narrow_signed 42 "$ROOT/tests/cases/narrow_signed.c"
 check_rc bool_store 42 "$ROOT/tests/cases/bool_store.c"
+check_rc narrow_call_args 42 "$ROOT/tests/cases/narrow_call_args.c"
 check_rc bitfield 22 "$ROOT/tests/cases/bitfield.c"
 check_rc switch 42 "$ROOT/tests/cases/switch.c"
 check_rc switch_continue 3 "$ROOT/tests/cases/switch_continue.c"
@@ -349,6 +350,10 @@ check_fail banked-data-oob 1 "data operand out of range" \
     -o "$tmp/banked_output_oob.slexe"
 check_fail banked-output-oob 1 "output source out of range" \
     "$SQVM" run "$tmp/banked_output_oob.slexe"
+
+"$SQVM" asm "$ROOT/tests/samples/infinite.sq" -o "$tmp/infinite.slexe"
+check_fail step-limit 1 "instruction limit reached" \
+    "$SQVM" run "$tmp/infinite.slexe" --max-steps 8
 
 upstream_tests="
     00_assignment

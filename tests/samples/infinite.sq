@@ -1,0 +1,7 @@
+.entry _start
+
+_start:
+    subleq Z, Z, _start
+
+Z:
+    .word 0

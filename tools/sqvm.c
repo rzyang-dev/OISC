@@ -43,6 +43,8 @@ struct banked_patch {
     char *expr;
 };
 
+static uint64_t instruction_limit = UINT64_C(1000000000);
+
 static void die(const char *fmt, ...)
 {
     va_list ap;
@@ -82,8 +84,9 @@ static void usage(FILE *out)
 {
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
-        "       sqvm run INPUT.slexe [--trace] [--memory BYTES] [--] [ARG...]\n"
-        "       sqvm run-source INPUT.sq [--trace]\n"
+        "       sqvm run INPUT.slexe [--trace] [--memory BYTES]"
+        " [--max-steps N] [--] [ARG...]\n"
+        "       sqvm run-source INPUT.sq [--trace] [--max-steps N]\n"
         "       sqvm disasm INPUT.slexe\n"
         "\n"
         "SUBLEQ programs are byte-addressed. Instructions and data are\n"
@@ -101,6 +104,18 @@ static void write_exact(FILE *f, const void *buf, size_t size, const char *what)
 {
     if (fwrite(buf, 1, size, f) != size)
         die("short write to %s", what);
+}
+
+static uint64_t parse_u64(const char *s, const char *what)
+{
+    char *end;
+    unsigned long long value;
+
+    errno = 0;
+    value = strtoull(s, &end, 0);
+    if (errno || end == s || *end)
+        die("bad %s '%s'", what, s);
+    return (uint64_t)value;
 }
 
 static struct image read_image(const char *path)
@@ -289,7 +304,7 @@ static int run_banked_image(const struct image *img, int trace)
                 pc = SQ_ADDR(cb, co + 3);
         }
         steps++;
-        if (steps > UINT64_C(1000000000))
+        if (steps > instruction_limit)
             die("instruction limit reached");
     }
 
@@ -384,7 +399,7 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
                 pc += 12;
         }
         steps++;
-        if (steps > UINT64_C(1000000000))
+        if (steps > instruction_limit)
             die("instruction limit reached");
     }
     free(mem);
@@ -1255,6 +1270,7 @@ int main(int argc, char **argv)
         const char *input;
         int trace = 0;
         uint32_t memory_size = 0;
+        uint64_t limit = 0;
         struct image img;
         char **program_argv;
         int program_argc = 0;
@@ -1272,6 +1288,10 @@ int main(int argc, char **argv)
             } else if (options && strcmp(argv[i], "--memory") == 0 &&
                        i + 1 < argc) {
                 memory_size = (uint32_t)strtoul(argv[++i], NULL, 0);
+            } else if (options && strcmp(argv[i], "--max-steps") == 0 &&
+                       i + 1 < argc) {
+                limit = parse_u64(argv[++i], "step limit");
+                instruction_limit = limit;
             } else if (options && strcmp(argv[i], "--") == 0) {
                 options = 0;
             } else {
@@ -1297,6 +1317,9 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "--trace") == 0)
                 trace = 1;
+            else if (strcmp(argv[i], "--max-steps") == 0 &&
+                     i + 1 < argc)
+                instruction_limit = parse_u64(argv[++i], "step limit");
             else
                 die("unknown option '%s'", argv[i]);
         }
