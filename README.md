@@ -78,6 +78,9 @@ SUBLEQ 后端编译，逐行比较输出。它不进入默认 `make test`，避�
 `make bench` 输出一组程序的目标镜像大小、执行步数和退出码，用于比较 C 后端、
 Forth 和 runtime 优化的实际收益。
 
+`make sanitize-test` 用 ASan/UBSan 构建独立模拟器并跑完整测试入口。它不进入
+默认 `make test`，适合夜间或修改加载器、banked 调度器后的深度检查。
+
 ### 小型 Forth 系统
 
 [apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 790 行的自包含 Forth

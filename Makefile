@@ -5,11 +5,12 @@ TCC_BUILD := $(BUILD)/tcc
 TCC_SRC := $(ROOT)/vendor/tinycc
 TCC_BIN := $(TCC_BUILD)/subleq-tcc
 SQVM := $(BUILD)/sqvm
+SAN_SQVM := $(BUILD)/sqvm-sanitize
 RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test fuzz bench clean tcc runtime vm
+.PHONY: all test fuzz bench sanitize-test clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -36,6 +37,12 @@ $(SQVM): tools/sqvm.c include/subleq.h
 	$(CC) -std=c11 -O2 -Wall -Wextra -idirafter $(ROOT)/include \
 		$(ROOT)/tools/sqvm.c -o $@
 
+$(SAN_SQVM): tools/sqvm.c include/subleq.h
+	mkdir -p $(BUILD)
+	$(CC) -std=c11 -O1 -g -fsanitize=address,undefined \
+		-fno-omit-frame-pointer -Wall -Wextra -idirafter $(ROOT)/include \
+		$(ROOT)/tools/sqvm.c -o $@
+
 test: all
 	SQVM=$(SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
 
@@ -46,6 +53,9 @@ fuzz: all
 bench: all
 	python3 $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT)
+
+sanitize-test: all $(SAN_SQVM)
+	SQVM=$(SAN_SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
 
 clean:
 	rm -rf $(BUILD)
