@@ -72,7 +72,8 @@ enum {
     P_KEY,
     P_DEPTH,
     P_WORDS,
-    P_BYE
+    P_BYE,
+    P_ABORT
 };
 
 struct word {
@@ -110,7 +111,7 @@ static const char *const primitive_names[] = {
     "word-count",
     "search-name",
     ".", "print",
-    "emit", "cr", "space", "key", "depth", "words", "bye",
+    "emit", "cr", "space", "key", "depth", "words", "bye", "abort",
 };
 
 static const int primitive_ops[] = {
@@ -127,7 +128,7 @@ static const int primitive_ops[] = {
     P_CODEFETCH,
     P_WORDCOUNT, P_SEARCHNAME,
     P_DOT, P_PRINT,
-    P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
+    P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE, P_ABORT,
 };
 
 static int primitive_count(void)
@@ -633,6 +634,9 @@ static void execute_primitive(int op)
     case P_BYE:
         exit(0);
         return;
+    case P_ABORT:
+        fail("abort");
+        return;
     default:
         fail("unknown primitive");
     }
@@ -676,7 +680,7 @@ static void run_word(int start)
                 ip = arg;
         } else if (op == OP_BRANCH) {
             ip = words[current].code[ip];
-        } else if (op >= P_ADD && op <= P_BYE) {
+        } else if (op >= P_ADD && op <= P_ABORT) {
             execute_primitive(op);
         } else {
             fail("bad instruction");

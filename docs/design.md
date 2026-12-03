@@ -244,8 +244,9 @@ FP + 12   第二个参数
 结构体按值返回使用 TCC 的隐藏首参数 ABI。prologue 把该指针保存到帧内槽并设置
 `func_vc`；`return` 通过 runtime `memmove` 复制结构体值。
 
-结构体按值参数在 caller 侧传地址，callee 先快照全部固定参数槽，再用 `memmove`
-复制到帧内参数区。这样后续结构体复制不会覆盖还未处理的参数槽。
+结构体按值参数在 caller 侧传地址。只要函数含有结构体参数，callee 就先把全部
+固定参数槽快照到 `SQ_INCOMING_BASE`，再用 `memmove` 复制到帧内参数区；即使
+结构体只有 1–4 字节也走同一路径，避免临时区覆盖后续实参。
 
 ## 对象文件重定位
 
@@ -287,6 +288,8 @@ caller 把两个参数写入 `ARG_BASE` 和 `ARG_BASE + 4`，通过统一动态�
 因此用户可以在 C 中定义同名函数覆盖二元算术 helper；
 `tests/cases/helper_override.c` 用自定义 `__sq_mul` 验证参数、返回值和跳过
 生成三条契约。比较和窄内存 helper 使用内部结果/保存通道，不在公开覆盖契约内；
+直接声明并调用这些内部 helper 会在 `gfunc_call()` 阶段报
+`internal calling convention`，避免把未定义返回通道当成普通 C ABI。
 最终输出会拒绝这些同名定义。
 
 ## Freestanding Runtime
@@ -420,6 +423,8 @@ bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `r
 ABI 之前的单 stream 兼容检查。手工压力验证中，`qsort` 在 flat/streamed
 下都退出 141 且执行 1,146,230 步；Forth smoke 在两种模型下都通过并执行
 28,320,389 步。
+包装后的程序继续接收 `argc/argv`；bank-qualified 表达式超出 24 位 offset
+或改变 bank 会令汇编失败，表达式算术溢出也由无 UB 的检查拒绝。
 
 汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
 对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。
@@ -487,10 +492,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 
 `tests/forth/text_key_compile.fs` 把字符数组替换为目标侧 `key` 流。外层
 解释器执行 `compile-key-stream` 时，内层 tokenizer 直接消费随后多行 source，
-跳过换行并在 `;` 处结束。控制栈支持 `if/else/then`、`while/repeat` 和
-`until`；`recurse` 编译成对当前词的调用，单独编译的倒计数词得到 72。
-缓冲仍然是固定容量，但编译输入与 Forth 解释器共享 stdin 的增量读取路径
-已经打通。
+跳过换行、`\` 行注释和 `( ... )` 注释，并在 `;` 处结束。控制栈支持
+`if/else/then`、`while/repeat` 和 `until`；`recurse` 编译成对当前词的调用，
+单独编译的倒计数词得到 72。token 缓冲和控制栈都有显式深度上限；超长 token、
+未知词、未闭合控制结构和第 17 层嵌套都会调用目标侧 `abort`，不再静默覆盖
+相邻状态。
 
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。

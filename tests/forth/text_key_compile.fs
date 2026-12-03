@@ -43,7 +43,26 @@ variable marker-then
 
 : next-token
     key ch !
-    begin ch @ whitespace? while
+    begin
+        ch @ whitespace?
+        ch @ 92 =
+        |
+        ch @ 40 =
+        |
+    while
+        ch @ 92 = if
+            key ch !
+            begin ch @ 0 <> ch @ 10 <> & while
+                key ch !
+            repeat
+        else
+            ch @ 40 = if
+                key ch !
+                begin ch @ 0 <> ch @ 41 <> & while
+                    key ch !
+                repeat
+            then
+        then
         key ch !
     repeat
     0 token-len !
@@ -55,6 +74,7 @@ variable marker-then
             ch @ 59 <> &
             ch @ 0 <> &
         while
+            token-len @ 15 >= if abort then
             ch @ token-buffer token-len @ cells + !
             token-len @ 1 + token-len !
             key ch !
@@ -101,6 +121,7 @@ variable marker-then
     target-name 1 new-word ;
 
 : push-control ( kind value extra -- )
+    control-depth @ 15 >= if abort then
     control-extra control-depth @ cells + !
     control-stack control-depth @ cells + !
     control-kind control-depth @ cells + !
@@ -206,7 +227,7 @@ variable marker-then
         parse-number target @ swap compile-lit
     else
         token-buffer token-len @ search-name
-        if compile-known else drop then
+        if compile-known else drop abort then
     then ;
 
 : compile-key-stream ( target -- )
@@ -225,7 +246,8 @@ variable marker-then
         else
             next-token
         then
-    repeat ;
+    repeat
+    control-depth @ 0= not if abort then ;
 
 \ Create control markers after all compiler words are defined.
 begin-name 5 new-word marker-begin !
@@ -236,6 +258,7 @@ recurse-name 7 new-word marker-recurse !
 if-name 2 new-word marker-if !
 else-name 4 new-word marker-else !
 then-name 4 new-word marker-then !
+\ END KEY COMPILER
 
 107 make-target constant streamed
 streamed compile-key-stream
@@ -244,6 +267,8 @@ streamed compile-key-stream
 else
 99 print cr
 then
+\ Ignore a line comment inside the compiled source.
+( Parenthesized words are ignored too. )
 0 -4 begin dup while swap over + swap -1 - repeat drop print cr
 0 4 begin swap over + swap 1 - dup 0= until drop print cr
 0 -3 begin swap over + swap -1 - dup 0= until drop print cr

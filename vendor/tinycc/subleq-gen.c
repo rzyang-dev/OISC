@@ -1490,6 +1490,24 @@ ST_FUNC int gfunc_sret(CType *vt, int variadic, CType *ret,
     return (vt->t & VT_BTYPE) == VT_STRUCT ? 0 : -1;
 }
 
+static int sq_direct_helper_forbidden(const char *name)
+{
+    static const char *const names[] = {
+        "__sq_eq", "__sq_ne", "__sq_slt", "__sq_sle",
+        "__sq_sgt", "__sq_sge", "__sq_ult", "__sq_ule",
+        "__sq_ugt", "__sq_uge", "__sq_ld8u", "__sq_ld8s",
+        "__sq_ld16u", "__sq_ld16s", "__sq_st8", "__sq_st16",
+        "__sq_internal_shr_v1", "__sq_internal_udivmod_v1",
+        "__sq_internal_uge_v1",
+    };
+    unsigned i;
+
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if (strcmp(name, names[i]) == 0)
+            return 1;
+    return 0;
+}
+
 ST_FUNC void gfunc_call(int nb_args)
 {
     int i;
@@ -1517,6 +1535,10 @@ ST_FUNC void gfunc_call(int nb_args)
     direct = (vtop->r & (VT_VALMASK | VT_LVAL | VT_SYM))
              == (VT_CONST | VT_SYM);
     if (direct) {
+        const char *name = get_tok_str(vtop->sym->v, NULL);
+        if (sq_direct_helper_forbidden(name))
+            tcc_error("SUBLEQ: helper '%s' has an internal calling convention",
+                      name);
         sq_emit_call_sym(vtop->sym, vtop->c.i);
     } else {
         int r = gv(RC_INT);
@@ -1570,8 +1592,7 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     hidden_ret = (func_vt.t & VT_BTYPE) == VT_STRUCT;
     fixed_count = hidden_ret;
     for (scan = func_type->ref->next; scan; scan = scan->next) {
-        int align, size = type_size(&scan->type, &align);
-        if ((scan->type.t & VT_BTYPE) == VT_STRUCT && size > 4)
+        if ((scan->type.t & VT_BTYPE) == VT_STRUCT)
             has_struct_param = 1;
         fixed_count++;
     }

@@ -374,6 +374,13 @@ static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...
     exit(1);
 }
 
+static void streamed_step(uint32_t stream, uint32_t pc, uint64_t *steps)
+{
+    *steps = *steps + 1;
+    if (*steps > instruction_limit)
+        streamed_pc_error(stream, pc, "instruction limit reached");
+}
+
 static void streamed_require(const struct streamed_image *img, uint32_t addr,
                              uint32_t permission, uint32_t stream, uint32_t pc,
                              const char *operation)
@@ -835,7 +842,8 @@ done:
     return rc;
 }
 
-static int run_streamed_image(const struct image *img, int trace)
+static int run_streamed_image(const struct image *img, int trace,
+                              int argc, char **argv)
 {
     struct streamed_image streamed = load_streamed_image(img);
     uint32_t stream_count = streamed.stream_count;
@@ -858,6 +866,10 @@ static int run_streamed_image(const struct image *img, int trace)
         streams[i].peer = 0;
         streams[i].state = MP_RUNNABLE;
     }
+    if (streamed.bank_count > 0 &&
+        streamed.banks[0].size >= SQ_ABI_ARGV_ADDR + 4u)
+        init_flat_args(streamed.banks[0].data,
+                       (uint32_t)streamed.banks[0].size, argc, argv);
 
     while (alive > 0) {
         int progress = 0;
@@ -879,15 +891,13 @@ static int run_streamed_image(const struct image *img, int trace)
             if (stream->state == MP_WAITING_SEND) {
                 size_t slot = (size_t)i * stream_count + stream->peer;
                 if (!mailbox_full[slot]) {
+                    uint32_t retired_pc = stream->pc;
                     mailbox_full[slot] = 1;
                     mailbox_value[slot] = stream->value;
                     stream->pc = stream->data_addr;
                     stream->state = MP_RUNNABLE;
                     progress = 1;
-                    steps++;
-                    if (steps > instruction_limit)
-                        streamed_pc_error(i, stream->pc,
-                                          "instruction limit reached");
+                    streamed_step(i, retired_pc, &steps);
                 }
                 continue;
             }
@@ -898,13 +908,13 @@ static int run_streamed_image(const struct image *img, int trace)
                     mailbox_full[slot] = 0;
                     streamed_write32(&streamed, stream->data_addr, value,
                                      SQ_PERM_WRITE, i, stream->pc, "receive");
-                    stream->pc = stream->value;
-                    stream->state = MP_RUNNABLE;
-                    progress = 1;
-                    steps++;
-                    if (steps > instruction_limit)
-                        streamed_pc_error(i, stream->pc,
-                                          "instruction limit reached");
+                    {
+                        uint32_t retired_pc = stream->pc;
+                        stream->pc = stream->value;
+                        stream->state = MP_RUNNABLE;
+                        progress = 1;
+                        streamed_step(i, retired_pc, &steps);
+                    }
                 }
                 continue;
             }
@@ -947,11 +957,11 @@ static int run_streamed_image(const struct image *img, int trace)
                     mailbox_full[slot] = 0;
                     streamed_write32(&streamed, b, value, SQ_PERM_WRITE,
                                      i, stream->pc, "receive");
-                    stream->pc = next_pc;
-                    steps++;
-                    if (steps > instruction_limit)
-                        streamed_pc_error(i, stream->pc,
-                                          "instruction limit reached");
+                    {
+                        uint32_t retired_pc = stream->pc;
+                        stream->pc = next_pc;
+                        streamed_step(i, retired_pc, &steps);
+                    }
                 } else {
                     stream->state = MP_WAITING_RECV;
                     stream->peer = source;
@@ -976,11 +986,11 @@ static int run_streamed_image(const struct image *img, int trace)
                 if (!mailbox_full[slot]) {
                     mailbox_full[slot] = 1;
                     mailbox_value[slot] = va;
-                    stream->pc = next_pc;
-                    steps++;
-                    if (steps > instruction_limit)
-                        streamed_pc_error(i, stream->pc,
-                                          "instruction limit reached");
+                    {
+                        uint32_t retired_pc = stream->pc;
+                        stream->pc = next_pc;
+                        streamed_step(i, retired_pc, &steps);
+                    }
                 } else {
                     stream->state = MP_WAITING_SEND;
                     stream->peer = target;
@@ -1008,10 +1018,7 @@ static int run_streamed_image(const struct image *img, int trace)
             } else if (b == SQ_IO_EXIT) {
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "exit");
-                steps++;
-                if (steps > instruction_limit)
-                    streamed_pc_error(i, stream->pc,
-                                      "instruction limit reached");
+                streamed_step(i, stream->pc, &steps);
                 rc = (int)(va & 0xff);
                 goto done;
             } else {
@@ -1037,10 +1044,7 @@ static int run_streamed_image(const struct image *img, int trace)
                 }
             }
             progress = 1;
-            steps++;
-            if (steps > instruction_limit)
-                streamed_pc_error(i, SQ_ADDR(bank, offset),
-                                  "instruction limit reached");
+            streamed_step(i, SQ_ADDR(bank, offset), &steps);
         }
         if (!progress)
             die("streamed scheduler deadlock: all remaining streams are waiting");
@@ -1067,7 +1071,7 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
         img->header.model == SQ_MODEL_BANKED_MP)
         return run_banked_image(img, trace);
     if (img->header.model == SQ_MODEL_STREAMED)
-        return run_streamed_image(img, trace);
+        return run_streamed_image(img, trace, argc, argv);
     if (memory_size < img->header.memory_size)
         memory_size = img->header.memory_size;
     if (memory_size < img->header.image_size)
@@ -1224,6 +1228,7 @@ static int64_t eval_expr(const struct symbols *syms, const char *expr)
         char bankbuf[64];
         size_t n = (size_t)(colon - expr);
         unsigned long bank;
+        int64_t offset;
         char *end;
         if (n == 0 || n >= sizeof(bankbuf))
             die("bad banked address '%s'", expr);
@@ -1232,7 +1237,19 @@ static int64_t eval_expr(const struct symbols *syms, const char *expr)
         bank = strtoul(bankbuf, &end, 0);
         if (*end || bank > 255)
             die("bad bank number '%s'", bankbuf);
-        return (int64_t)SQ_ADDR(bank, (uint32_t)eval_expr(syms, colon + 1));
+        offset = eval_expr(syms, colon + 1);
+        if (offset < 0 || (uint64_t)offset > UINT32_MAX)
+            die("banked offset out of range in '%s'", expr);
+        {
+            uint32_t value = (uint32_t)offset;
+            if ((value & ~SQ_OFFSET_MASK) != 0) {
+                if (SQ_BANK(value) != bank)
+                    die("banked offset out of range or bank mismatch in '%s'",
+                        expr);
+                value = SQ_OFFSET(value);
+            }
+            return (int64_t)SQ_ADDR(bank, value);
+        }
     }
     for (q = expr; *q && *q != '+' && *q != '-'; q++)
         ;
@@ -1246,7 +1263,15 @@ static int64_t eval_expr(const struct symbols *syms, const char *expr)
         snprintf(right, sizeof(right), "%s", q + 1);
         a = eval_expr(syms, left);
         b = eval_expr(syms, right);
-        return op == '+' ? a + b : a - b;
+        {
+            int64_t value;
+            int overflow = op == '+'
+                ? __builtin_add_overflow(a, b, &value)
+                : __builtin_sub_overflow(a, b, &value);
+            if (overflow)
+                die("integer overflow in expression '%s'", expr);
+            return value;
+        }
     }
     {
         uint32_t symbol_value;

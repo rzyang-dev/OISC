@@ -1,0 +1,6 @@
+.model streamed
+.stream start
+
+.bank 0 32
+start:
+    .word 9223372036854775807+1

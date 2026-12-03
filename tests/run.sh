@@ -75,9 +75,11 @@ check_fail() {
         cat "$tmp/$name.err" >&2
         exit 1
     fi
-    if ! grep -F -q "$needle" "$tmp/$name.err"; then
-        echo "FAIL $name: expected error containing '$needle'" >&2
+    if ! grep -F -q "$needle" "$tmp/$name.err" &&
+       ! grep -F -q "$needle" "$tmp/$name.out"; then
+        echo "FAIL $name: expected output containing '$needle'" >&2
         cat "$tmp/$name.err" >&2
+        cat "$tmp/$name.out" >&2
         exit 1
     fi
     echo "ok   $name"
@@ -124,6 +126,14 @@ check_fail helper-override-compare 1 "helper '__sq_eq' cannot be overridden" \
     "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
     "$ROOT/tests/cases/helper_override_compare_unsupported.c" \
     -o "$tmp/helper_override_compare.slexe"
+check_fail helper-direct-compare 1 "internal calling convention" \
+    "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    "$ROOT/tests/cases/helper_direct_compare_unsupported.c" \
+    -o "$tmp/helper_direct_compare.slexe"
+check_fail helper-direct-narrow 1 "internal calling convention" \
+    "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    "$ROOT/tests/cases/helper_direct_narrow_unsupported.c" \
+    -o "$tmp/helper_direct_narrow.slexe"
 check_rc comparison_dynamic 14 "$ROOT/tests/cases/comparison_dynamic.c"
 check_fail long-long-unsupported 1 "64-bit integer operations" \
     "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
@@ -290,6 +300,18 @@ fi
 echo "ok   struct-param"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/struct_param_small.c" -o "$tmp/struct_param_small.slexe"
+set +e
+"$SQVM" run "$tmp/struct_param_small.slexe"
+struct_param_small_rc=$?
+set -e
+if [ "$struct_param_small_rc" -ne 41 ]; then
+    echo "FAIL struct-param-small: expected exit 41, got $struct_param_small_rc" >&2
+    exit 1
+fi
+echo "ok   struct-param-small"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/printf.c" -o "$tmp/printf.slexe"
 "$SQVM" run "$tmp/printf.slexe" >"$tmp/printf.out"
 printf_out=$(cat "$tmp/printf.out")
@@ -357,6 +379,17 @@ if [ "$argv_sum_rc" -ne 42 ]; then
     exit 1
 fi
 echo "ok   argv-sum"
+"$SQVM" wrap-streamed "$tmp/argv_sum.slexe" \
+    -o "$tmp/argv_sum_streamed.slexe"
+set +e
+"$SQVM" run "$tmp/argv_sum_streamed.slexe" 20 22
+argv_sum_streamed_rc=$?
+set -e
+if [ "$argv_sum_streamed_rc" -ne 42 ]; then
+    echo "FAIL streamed-argv: expected exit 42, got $argv_sum_streamed_rc" >&2
+    exit 1
+fi
+echo "ok   streamed-argv"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/apps/forth/oisc-forth.c" -o "$tmp/oisc-forth.slexe"
@@ -470,6 +503,40 @@ if ! diff -u "$ROOT/tests/forth/text_key_compile.expect" \
     exit 1
 fi
 echo "ok   forth-text-key-compile"
+make_key_error() {
+    key_name="$1"
+    key_source="$2"
+    {
+        awk '/^\\ END KEY COMPILER$/ { print; exit } { print }' \
+            "$ROOT/tests/forth/text_key_compile.fs"
+        printf '107 make-target constant t\nt compile-key-stream\n'
+        printf '%s\n' "$key_source"
+        printf 'bye\n'
+    } >"$tmp/$key_name.fs"
+}
+make_key_error forth-key-token-overflow \
+    '40 abcdefghijklmnop 2 + ;'
+check_fail forth-key-token-overflow 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-token-overflow.fs"
+make_key_error forth-key-unknown-token '40 bogus 2 + ;'
+check_fail forth-key-unknown-token 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-unknown-token.fs"
+make_key_error forth-key-unclosed '1 if 2 ;'
+check_fail forth-key-unclosed 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-unclosed.fs"
+key_nested=''
+key_i=0
+while [ "$key_i" -lt 17 ]; do
+    key_nested="$key_nested if"
+    key_i=$((key_i + 1))
+done
+make_key_error forth-key-control-overflow "$key_nested ;"
+check_fail forth-key-control-overflow 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-control-overflow.fs"
 "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 2000000000 \
     <"$ROOT/tests/forth/text_control_compile.fs" \
     >"$tmp/forth-text-control-compile.out"
@@ -596,6 +663,13 @@ check_fail streamed-write-ro 1 "read-modify-write denied for bank 1" \
 check_fail streamed-end-fallthrough 1 "sequential instruction fetch out of range" \
     "$SQVM" run "$tmp/streamed_end_fallthrough.slexe"
 
+check_fail streamed-bad-offset 1 "banked offset out of range" \
+    "$SQVM" asm "$ROOT/tests/samples/streamed_bad_offset.sq" \
+    -o "$tmp/streamed_bad_offset.slexe"
+check_fail streamed-overflow-expr 1 "integer overflow in expression" \
+    "$SQVM" asm "$ROOT/tests/samples/streamed_overflow_expr.sq" \
+    -o "$tmp/streamed_overflow_expr.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_mailbox.sq" \
     -o "$tmp/streamed_mp_mailbox.slexe"
 set +e
@@ -610,6 +684,9 @@ if [ "$streamed_mp_mailbox_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   streamed-mp-mailbox"
+check_fail streamed-mp-step-limit 1 \
+    "stream 0 pc=00:000000: instruction limit reached" \
+    "$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --max-steps 1
 
 set +e
 "$SQVM" run "$tmp/streamed_mp_mailbox.slexe" --trace \

@@ -115,7 +115,8 @@ Forth 和 runtime 优化的实际收益。
 覆盖正、负计数器，结果分别为 `15`、`-10`、`10` 和 `-6`。
 `tests/forth/text_key_compile.fs` 不再预分配 source 数组，而是直接通过 `key`
 增量读取 token。它以 `;` 结束一个多行源块，编译 `if`、正负计数器
-`while/repeat`、`until` 和 `recurse`，最后再执行 `2 3 + 4 *`。
+`while/repeat`、`until` 和 `recurse`，支持行/括号注释，并对超长 token、
+未知词、控制栈溢出和未闭合结构 fail-fast。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
