@@ -381,7 +381,10 @@ compile-program
 variable counter
 : init-counter 5 counter ! ;
 : bump counter @ 1 + dup counter ! ;
+constant base 35
+: add-base base + ;
 }
 answer print cr
 init-counter bump bump counter @ print cr
+7 add-base print cr
 bye
