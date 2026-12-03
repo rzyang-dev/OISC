@@ -12,7 +12,7 @@ C4_SOURCE ?= $(BUILD)/c4.c
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
 .PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
-	c4-fetch c4-smoke c4-self c4-bootstrap clean tcc runtime vm
+	c4-fetch c4-smoke c4-streamed-smoke c4-self c4-bootstrap clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -83,6 +83,10 @@ forth-hardening-test: all
 c4-smoke: all
 	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
 		sh $(ROOT)/tests/c4_smoke.sh
+
+c4-streamed-smoke: all
+	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
+		sh $(ROOT)/tests/c4_streamed_smoke.sh
 
 c4-self: all
 	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
