@@ -417,7 +417,9 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
 bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
 包装后执行，退出码和 160 步都与 flat 版本一致。这是后续 bank-aware TCC
-ABI 之前的单 stream 兼容检查。
+ABI 之前的单 stream 兼容检查。手工压力验证中，`qsort` 在 flat/streamed
+下都退出 141 且执行 1,146,230 步；Forth smoke 在两种模型下都通过并执行
+28,320,389 步。
 
 汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
 对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。
