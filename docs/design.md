@@ -402,6 +402,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 名为 `compiled` 的新词。执行该词得到 `20`。这是当前最小但完整的 Forth 内编译、
 字典安装和执行闭环，仍未覆盖运行期源文本词法分析。
 
+`tests/forth/text_compile.fs` 随后补齐这一层：它在目标上扫描字符数组、跳过空格、
+切分 token、解析十进制数，并通过 `search-name` 查找 primitive execution token。
+源文本 `2 3 + 4 *` 被编译成新词并执行得到 `20`。至此，小型 Forth 的文本解析、
+字典查找、代码生成、词安装和执行全部在 SUBLEQ 目标侧完成。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集

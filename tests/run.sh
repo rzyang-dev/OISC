@@ -401,6 +401,16 @@ if ! diff -u "$ROOT/tests/forth/selfhost_compile_word.expect" \
     exit 1
 fi
 echo "ok   forth-selfhost-compile-word"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 500000000 \
+    <"$ROOT/tests/forth/text_compile.fs" >"$tmp/forth-text-compile.out"
+if ! diff -u "$ROOT/tests/forth/text_compile.expect" \
+    "$tmp/forth-text-compile.out" >/dev/null; then
+    echo "FAIL forth-text-compile" >&2
+    diff -u "$ROOT/tests/forth/text_compile.expect" \
+        "$tmp/forth-text-compile.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-text-compile"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

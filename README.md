@@ -103,6 +103,8 @@ Forth 和 runtime 优化的实际收益。
 `compile-xt` 和 `compile-lit` 创建并编译新的字典词。
 `tests/forth/selfhost_compile_word.fs` 已从 token 数组编译出完整的新词并执行，
 形成最小 Forth 编译器的自举闭环。
+`tests/forth/text_compile.fs` 进一步从字符数组执行 tokenization、数字解析和
+名称查找，直接编译文本源 `2 3 + 4 *`，是目标侧文本级编译闭环。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \

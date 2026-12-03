@@ -58,6 +58,7 @@ enum {
     P_COMPILEXT,
     P_COMPILELIT,
     P_WORDCOUNT,
+    P_SEARCHNAME,
     P_DOT,
     P_PRINT,
     P_EMIT,
@@ -99,6 +100,7 @@ static const char *const primitive_names[] = {
     "@", "!", "c@", "c!",
     "here", "allot", ",", "cells", "cell+", "execute",
     "new-word", "compile-xt", "compile-lit", "word-count",
+    "search-name",
     ".", "print",
     "emit", "cr", "space", "key", "depth", "words", "bye",
 };
@@ -112,8 +114,8 @@ static const int primitive_ops[] = {
     P_ZEROEQ, P_ZEROLT,
     P_AT, P_STORE, P_CAT, P_CSTORE,
     P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE,
-    P_NEWWORD, P_COMPILEXT, P_COMPILELIT, P_WORDCOUNT, P_DOT,
-    P_PRINT,
+    P_NEWWORD, P_COMPILEXT, P_COMPILELIT, P_WORDCOUNT, P_SEARCHNAME,
+    P_DOT, P_PRINT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
 };
 
@@ -529,6 +531,29 @@ static void execute_primitive(int op)
         return;
     case P_WORDCOUNT:
         push(word_count);
+        return;
+    case P_SEARCHNAME:
+        b = pop();
+        address = pop();
+        if (b < 0 || b > MAX_NAME)
+            fail("bad search name length");
+        for (a = 0; a < b; a++)
+            name[a] = (char)*(int *)(address + a * 4);
+        name[b] = 0;
+        a = find_word(name);
+        if (a >= 0) {
+            push(a);
+            push(-1);
+        } else {
+            a = find_primitive(name);
+            if (a) {
+                push(-a);
+                push(-1);
+            } else {
+                push(0);
+                push(0);
+            }
+        }
         return;
     case P_DOT:
         putint(pop());
