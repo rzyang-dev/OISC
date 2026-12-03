@@ -77,3 +77,25 @@ TCG 实现需要把一条 SUBLEQ 展开为：
 4. `sqvm` 性能成为大规模测试瓶颈。
 
 届时优先实现 flat system-mode target，再决定 banked 是否作为独立 CPU 模式。
+
+## 环境探测记录
+
+2026-12-04 在项目主机上确认：
+
+```text
+QEMU emulator version 11.1.4
+/opt/homebrew/bin/qemu-system-x86_64
+/opt/homebrew/bin/qemu-system-arm
+/opt/homebrew/bin/qemu-system-riscv32
+```
+
+因此 QEMU 本身可用，安装不是当前阻塞点。暂缓原因仍是工程收益：
+
+- 新增 target 需要跟随 QEMU 11 的 target/machine API。
+- 非对齐重叠 32 位访问需要专门 memory helper。
+- 自修改代码要求正确的 TB invalidation。
+- model 3 的 context、shared bank、mailbox 和确定性 round-robin 尚未冻结为
+  适合硬件化的 ABI。
+
+如果启动 spike，建议先只实现 flat model 0 的 x86-64 或 RISC-V system target，
+支持 UART 和 halt，并用现有 return42/字符串用例与 `sqvm` 做 golden 对比。
