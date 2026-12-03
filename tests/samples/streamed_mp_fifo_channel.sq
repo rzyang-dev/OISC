@@ -1,0 +1,21 @@
+; A capacity-3 FIFO on channel 3 carries one value.
+.model streamed
+.stream main
+.stream worker
+.queue 1 0 3 3
+
+.bank 0 64
+main:
+    subleq 0xff0000c1, GOT
+    subleq GOT, -2
+GOT:
+    .word 0
+
+.bank 1 64
+worker:
+    subleq RESULT, 0xff0000c0
+    subleq ZERO, ZERO, -1
+ZERO:
+    .word 0
+RESULT:
+    .word 42

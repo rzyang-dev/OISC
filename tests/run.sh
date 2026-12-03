@@ -844,6 +844,29 @@ if ! grep -F -q "queue 1->0 capacity=2" "$tmp/streamed_mp_fifo.dis"; then
 fi
 echo "ok   streamed-mp-fifo"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_fifo_channel.sq" \
+    -o "$tmp/streamed_mp_fifo_channel.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_fifo_channel.slexe" --stats \
+    >"$tmp/streamed_mp_fifo_channel.out" \
+    2>"$tmp/streamed_mp_fifo_channel.err"
+streamed_mp_fifo_channel_rc=$?
+set -e
+if [ "$streamed_mp_fifo_channel_rc" -ne 42 ] ||
+   ! grep -F -q "steps=4" "$tmp/streamed_mp_fifo_channel.err"; then
+    echo "FAIL streamed-mp-fifo-channel: expected exit 42 and steps=4" >&2
+    cat "$tmp/streamed_mp_fifo_channel.err" >&2
+    exit 1
+fi
+"$SQVM" disasm "$tmp/streamed_mp_fifo_channel.slexe" \
+    >"$tmp/streamed_mp_fifo_channel.dis"
+if ! grep -F -q "queue 1->0 capacity=3 channel=3" \
+    "$tmp/streamed_mp_fifo_channel.dis"; then
+    echo "FAIL streamed-mp-fifo-channel-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-fifo-channel"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_selfmod.sq" \
     -o "$tmp/streamed_mp_selfmod.slexe"
 set +e

@@ -200,9 +200,9 @@ deadlock；`streamed_mp_backpressure.sq` 验证槽满阻塞，
 `streamed_mp_selfmod.sq` 验证跨 stream 共享写入经 mailbox 形成同步屏障。
 逐 bank 权限可以用 `.perm BANK rwx|ro` 等语法声明；该模型不会改写
 model 0/1/2 的既有语义。
-`.queue SOURCE TARGET CAPACITY` 可把对应有向 stream 对的 channel 0 扩展为
-固定容量 FIFO；channel 1..3 暂保持单槽。`streamed_mp_fifo.sq` 验证容量 2
-时的保序和超前发送。
+`.queue SOURCE TARGET CAPACITY [CHANNEL]` 可把指定有向 stream 对、指定
+channel 扩展为固定容量 FIFO；省略 channel 时仍为 0。`streamed_mp_fifo.sq`
+验证 channel 0 容量 2 时的保序和超前发送。
 `.local STREAM BANK` 把 bank 254 映射为每个 stream 的本地数据窗口；
 `streamed_mp_local.sq` 让两个 stream 使用同一 `254:0` 地址但读写不同物理 bank。
 `.context BASE` 进一步把 bank 0 中 `offset >= BASE` 的普通绝对地址重映射到
@@ -223,14 +223,15 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 负数和 `>=64` 的值会落到保留控制地址并触发明确错误，不会回绕成普通内存读写。
 `oisc_send_channel(value,target,channel)` 与
 `oisc_recv_channel(source,channel)` 在同一对流上提供 4 个独立通道
-（`0..3`）。地址低 8 位编码 `channel << 6 | stream`；`.queue` 仍配置
-channel 0 的 FIFO 容量，channel 1..3 默认单槽。
+（`0..3`）。地址低 8 位编码 `channel << 6 | stream`；每个 channel 都可
+通过 `.queue` 或 `wrap-streamed --queue` 单独配置 FIFO，未配置时默认单槽。
 `tests/fuzz_mailbox.py` 随机生成 1..12 条消息、容量 1..6 的 FIFO，逐字节
 比对消费者输出，并检查两个 stream 都真正推进；`make fuzz` 默认跑 24 个 seed。
 `stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
 调用，也会验证越界 target 在 VM 中确定性报错。
-`wrap-streamed --queue SOURCE:TARGET:CAPACITY` 可把 C mailbox 升级为固定
-容量 FIFO；`stream_mailbox_fifo.c` 通过容量 3 的 `1->0` 通道验证保序接收。
+`wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 可把 C mailbox
+升级为固定容量 FIFO；`stream_mailbox_fifo.c` 和
+`stream_mailbox_fifo_channel.c` 分别验证 channel 0 与 channel 3 的保序接收。
 `stream_mailbox_three.c` 让三个 stream 组成 `0->1->2->0` 环，每条边都有
 独立的有向队列。
 

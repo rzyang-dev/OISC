@@ -219,6 +219,39 @@ fi
 echo "ok   streamed-tcc-mailbox-fifo"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_fifo_channel.c" \
+    -o "$tmp/stream_mailbox_fifo_channel.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_fifo_channel.slexe" \
+    -o "$tmp/stream_mailbox_fifo_channel2.slexe" \
+    --streams 2 --context 0 --queue 1:0:3:3
+"$SQVM" disasm "$tmp/stream_mailbox_fifo_channel2.slexe" \
+    >"$tmp/stream_mailbox_fifo_channel.dis"
+if ! grep -F -q "queue 1->0 capacity=3 channel=3" \
+       "$tmp/stream_mailbox_fifo_channel.dis"; then
+    echo "FAIL streamed-tcc-mailbox-fifo-channel: missing queue" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_mailbox_fifo_channel2.slexe" \
+    --max-steps 1000000 --stats \
+    >"$tmp/stream_mailbox_fifo_channel.out" \
+    2>"$tmp/stream_mailbox_fifo_channel.err"
+stream_mailbox_fifo_channel_rc=$?
+set -e
+if [ "$stream_mailbox_fifo_channel_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_mailbox_fifo_channel.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_fifo_channel.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_fifo_channel.err"; then
+    echo "FAIL streamed-tcc-mailbox-fifo-channel" >&2
+    cat "$tmp/stream_mailbox_fifo_channel.out" >&2
+    cat "$tmp/stream_mailbox_fifo_channel.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-fifo-channel"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/stream_mailbox_three.c" \
     -o "$tmp/stream_mailbox_three.slexe"
 "$SQVM" wrap-streamed "$tmp/stream_mailbox_three.slexe" \

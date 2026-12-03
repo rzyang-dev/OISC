@@ -60,6 +60,7 @@ struct streamed_patch {
 };
 
 struct streamed_queue_config {
+    uint32_t channel;
     uint32_t source;
     uint32_t target;
     uint32_t capacity;
@@ -151,7 +152,7 @@ static void usage(FILE *out)
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
         "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe"
         " [--streams N] [--context BASE]"
-        " [--queue SOURCE:TARGET:CAPACITY]\n"
+        " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
@@ -384,7 +385,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
             die("truncated streamed queue extension");
         extension_end = p + extension_size;
         flags = streamed_u32(&p, extension_end, "queue extension flags");
-        if ((flags & ~UINT32_C(3)) != 0)
+        if ((flags & ~UINT32_C(7)) != 0)
             die("unsupported streamed queue extension flags");
         out.queue_count = streamed_u32(&p, extension_end, "queue count");
         if (out.queue_count > 4096)
@@ -394,19 +395,24 @@ static struct streamed_image load_streamed_image(const struct image *img)
                              sizeof(*out.queues));
         for (j = 0; j < out.queue_count; j++) {
             uint32_t k;
+            out.queues[j].channel = (flags & 4u)
+                ? streamed_u32(&p, extension_end, "queue channel")
+                : 0;
             out.queues[j].source =
                 streamed_u32(&p, extension_end, "queue source");
             out.queues[j].target =
                 streamed_u32(&p, extension_end, "queue target");
             out.queues[j].capacity =
                 streamed_u32(&p, extension_end, "queue capacity");
-            if (out.queues[j].source >= stream_count ||
+            if (out.queues[j].channel >= SQ_MP_CHANNEL_COUNT ||
+                out.queues[j].source >= stream_count ||
                 out.queues[j].target >= stream_count ||
                 out.queues[j].capacity == 0 ||
                 out.queues[j].capacity > 65536)
                 die("invalid streamed queue configuration");
             for (k = 0; k < j; k++)
-                if (out.queues[j].source == out.queues[k].source &&
+                if (out.queues[j].channel == out.queues[k].channel &&
+                    out.queues[j].source == out.queues[k].source &&
                     out.queues[j].target == out.queues[k].target)
                     die("duplicate streamed queue");
         }
@@ -1031,7 +1037,8 @@ static int run_streamed_image(const struct image *img, int trace,
         streamed_queue_init(&queues[i], 1);
     for (i = 0; i < streamed.queue_count; i++) {
         size_t slot = streamed_queue_slot(
-            stream_count, 0, streamed.queues[i].source,
+            stream_count, streamed.queues[i].channel,
+            streamed.queues[i].source,
             streamed.queues[i].target);
         streamed_queue_destroy(&queues[slot]);
         streamed_queue_init(&queues[slot], streamed.queues[i].capacity);
@@ -2337,6 +2344,7 @@ static struct image assemble_streamed_file(const char *path)
     char **stream_exprs = NULL;
     size_t stream_count = 0, stream_capacity = 0;
     int is_streamed = 0;
+    int extended_queues = 0;
     int have_bank = 0;
     unsigned current_bank = 0;
     unsigned max_bank = 0;
@@ -2467,21 +2475,25 @@ static struct image assemble_streamed_file(const char *path)
                 max_bank = bank;
         } else if (strncmp(s, ".queue", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
-            unsigned source, target, capacity;
+            unsigned source, target, capacity, channel = 0;
             char extra;
+            int fields;
             if (!is_streamed)
                 die(".model streamed must precede .queue");
-            if (sscanf(s + 6, "%u %u %u %c",
-                       &source, &target, &capacity, &extra) != 3)
+            fields = sscanf(s + 6, "%u %u %u %u %c",
+                            &source, &target, &capacity, &channel, &extra);
+            if (fields != 3 && fields != 4)
                 die("bad streamed .queue directive");
             if (source > 63 || target > 63 ||
-                capacity == 0 || capacity > 65536)
+                capacity == 0 || capacity > 65536 ||
+                channel >= SQ_MP_CHANNEL_COUNT)
                 die("bad streamed .queue configuration");
             if (queue_count == queue_capacity) {
                 queue_capacity = queue_capacity ? queue_capacity * 2 : 8;
                 queues = xrealloc(queues,
                                   queue_capacity * sizeof(queues[0]));
             }
+            queues[queue_count].channel = channel;
             queues[queue_count].source = source;
             queues[queue_count].target = target;
             queues[queue_count].capacity = capacity;
@@ -2679,13 +2691,18 @@ static struct image assemble_streamed_file(const char *path)
     }
     for (i = 0; i < queue_count; i++) {
         size_t j;
+        if (queues[i].channel >= SQ_MP_CHANNEL_COUNT)
+            die("streamed queue channel out of range");
         if (queues[i].source >= stream_count ||
             queues[i].target >= stream_count)
             die("streamed queue refers to an unknown stream");
         for (j = 0; j < i; j++)
-            if (queues[i].source == queues[j].source &&
+            if (queues[i].channel == queues[j].channel &&
+                queues[i].source == queues[j].source &&
                 queues[i].target == queues[j].target)
                 die("duplicate streamed queue");
+        if (queues[i].channel)
+            extended_queues = 1;
     }
     if (local_count) {
         if (local_count != stream_count)
@@ -2713,7 +2730,9 @@ static struct image assemble_streamed_file(const char *path)
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
     if (queue_count || local_count || has_context) {
-        payload_size += 12u + 12u * (uint64_t)queue_count +
+        payload_size += 12u +
+                        (extended_queues ? 16u : 12u) *
+                            (uint64_t)queue_count +
                         4u * (uint64_t)local_count +
                         (has_context ? 4u : 0u);
     }
@@ -2744,15 +2763,23 @@ static struct image assemble_streamed_file(const char *path)
     }
     if (queue_count || local_count || has_context) {
         sq_write32(payload + pos,
-                   (uint32_t)(8u + 12u * queue_count + 4u * local_count +
+                   (uint32_t)(8u +
+                              (extended_queues ? 16u : 12u) * queue_count +
+                              4u * local_count +
                               (has_context ? 4u : 0u)));
         pos += 4;
         sq_write32(payload + pos,
-                   (local_count ? 1u : 0u) | (has_context ? 2u : 0u));
+                   (local_count ? 1u : 0u) |
+                   (has_context ? 2u : 0u) |
+                   (extended_queues ? 4u : 0u));
         pos += 4;
         sq_write32(payload + pos, (uint32_t)queue_count);
         pos += 4;
         for (i = 0; i < queue_count; i++) {
+            if (extended_queues) {
+                sq_write32(payload + pos, queues[i].channel);
+                pos += 4;
+            }
             sq_write32(payload + pos, queues[i].source);
             sq_write32(payload + pos + 4, queues[i].target);
             sq_write32(payload + pos + 8, queues[i].capacity);
@@ -2945,10 +2972,14 @@ static void disasm_streamed(const struct image *img)
         printf("stream %" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                i, SQ_BANK(streamed.stream_pcs[i]),
                SQ_OFFSET(streamed.stream_pcs[i]));
-    for (i = 0; i < streamed.queue_count; i++)
-        printf("queue %" PRIu32 "->%" PRIu32 " capacity=%" PRIu32 "\n",
+    for (i = 0; i < streamed.queue_count; i++) {
+        printf("queue %" PRIu32 "->%" PRIu32 " capacity=%" PRIu32,
                streamed.queues[i].source, streamed.queues[i].target,
                streamed.queues[i].capacity);
+        if (streamed.queues[i].channel)
+            printf(" channel=%" PRIu32, streamed.queues[i].channel);
+        putchar('\n');
+    }
     if (streamed.local_banks)
         for (i = 0; i < streamed.stream_count; i++)
             printf("local stream %" PRIu32 " bank=%" PRIu32 "\n",
@@ -2990,6 +3021,7 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
     size_t pos = 0;
     uint8_t *p;
     uint32_t i;
+    int extended_queues = 0;
 
     if (flat->header.model != SQ_MODEL_FLAT)
         die("wrap-streamed input must be a flat image");
@@ -3002,17 +3034,23 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         die("flat image does not fit the unified zero bank");
     if ((flat->header.entry & 3u) != 0)
         die("flat entry PC must be 4-byte aligned for streamed wrapping");
-    for (i = 0; i < queue_count; i++)
-        if (queues[i].source >= stream_count ||
+    for (i = 0; i < queue_count; i++) {
+        if (queues[i].channel >= SQ_MP_CHANNEL_COUNT ||
+            queues[i].source >= stream_count ||
             queues[i].target >= stream_count)
             die("wrapped queue endpoint exceeds stream count");
+        if (queues[i].channel)
+            extended_queues = 1;
+    }
     bank_count = use_context ? stream_count + 1 : 1;
     bank_size = flat->header.memory_size;
     padded_size = streamed_padded_size(bank_size);
     wrapped_size = 8u + 4u * bank_count + 4u * stream_count +
                    4u * bank_count + (uint64_t)bank_count * padded_size;
     if (use_context || queue_count)
-        wrapped_size += 12u + 12u * (uint64_t)queue_count +
+        wrapped_size += 12u +
+                        (extended_queues ? 16u : 12u) *
+                            (uint64_t)queue_count +
                         4u * (use_context ? stream_count : 0) +
                         (use_context ? 4u : 0);
     if (wrapped_size > UINT32_MAX)
@@ -3042,15 +3080,21 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
     }
     if (use_context || queue_count) {
         sq_write32(p + pos,
-                   8u + 12u * queue_count +
+                   8u + (extended_queues ? 16u : 12u) * queue_count +
                        4u * (use_context ? stream_count : 0) +
                        (use_context ? 4u : 0));
         pos += 4;
-        sq_write32(p + pos, use_context ? 3u : 0u);
+        sq_write32(p + pos,
+                   (use_context ? 3u : 0u) |
+                   (extended_queues ? 4u : 0u));
         pos += 4;
         sq_write32(p + pos, queue_count);
         pos += 4;
         for (i = 0; i < queue_count; i++) {
+            if (extended_queues) {
+                sq_write32(p + pos, queues[i].channel);
+                pos += 4;
+            }
             sq_write32(p + pos, queues[i].source);
             sq_write32(p + pos + 4, queues[i].target);
             sq_write32(p + pos + 8, queues[i].capacity);
@@ -3134,16 +3178,21 @@ int main(int argc, char **argv)
                 context_base = (uint32_t)value;
                 use_context = 1;
             } else if (strcmp(argv[i], "--queue") == 0 && i + 1 < argc) {
-                unsigned source, target, capacity;
+                unsigned source, target, capacity, channel = 0;
                 char extra;
                 size_t j;
-                if (sscanf(argv[++i], "%u:%u:%u%c",
-                           &source, &target, &capacity, &extra) != 3 ||
+                int fields;
+                fields = sscanf(argv[++i], "%u:%u:%u:%u%c",
+                                &source, &target, &capacity, &channel,
+                                &extra);
+                if ((fields != 3 && fields != 4) ||
                     source > 63 || target > 63 ||
-                    capacity == 0 || capacity > 65536)
+                    capacity == 0 || capacity > 65536 ||
+                    channel >= SQ_MP_CHANNEL_COUNT)
                     die("bad wrapped queue '%s'", argv[i]);
                 for (j = 0; j < queue_count; j++)
-                    if (queues[j].source == source &&
+                    if (queues[j].channel == channel &&
+                        queues[j].source == source &&
                         queues[j].target == target)
                         die("duplicate wrapped queue");
                 if (queue_count == queue_capacity) {
@@ -3151,6 +3200,7 @@ int main(int argc, char **argv)
                     queues = xrealloc(queues,
                                       queue_capacity * sizeof(queues[0]));
                 }
+                queues[queue_count].channel = channel;
                 queues[queue_count].source = source;
                 queues[queue_count].target = target;
                 queues[queue_count].capacity = capacity;

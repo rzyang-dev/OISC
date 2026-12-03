@@ -434,8 +434,10 @@ helper 在计算 channel 地址前检查端口是否落在无符号 `0..63`。�
 `(channel << 6) | stream`，因此 `0xff000000..0xff0000ff` 全部属于 streamed
 mailbox 控制区；model 2 仍只识别 channel 0 的旧范围。C ABI 对应
 `oisc_send_channel(value,target,channel)` 和
-`oisc_recv_channel(source,channel)`。channel 1..3 默认单槽；`.queue` 继续
-只配置 channel 0 的 FIFO 容量。非法 channel `4` 或负数会被改写为
+`oisc_recv_channel(source,channel)`。
+`.queue SOURCE TARGET CAPACITY [CHANNEL]` 为 channel 0..3 分别配置 FIFO，
+省略 channel 时仍为 0。
+非法 channel `4` 或负数会被改写为
 `0xff000100` 并报统一控制地址错误。
 `fuzz_mailbox.py` 用随机消息和容量驱动 producer/consumer 双流程序，直接
 比较 stdout 字节序列、退出码和两边 retired steps，补上调度与 FIFO 的随机
@@ -448,9 +450,10 @@ helper 的补丁路径、成功返回和 channel 指令按这个顺序分开布�
 不会重新执行补丁块。`stream_mailbox_sequence.c` 用双向四轮交换覆盖重复
 调用、`0`、负值和最终同步；`stream_mailbox_bad_target.c` 验证越界 target
 不会被低位截断成另一个 stream。
-`sqvm wrap-streamed --queue SOURCE:TARGET:CAPACITY` 会在包装后的映像中写入
-同一套 queue trailer。`stream_mailbox_fifo.c` 用容量 3 的 `1->0` 通道发送
-`10/20/30`，接收端按序验证后双方都退出 42。
+`sqvm wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 会在包装后的
+映像中写入同一套 queue trailer。新的 channel 队列项使用 16 字节编码和
+扩展 flag；旧的 12 字节项仍可加载。`stream_mailbox_fifo.c` 与
+`stream_mailbox_fifo_channel.c` 分别验证 channel 0 和 channel 3。
 `stream_mailbox_three.c` 把同一 ABI 扩到三个 stream 的 `0->1->2->0`
 环，验证不同有向流对不会共用消息槽。
 
