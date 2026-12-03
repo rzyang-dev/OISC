@@ -407,6 +407,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 源文本 `2 3 + 4 *` 被编译成新词并执行得到 `20`。至此，小型 Forth 的文本解析、
 字典查找、代码生成、词安装和执行全部在 SUBLEQ 目标侧完成。
 
+`compile-op`/`compile-value` 向运行期创建的词追加指令和操作数，
+`code-length` 返回当前词长，`patch-code` 修改已有单元。它们把 `if/else/then`
+所需的分支回填从宿主 C 编译器移回目标侧。负数字面量、正负两条路径和条件分支
+由 `tests/forth/text_control_compile.fs` 验证，执行结果为 `42` 与 `-7`。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集

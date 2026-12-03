@@ -6,7 +6,7 @@
 #define MAX_CODE 256
 #define MAX_NAME 31
 #define MAX_CONTROL 16
-#define MAX_CELLS 128
+#define MAX_CELLS 256
 
 enum {
     OP_LIT = 1,
@@ -57,6 +57,10 @@ enum {
     P_NEWWORD,
     P_COMPILEXT,
     P_COMPILELIT,
+    P_COMPILEOP,
+    P_COMPILEVALUE,
+    P_CODELEN,
+    P_PATCHCODE,
     P_WORDCOUNT,
     P_SEARCHNAME,
     P_DOT,
@@ -99,7 +103,9 @@ static const char *const primitive_names[] = {
     "0=", "0<",
     "@", "!", "c@", "c!",
     "here", "allot", ",", "cells", "cell+", "execute",
-    "new-word", "compile-xt", "compile-lit", "word-count",
+    "new-word", "compile-xt", "compile-lit",
+    "compile-op", "compile-value", "code-length", "patch-code",
+    "word-count",
     "search-name",
     ".", "print",
     "emit", "cr", "space", "key", "depth", "words", "bye",
@@ -114,7 +120,9 @@ static const int primitive_ops[] = {
     P_ZEROEQ, P_ZEROLT,
     P_AT, P_STORE, P_CAT, P_CSTORE,
     P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE,
-    P_NEWWORD, P_COMPILEXT, P_COMPILELIT, P_WORDCOUNT, P_SEARCHNAME,
+    P_NEWWORD, P_COMPILEXT, P_COMPILELIT,
+    P_COMPILEOP, P_COMPILEVALUE, P_CODELEN, P_PATCHCODE,
+    P_WORDCOUNT, P_SEARCHNAME,
     P_DOT, P_PRINT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
 };
@@ -528,6 +536,35 @@ static void execute_primitive(int op)
             fail("bad compile word");
         emit_code(a, OP_LIT);
         emit_code(a, b);
+        return;
+    case P_COMPILEOP:
+        b = pop();
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad compile word");
+        emit_code(a, b);
+        return;
+    case P_COMPILEVALUE:
+        b = pop();
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad compile word");
+        emit_code(a, b);
+        return;
+    case P_CODELEN:
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad code word");
+        push(words[a].len);
+        return;
+    case P_PATCHCODE:
+        b = pop();
+        address = pop();
+        a = pop();
+        if (a < 0 || a >= word_count || address < 0 ||
+            address >= words[a].len)
+            fail("bad code patch");
+        words[a].code[address] = b;
         return;
     case P_WORDCOUNT:
         push(word_count);
