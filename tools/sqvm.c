@@ -995,7 +995,7 @@ static struct image assemble_banked_file(const char *path)
             if (count == 2) {
                 struct bank *b = &banks[current_bank];
                 snprintf(operands[2], sizeof(operands[2]), "%u:%zu",
-                         current_bank, b->count + 2);
+                         current_bank, b->count + 3);
             }
             for (i = 0; i < 3; i++) {
                 char *end;

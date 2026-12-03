@@ -1,0 +1,10 @@
+.model banked
+
+.code 0 1
+.entry boot
+boot:
+    subleq Z, Z, 0:1
+
+.data 0 1
+Z:
+    .word 0

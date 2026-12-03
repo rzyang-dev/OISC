@@ -114,8 +114,8 @@ c 总是落在 code bank
 ```
 
 当前实验支持最多 256 个代码 bank 和 256 个数据 bank。每个 bank 使用独立大小，
-所以可以构造 Harvard 风格的多指令流、多数据流程序。`tests/samples/banked.sq`
-使用两个代码 bank、两个数据 bank，并从 bank 1 跳回 bank 0 停机。
+所以可以构造 Harvard 风格的多指令流、多数据流程序。测试覆盖跨代码 bank 跳转、
+跨数据 bank 算术、末尾词访问、两操作数简写和非法 pc/数据/I/O 边界。
 
 ## TinyCC 后端设计
 

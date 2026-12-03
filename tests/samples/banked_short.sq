@@ -1,0 +1,14 @@
+; Two-operand shorthand must default c to the next instruction.
+.model banked
+
+.code 0 8
+.entry start
+start:
+    subleq Z, Z
+    subleq EXIT, -2
+
+.data 0 2
+Z:
+    .word 0
+EXIT:
+    .word 42

@@ -1,0 +1,20 @@
+; Execute the last instruction in code bank 1 and read the last
+; word in each data bank.
+.model banked
+
+.code 0 2
+.entry boot
+boot:
+    subleq Z, Z, 1:last
+
+.code 1 1
+last:
+    subleq EXIT, -2
+
+.data 0 1
+Z:
+    .word 0
+
+.data 1 1
+EXIT:
+    .word 42

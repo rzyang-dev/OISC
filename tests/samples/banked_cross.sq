@@ -1,0 +1,33 @@
+; Subtract a word in data bank 0 from a word in data bank 1,
+; then move the result into an exit source in data bank 1.
+.model banked
+
+.code 0 16
+.entry boot
+boot:
+    subleq A, B, fail
+    subleq Z, Z, negate
+negate:
+    subleq B, TMP, make_exit
+make_exit:
+    subleq TMP, EXIT, finish
+finish:
+    subleq EXIT, -2
+fail:
+    subleq BAD, -2
+
+.data 0 4
+A:
+    .word 3
+Z:
+    .word 0
+TMP:
+    .word 0
+BAD:
+    .word 0
+
+.data 1 4
+B:
+    .word 10
+EXIT:
+    .word 0

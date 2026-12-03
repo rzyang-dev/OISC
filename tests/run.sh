@@ -46,6 +46,28 @@ check_output() {
     echo "ok   $name"
 }
 
+check_fail() {
+    name="$1"
+    expected="$2"
+    needle="$3"
+    shift 3
+    set +e
+    "$@" >"$tmp/$name.out" 2>"$tmp/$name.err"
+    actual=$?
+    set -e
+    if [ "$actual" -ne "$expected" ]; then
+        echo "FAIL $name: expected exit $expected, got $actual" >&2
+        cat "$tmp/$name.err" >&2
+        exit 1
+    fi
+    if ! grep -F -q "$needle" "$tmp/$name.err"; then
+        echo "FAIL $name: expected error containing '$needle'" >&2
+        cat "$tmp/$name.err" >&2
+        exit 1
+    fi
+    echo "ok   $name"
+}
+
 check_rc return42 42 "$ROOT/tests/cases/return42.c"
 check_rc loop 10 "$ROOT/tests/cases/loop.c"
 check_rc function 42 "$ROOT/tests/cases/function.c"
@@ -293,6 +315,40 @@ if ! grep -q '^01:000000: subleq' "$tmp/banked.dis"; then
     exit 1
 fi
 echo "ok   banked-disasm"
+
+for banked_case in cross bounds short; do
+    "$SQVM" asm "$ROOT/tests/samples/banked_$banked_case.sq" \
+        -o "$tmp/banked_$banked_case.slexe"
+    set +e
+    "$SQVM" run "$tmp/banked_$banked_case.slexe" \
+        >"$tmp/banked_$banked_case.out"
+    banked_rc=$?
+    set -e
+    if [ "$banked_rc" -ne 7 ] && [ "$banked_case" = cross ]; then
+        echo "FAIL banked-$banked_case: expected exit 7, got $banked_rc" >&2
+        exit 1
+    fi
+    if [ "$banked_rc" -ne 42 ] && [ "$banked_case" != cross ]; then
+        echo "FAIL banked-$banked_case: expected exit 42, got $banked_rc" >&2
+        exit 1
+    fi
+    echo "ok   banked-$banked_case"
+done
+
+"$SQVM" asm "$ROOT/tests/samples/banked_pc_oob.sq" \
+    -o "$tmp/banked_pc_oob.slexe"
+check_fail banked-pc-oob 1 "banked pc out of range" \
+    "$SQVM" run "$tmp/banked_pc_oob.slexe"
+
+"$SQVM" asm "$ROOT/tests/samples/banked_data_oob.sq" \
+    -o "$tmp/banked_data_oob.slexe"
+check_fail banked-data-oob 1 "data operand out of range" \
+    "$SQVM" run "$tmp/banked_data_oob.slexe"
+
+"$SQVM" asm "$ROOT/tests/samples/banked_output_oob.sq" \
+    -o "$tmp/banked_output_oob.slexe"
+check_fail banked-output-oob 1 "output source out of range" \
+    "$SQVM" run "$tmp/banked_output_oob.slexe"
 
 upstream_tests="
     00_assignment
