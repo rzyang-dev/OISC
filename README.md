@@ -107,7 +107,7 @@ Forth 和 runtime 优化的实际收益。
 名称查找，直接编译文本源 `2 3 + 4 *`，是目标侧文本级编译闭环。
 `compile-op`、`compile-value`、`code-length` 和 `patch-code` 把控制流回填也
 交给目标侧 Forth；`tests/forth/text_control_compile.fs` 从带符号数字的文本源
-编译 `if/else/then`，分别执行并得到 `42` 和 `-7`。
+编译 `if/else/then`，并验证嵌套分支，分别执行并得到 `42`、`-7` 和 `42`。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \

@@ -10,10 +10,18 @@ here
 101 , 108 , 115 , 101 , 32 , 45 , 55 , 32 , 116 , 104 , 101 , 110 , 0 ,
 constant source2
 
+here
+49 , 32 , 105 , 102 , 32 , 48 , 32 , 105 , 102 , 32 , 49 , 48 , 32 ,
+101 , 108 , 115 , 101 , 32 , 52 , 50 , 32 , 116 , 104 , 101 , 110 , 32 ,
+101 , 108 , 115 , 101 , 32 , 55 , 32 , 116 , 104 , 101 , 110 , 0 ,
+constant source3
+
 here 99 , 111 , 110 , 116 , 114 , 111 , 108 , 49 , 0 ,
 constant target1-name
 here 99 , 111 , 110 , 116 , 114 , 111 , 108 , 50 , 0 ,
 constant target2-name
+here 110 , 101 , 115 , 116 , 101 , 100 , 0 ,
+constant target3-name
 here 105 , 102 , 0 ,
 constant if-name
 here 101 , 108 , 115 , 101 , 0 ,
@@ -161,9 +169,12 @@ else-name 4 new-word marker-else !
 then-name 4 new-word marker-then !
 target1-name 8 new-word constant target1
 target2-name 8 new-word constant target2
+target3-name 6 new-word constant target3
 
 source1 target1 compile-text
 target1 execute print cr
 source2 target2 compile-text
 target2 execute print cr
+source3 target3 compile-text
+target3 execute print cr
 bye
