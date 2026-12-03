@@ -411,6 +411,16 @@ if ! diff -u "$ROOT/tests/forth/text_compile.expect" \
     exit 1
 fi
 echo "ok   forth-text-compile"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 500000000 \
+    <"$ROOT/tests/forth/text_key_compile.fs" >"$tmp/forth-text-key-compile.out"
+if ! diff -u "$ROOT/tests/forth/text_key_compile.expect" \
+    "$tmp/forth-text-key-compile.out" >/dev/null; then
+    echo "FAIL forth-text-key-compile" >&2
+    diff -u "$ROOT/tests/forth/text_key_compile.expect" \
+        "$tmp/forth-text-key-compile.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-text-key-compile"
 "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 2000000000 \
     <"$ROOT/tests/forth/text_control_compile.fs" \
     >"$tmp/forth-text-control-compile.out"

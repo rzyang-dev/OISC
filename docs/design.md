@@ -418,6 +418,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 四个正负计数器程序验证了 `while/repeat` 与 `until`，结果分别为
 `15`、`-10`、`10` 和 `-6`。
 
+`tests/forth/text_key_compile.fs` 把字符数组替换为目标侧 `key` 流。外层
+解释器执行 `compile-key-stream` 时，内层 tokenizer 直接消费下一行 source，
+在 `;` 处停止并编译出可执行词。它仍只有单行和固定容量缓冲，但已经验证
+编译输入与 Forth 解释器共享 stdin 时的增量读取路径。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集
