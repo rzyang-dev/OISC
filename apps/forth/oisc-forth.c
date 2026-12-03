@@ -481,9 +481,12 @@ static void execute_primitive(int op)
         return;
     case P_EXECUTE:
         a = pop();
-        if (a < 0 || a >= word_count)
+        if (a >= 0 && a < word_count)
+            run_word(a);
+        else if (a < 0)
+            execute_primitive(-a);
+        else
             fail("bad execution token");
-        run_word(a);
         return;
     case P_DOT:
         putint(pop());
@@ -715,13 +718,15 @@ static void compile_colon(void)
             continue;
         }
         if (string_equal(token, "'")) {
+            int primitive;
             if (!read_token(token))
                 fail("missing tick target");
             index = find_word(token);
-            if (index < 0)
-                fail("tick target must be a user word");
+            primitive = index < 0 ? find_primitive(token) : 0;
+            if (index < 0 && primitive == 0)
+                fail("unknown tick target");
             emit_code(word, OP_LIT);
-            emit_code(word, index);
+            emit_code(word, index >= 0 ? index : -primitive);
             continue;
         }
         if (parse_number(token, &value)) {
@@ -779,9 +784,14 @@ static void tick_word(void)
     if (!read_token(token))
         fail("missing tick target");
     index = find_word(token);
-    if (index < 0)
-        fail("tick target must be a user word");
-    push(index);
+    if (index >= 0) {
+        push(index);
+    } else {
+        int primitive = find_primitive(token);
+        if (primitive == 0)
+            fail("unknown tick target");
+        push(-primitive);
+    }
 }
 
 int main(void)

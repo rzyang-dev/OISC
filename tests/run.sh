@@ -367,6 +367,14 @@ if ! diff -u "$ROOT/tests/forth/selfhost_loop.expect" "$tmp/forth-selfhost-loop.
     exit 1
 fi
 echo "ok   forth-selfhost-loop"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 100000000 \
+    <"$ROOT/tests/forth/exec_xt.fs" >"$tmp/forth-exec-xt.out"
+if ! diff -u "$ROOT/tests/forth/exec_xt.expect" "$tmp/forth-exec-xt.out" >/dev/null; then
+    echo "FAIL forth-exec-xt" >&2
+    diff -u "$ROOT/tests/forth/exec_xt.expect" "$tmp/forth-exec-xt.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-exec-xt"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

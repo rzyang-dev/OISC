@@ -88,6 +88,9 @@ Forth 和 runtime 优化的实际收益。
 `begin/until/again`、`while/repeat`、`recurse`、`'`/`execute`、
 `here/allot/,`、`&/|/^`、括号注释、变量、常量、内存访问和基础 I/O：
 
+`'` 和 `execute` 同时支持用户词与 primitive words，原始词使用负 execution token，
+可用于 Forth 自己构造和执行 threaded-code 数组。
+
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
     apps/forth/oisc-forth.c -o /tmp/oisc-forth.slexe

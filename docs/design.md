@@ -383,6 +383,10 @@ b = 0xff000000 | target_core    send value at a to target
 和循环解释该数组。它验证的是目标上的 threaded-code 执行路径，而不是 C 外层
 解释器直接调用固定函数。
 
+execution token 对用户词使用非负字典下标，对 primitive words 使用负 opcode。
+`' +`、`' *` 等原始词因而也能进入数组并由 `execute` 分派；
+`tests/forth/exec_xt.fs` 同时验证了立即模式和定义内编译后的原始词 token。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集
