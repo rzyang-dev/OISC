@@ -66,6 +66,11 @@ SUBLEQ 的分支只检查减法结果是否小于等于零。为了复用 TCC �
 因此 `INT_MIN == 0` 不会因回绕减法被误判。所有比较 helper 都保存并恢复虚拟寄存器，
 并把结果规范化为 `CMP_VALUE` 中的 `0` 或 `1`。
 
+后端内部的 `sq_emit_eq()` 也不直接使用双向 `<= 0` 判定，因为差值恰好为
+`0x80000000` 时两个方向都会落入“小于等于零”。实现先用
+`difference <= 0` 与 `difference + 1 > 0` 两步共同确认差值为严格零，
+避免高位无符号零除数检查把非零值当成零。
+
 `VT_CMP` 被整数化时不能只复制 `CMP_VALUE`，因为 TCC 可能通过翻转 `cmp_op`
 表示逻辑取反。后端在 `SValue.cmp_r` 中保留产生该值的比较算子；`load(VT_CMP)`
 遇到其逻辑补集时物化为 `1 - CMP_VALUE`。`comparison_materialize.c` 和上游
@@ -470,11 +475,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 | 工作负载 | 镜像字节 | 指令数 |
 | --- | ---: | ---: |
 | return42 | 2040 | 160 |
-| bitwise-high | 133492 | 16408 |
-| sort-heap | 557212 | 41325 |
-| qsort | 550408 | 1230608 |
-| Forth smoke | 995572 | 24668990 |
-| Forth advanced | 995572 | 33492112 |
+| bitwise-high | 126004 | 15398 |
+| sort-heap | 549340 | 96964 |
+| qsort | 542536 | 1202859 |
+| Forth smoke | 1076072 | 27920855 |
+| Forth advanced | 1076072 | 38712952 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。

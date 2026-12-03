@@ -33,13 +33,13 @@ SUBLEQ 机器模型本身。重点文件：
 当前最脆弱的不是“SUBLEQ 指令太少”，而是两类状态没有被完整建模：
 
 1. `VT_CMP` 同时承载“比较结果值”和“尚未执行的条件跳转”两种语义，但后端
-   只有一个运行时 `SQ_CMP_VALUE` 和一个编译期 `sq_last_cmp`。
+   只有一个运行时 `SQ_CMP_VALUE`；比较身份必须跟随 `SValue`，不能依赖全局最后比较。
 2. 寄存器、参数、返回地址、比较值和临时值都映射到固定全局单元；单线程、
    无嵌套辅助调用的当前路径可以工作，但边界和扩展非常容易互相踩踏。
 
 下面是按严重度排序的具体风险。
 
-## P0：`VT_CMP` 物化忽略 `cmp_op`，`!!x` 会算错
+## P0：`VT_CMP` 物化忽略 `cmp_op`，`!!x` 会算错（已修复）
 
 相关代码：
 
@@ -54,8 +54,8 @@ TCC 在 `gen_test_zero()` 中可以把一个已有的 `VT_CMP` 通过翻转
 
 SUBLEQ 后端在 `sq_call_compare_helper()` 中把比较结果写入
 `SQ_CMP_VALUE`，随后 `load()` 遇到 `VT_CMP` 时直接复制
-`SQ_CMP_VALUE`，没有根据当前 `SValue.cmp_op` 与
-`sq_last_cmp` 的关系做取反。因此一次逻辑翻转不会反映到整数结果里。
+`SQ_CMP_VALUE`，没有根据当前 `SValue.cmp_op` 的关系做取反。因此一次逻辑翻转
+不会反映到整数结果里。
 
 最小验证用例：
 
@@ -70,8 +70,10 @@ int main(void)
 }
 ```
 
-预期退出码为 `42`。当前 `subleq-tcc` 编译后实际退出 `20`，说明
-`boolean` 变成了 `0`；同一源码用宿主 C 编译器得到 `42`。
+修复前退出码为 `20`，说明 `boolean` 变成了 `0`。后续利用 TCC 文档明确
+保留给后端的 `SValue.cmp_r` 记录比较基准；`load(VT_CMP)` 在 `cmp_op`
+是基准或其逻辑补集时分别直接使用或取反 `CMP_VALUE`。该用例、上游
+`88_codeopt.c` 和新增 `comparison_materialize.c` 现已通过。
 
 这不是孤立的 `!` 运算符问题。它会污染赋值、参数传递、`_Bool` 转换、三元
 运算和逻辑表达式中的整数化结果。任何“已有比较结果再被取反或布尔化”的
@@ -84,46 +86,62 @@ TCC 单遍路径都可能踩到。
 - `int b = !(x == 0);` 与 `int b = (x != 0);` 对比
 - 把上述结果作为普通函数的第一、第二、第三实参，检查实参槽没有被条件状态污染
 
-修复方向不是只给 `load(VT_CMP)` 加一个特判，而是明确 `VT_CMP` 的两种表示：
-要么在需要数值时把所有比较统一物化为 `0/1` 寄存器值；要么让每个
-`SValue` 携带可恢复的比较结果/反转状态，不能依赖一个全局最后比较。
+本次修复没有改动 `tccgen.c`，而是使用每个 `SValue` 的 `cmp_r` 保存比较基准。
+这符合 TinyCC 对不同后端“用 `cmp_r` 记住无 flags 目标比较来源”的约定。
 
-## P1：条件跳转依赖单一 `sq_last_cmp`，合法条件表达式会编译失败
+## P1：内部 `sq_emit_eq()` 把差值 `0x80000000` 误判为相等（已修复）
 
 相关代码：
 
-- `vendor/tinycc/subleq-gen.c`：静态变量 `sq_last_cmp`
-- `vendor/tinycc/subleq-gen.c`：`sq_call_compare_helper()`、
-  `sq_cond_complement()`、`gjmp_cond()`
-- `vendor/tinycc/tccgen.c`：`gvtst()`、`gvtst_set()`
+- `vendor/tinycc/subleq-gen.c`：`sq_emit_eq()`、`sq_emit_compare()`
+- `vendor/tinycc/subleq-gen.c`：`sq_emit_div_helper()`、
+  `sq_emit_signed_div_helper()`
 
-`gjmp_cond()` 只接受当前 `sq_last_cmp` 或其逻辑补集。这个假设在简单
-`if (a < b)` 中成立，但在多个比较被合并、取反、短路或三元表达式回填时，
-TCC 可能请求的是更早的 `SValue.cmp_op`，而不是后端最后一次生成的比较。
+旧 `sq_emit_eq()` 分别计算 `left-right` 与 `right-left`，只要任一方向
+`<= 0` 就进入相等候选。两个不同的 32 位值如果差值恰好是
+`0x80000000`，两个方向在补码下都会表现为“小于等于零”，于是被误判为相等。
 
-现有上游用例
-`vendor/tinycc/tests/tests2/33_ternary_op.c` 在第 74 行编译失败：
+这直接导致 `0x80000000 != 0` 在某些内部零除数检查中为假。修复后的判断先
+排除正差，再对非正差检查加一后是否为正；只有差值严格为零才设置
+`CMP_VALUE=1`。`unsigned_division_boundary.c` 的高位除数路径覆盖了该回归。
+
+## P2：TCC 直接构造 `VT_CMP` 的路径仍需限制或显式报错
+
+相关代码：
+
+- `vendor/tinycc/subleq-gen.c`：`gjmp_cond()`、`sq_cond_complement()`、
+  `sq_load_cmp()`
+- `vendor/tinycc/tccgen.c`：`vset_VT_CMP()`、`gvtst()`、
+  `gen_opl()` 的 64 位比较回退路径
+
+普通 C 比较现在通过 `sq_call_compare_helper()` 设置 `SValue.cmp_r`，因此
+`gjmp_cond()` 和 `load(VT_CMP)` 都有稳定的比较身份。
+
+但 TCC 的 64 位比较路径会在 `gen_opl()` 中直接调用
+`vset_VT_CMP(TOK_NE)`，借用上一条比较的 flags，而不经过目标 helper。
+SUBLEQ 没有可复用的 CPU flags，因此这类请求仍然不能从单个
+`SQ_CMP_VALUE` 重建。
+
+上游 `vendor/tinycc/tests/tests2/33_ternary_op.c` 在第 74 行的巨量
+`unsigned long long` 表达式仍会失败：
 
 ```text
 vendor/tinycc/tests/tests2/33_ternary_op.c:74: error: SUBLEQ: incompatible condition
 ```
 
-失败点进入 `gjmp_cond()` 时，请求条件是 `TOK_NE`，而静态
-`sq_last_cmp` 是 `TOK_ULE`，两者既不相等也不是逻辑补集。这个用例没有进入
-`tests/run.sh` 的 52 个上游回归列表。
+这不是简单三元表达式回归；目标本来就不支持 `long long`。当前问题是错误
+来自条件状态不兼容，而不是清晰的“64 位类型不支持”。建议在
+`gen_opl()` 或进入该路径前显式拒绝 `VT_LLONG` 比较，避免以后把
+“不支持”误认为条件表达式 bug。
 
-最小可验证入口目前就是该上游文件；建议先把第 74 行附近缩成独立回归，
-再覆盖以下组合：
+仍需用已支持的 32 位表达式覆盖：
 
 - `(a == b) == (c == d)`
 - `(a < b) ? (c != d) : (e >= f)`
 - `!!(a == b)` 作为 `if` 条件
 - 同一表达式中连续出现有符号和无符号比较
 
-这里不要把静态 `sq_last_cmp` 改成“每个函数重置”就当作修复。问题不是跨函数
-泄漏本身，而是条件身份没有跟着 `SValue` / 跳转链走。
-
-## P1：无符号除法/取模在除数最高位为 1 时走错分支
+## P1：无符号除法/取模在除数最高位为 1 时走错分支（已修复）
 
 相关代码：
 
@@ -132,7 +150,7 @@ vendor/tinycc/tests/tests2/33_ternary_op.c:74: error: SUBLEQ: incompatible condi
   `TOK_UMOD`
 - `vendor/tinycc/subleq-gen.c`：输出阶段生成 `__sq_udiv` / `__sq_umod`
 
-`sq_emit_div_helper()` 用下面的判断识别“坏除数”：
+旧实现用下面的判断识别“坏除数”：
 
 ```c
 bad_divisor = sq_branch_le_cell(SQ_ARG_BASE + SQ_WORD_SIZE, 0);
@@ -156,15 +174,19 @@ int main(void)
 }
 ```
 
-预期退出码为 `42`；当前 `subleq-tcc` 构建目标是 `1`，宿主 C 构建结果是
-`42`。`value % divisor` 同样需要覆盖，预期为 `0x7fffffff`。
+修复前目标退出 `1`，宿主 C 结果为 `42`。旧实现还把
+`divisor - remainder <= 0` 当作无符号大小比较，在差值跨过 bit 31 时也会
+误判。
 
-最小修复边界应是单独的无符号除数路径：只拒绝 `divisor == 0`，不要把
-最高位为 1 的非零无符号数当成坏除数。`__sq_udiv` 和 `__sq_umod` 必须共用
-这一修复，并增加被除数/除数分别位于 `0x7fffffff`、`0x80000000`、
-`0xffffffff` 的差分测试。
+后续修复只把 `divisor == 0` 视为错误路径，循环改用
+`sq_emit_unsigned_compare_body(TOK_GE, ...)`，并加入除数幅值为 1 的
+快速路径。`unsigned_division_boundary.c` 覆盖了 `0x7fffffff`、
+`0x80000000`、`0xffffffff` 和除数为 1 的组合。
 
-## P1：`INT_MIN / 正数` 合法但会退化成巨量重复减法
+剩余风险仍是大商时的重复减法性能；例如 `0xffffffff / 2` 仍需要约
+20 亿次循环，后续应独立实验二进制长除法。
+
+## P1：`INT_MIN / 正数` 合法但大商仍会退化成巨量重复减法（部分修复）
 
 相关代码：
 
@@ -188,13 +210,14 @@ int main(void)
 }
 ```
 
-以 `--max-steps 10000000` 运行时，当前目标得到
-`sqvm: instruction limit reached`，而不是 `42`。README/design 已把
-`INT_MIN / -1` 标为溢出未定义，但这里除数是正数，属于必须支持的合法输入。
+修复前以 `--max-steps 10000000` 运行会得到
+`sqvm: instruction limit reached`。现在对除数幅值 `1` 走直接复制商的快速
+路径，`signed_division_boundary.c` 已覆盖 `INT_MIN / 1` 和 `INT_MIN % 1`。
+README/design 已把 `INT_MIN / -1` 标为溢出未定义，但除数为正数时仍是必须
+支持的合法输入。
 
-最低成本的后续实验是先把 `INT_MIN` 作为分子单独短路到商/余数路径，再用
-小位宽穷举验证符号规则；否则任何压力测试一旦碰到边界值都会表现为“程序太慢”
-而不是“算术错误”。
+剩余问题仍在：`INT_MIN / 2`、`INT_MIN / 3` 等没有快速路径，仍会按商的大小
+循环。应按“算术性能与边界”实验单独处理，不要把它混入比较语义修复。
 
 ## P2：helper override 的名义契约与实际返回通道不一致
 
@@ -378,18 +401,23 @@ TCC 前端语义是否可信。
 - 从固定上游提交下载源码并做差分；确认 `tccgen.c` 未修改，
   集成改动集中在 `tcc.h`、`libtcc.c`、`tccelf.c`、`Makefile`、
   `configure` 和新增的 SUBLEQ 文件
-- 编译运行 `tests2/88_codeopt.c`：输出 `wrong2`，与期望的第二个
-  `okay` 不符；该问题与 `!!x` 物化错误一致
+- 修复前编译运行 `tests2/88_codeopt.c`：输出 `wrong2`；修复后输出恢复为
+  `okay / okay / okay: 42 1`
 - 编译 `tests2/33_ternary_op.c`：在第 74 行得到
-  `SUBLEQ: incompatible condition`
-- 编译运行 `!!x` 最小用例：SUBLEQ 目标退出 `20`，宿主编译器退出 `42`
-- 编译运行无符号除数 `0x80000000` 用例：SUBLEQ 目标退出 `1`，
-  宿主编译器退出 `42`
-- 编译运行 `INT_MIN / 1` 用例：`--max-steps 10000000` 时报
-  `instruction limit reached`
+  `SUBLEQ: incompatible condition`；该行是目标不支持的 `long long`
+  压力表达式，后续应改成清晰的 unsupported 错误
+- 修复前 `!!x` 目标退出 `20`、宿主退出 `42`；修复后目标退出 `42`
+- 修复前无符号除数 `0x80000000` 目标退出 `1`；修复后商和余数边界用例退出
+  `42`
+- 修复前 `INT_MIN / 1` 在 1000 万步内无法完成；加入幅值 1 快速路径后
+  `signed_division_boundary.c` 退出 `42`
 - 编译运行 8 参数、嵌套 `twice()` 调用压力用例：通过，退出 `42`
 - 编译运行 16 字节对齐函数用例：通过，退出 `42`
 - 编译运行最小 `__sq_eq` override 用例：目标退出 `1`，说明 override
   返回值没有进入比较结果通道
+- 修复阶段运行 `make test`、`make fuzz`、`make sanitize-test`，全部通过
+- 使用 ASan 构建宿主编译器，定向编译比较、无符号除法、有符号除法和 signed
+  arithmetic 用例，未再发现输出期 heap-use-after-free
 
-本文件只新增审查记录，没有修改代码或既有测试。
+本文件最初作为只读审查记录；后续自主实验已根据其中的 P0/P1 发现增加回归
+测试并修复比较物化、内部相等判断、无符号边界除法和幅值 1 的除法快速路径。
