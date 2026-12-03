@@ -7,6 +7,7 @@ int main(void)
     volatile unsigned edge_value = 0x80000000u;
     volatile unsigned edge_divisor = 0x7fffffffu;
     volatile unsigned one = 1u;
+    volatile unsigned two = 2u;
 
     if (high_value / one != high_value)
         return 1;
@@ -20,5 +21,9 @@ int main(void)
         return 5;
     if (edge_value % edge_divisor != 1u)
         return 6;
+    if (high_value / two != 0x7fffffffu)
+        return 7;
+    if (high_value % two != 1u)
+        return 8;
     return 42;
 }

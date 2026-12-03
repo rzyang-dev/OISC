@@ -1890,7 +1890,8 @@ static void sq_emit_mul_helper(void)
 static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
                                 uint32_t quotient, uint32_t remainder)
 {
-    int fast;
+    int fast_one;
+    int fast_two;
     int loop;
     int done;
     int end;
@@ -1900,7 +1901,11 @@ static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
     sq_copy_raw(SQ_REG(0), divisor);
     sq_copy_sym(SQ_REG(1), sq_get_one(), 0);
     sq_emit_compare(TOK_NE, 0, 1);
-    fast = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+    fast_one = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+    sq_copy_raw(SQ_REG(0), divisor);
+    sq_copy_sym(SQ_REG(1), sq_get_pow(1), 0);
+    sq_emit_compare(TOK_NE, 0, 1);
+    fast_two = sq_branch_le_cell(SQ_CMP_VALUE, 0);
 
     loop = ind;
     sq_copy_raw(SQ_REG(0), remainder);
@@ -1914,9 +1919,19 @@ static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
 
     gsym(done);
     end = sq_jmp_chain(0);
-    gsym(fast);
+    gsym(fast_one);
     sq_copy_raw(quotient, dividend);
     sq_zero(remainder);
+    end = sq_jmp_chain(end);
+    gsym(fast_two);
+    sq_copy_raw(SQ_REG(0), dividend);
+    sq_emit_shift_right_step(0);
+    sq_copy_raw(quotient, SQ_REG(1));
+    sq_copy_raw(SQ_TMP14, dividend);
+    sq_copy_raw(SQ_TMP0, SQ_REG(1));
+    sq_add_raw(SQ_TMP0, SQ_TMP0);
+    sq_sub(SQ_TMP14, SQ_TMP0);
+    sq_copy_raw(remainder, SQ_TMP14);
     gsym(end);
 }
 

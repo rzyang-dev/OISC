@@ -4,6 +4,7 @@ int main(void)
 {
     volatile int minimum = -2147483647 - 1;
     volatile int one = 1;
+    volatile int two = 2;
     volatile int positive = 7;
 
     if (minimum / one != minimum)
@@ -14,5 +15,13 @@ int main(void)
         return 3;
     if (positive % one != 0)
         return 4;
+    if (minimum / two != -1073741824)
+        return 5;
+    if (minimum % two != 0)
+        return 6;
+    if (positive / two != 3)
+        return 7;
+    if (positive % two != 1)
+        return 8;
     return 42;
 }

@@ -211,12 +211,13 @@ int main(void)
 ```
 
 修复前以 `--max-steps 10000000` 运行会得到
-`sqvm: instruction limit reached`。现在对除数幅值 `1` 走直接复制商的快速
-路径，`signed_division_boundary.c` 已覆盖 `INT_MIN / 1` 和 `INT_MIN % 1`。
+`sqvm: instruction limit reached`。现在对除数幅值 `1` 走直接复制商，
+对幅值 `2` 用逻辑右移和差值求商余；`signed_division_boundary.c` 已覆盖
+`INT_MIN / 1`、`INT_MIN % 1`、`INT_MIN / 2` 和 `INT_MIN % 2`。
 README/design 已把 `INT_MIN / -1` 标为溢出未定义，但除数为正数时仍是必须
 支持的合法输入。
 
-剩余问题仍在：`INT_MIN / 2`、`INT_MIN / 3` 等没有快速路径，仍会按商的大小
+剩余问题仍在：`INT_MIN / 3` 等没有快速路径，仍会按商的大小
 循环。应按“算术性能与边界”实验单独处理，不要把它混入比较语义修复。
 
 ## P2：helper override 的名义契约与实际返回通道不一致（已显式拒绝）
@@ -408,7 +409,8 @@ TCC 前端语义是否可信。
 - 修复前无符号除数 `0x80000000` 目标退出 `1`；修复后商和余数边界用例退出
   `42`
 - 修复前 `INT_MIN / 1` 在 1000 万步内无法完成；加入幅值 1 快速路径后
-  `signed_division_boundary.c` 退出 `42`
+  `signed_division_boundary.c` 退出 `42`；幅值 2 的快速路径也覆盖了
+  `INT_MIN / 2` 与 `UINT_MAX / 2`
 - 编译运行 8 参数、嵌套 `twice()` 调用压力用例：通过，退出 `42`
 - 老式无原型调用与可变参数调用中的窄左值实参均通过；未触发
   `ARG_BASE` 边物化边写入覆盖
