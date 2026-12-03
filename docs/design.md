@@ -422,6 +422,12 @@ payload trailer 中为该有向通道声明固定容量 FIFO；发送保持严�
 队列满时发送者等待，队列空时接收者等待。`streamed_mp_fifo.sq` 用容量 2
 让 producer 在 consumer 首次接收前连续入队两次，再以 10 步完成三值传递。
 
+bank 254 保留为 stream-local 数据窗口，`.local STREAM BANK` 为每个 stream
+声明实际 bank。数据读写遇到 `254:offset` 时按当前 stream 重映射；取指仍使用
+物理 PC。`streamed_mp_local.sq` 中两个 stream 访问相同 `254:0`，但分别落到
+bank 1 和 bank 2，从而保持私有变量互不覆盖。该窗口是后续 per-stream TCC
+寄存器、栈和比较状态的放置点。
+
 `sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
 bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
 包装后执行，退出码和 160 步都与 flat 版本一致。这是后续 bank-aware TCC

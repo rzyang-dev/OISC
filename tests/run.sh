@@ -677,6 +677,9 @@ check_fail streamed-bad-offset 1 "banked offset out of range" \
 check_fail streamed-overflow-expr 1 "integer overflow in expression" \
     "$SQVM" asm "$ROOT/tests/samples/streamed_overflow_expr.sq" \
     -o "$tmp/streamed_overflow_expr.slexe"
+check_fail streamed-bad-local-source 1 "must map every stream" \
+    "$SQVM" asm "$ROOT/tests/samples/streamed_bad_local.sq" \
+    -o "$tmp/streamed_bad_local.slexe"
 
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_mailbox.sq" \
     -o "$tmp/streamed_mp_mailbox.slexe"
@@ -788,12 +791,34 @@ if [ "$streamed_mp_three_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-mp-three"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_local.sq" \
+    -o "$tmp/streamed_mp_local.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_local.slexe" --stats \
+    >"$tmp/streamed_mp_local.out" 2>"$tmp/streamed_mp_local.err"
+streamed_mp_local_rc=$?
+set -e
+if [ "$streamed_mp_local_rc" -ne 42 ] ||
+   ! grep -F -q "steps=6" "$tmp/streamed_mp_local.err"; then
+    echo "FAIL streamed-mp-local: expected exit 42 and steps=6" >&2
+    cat "$tmp/streamed_mp_local.err" >&2
+    exit 1
+fi
+"$SQVM" disasm "$tmp/streamed_mp_local.slexe" \
+    >"$tmp/streamed_mp_local.dis"
+if ! grep -F -q "local stream 0 bank=1" "$tmp/streamed_mp_local.dis" ||
+   ! grep -F -q "local stream 1 bank=2" "$tmp/streamed_mp_local.dis"; then
+    echo "FAIL streamed-mp-local-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-local"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
     -o "$tmp/streamed_mp_deadlock.slexe"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \
     "$SQVM" run "$tmp/streamed_mp_deadlock.slexe"
 
-for streamed_bad in zero-streams bad-entry bad-perms bad-queue \
+for streamed_bad in zero-streams bad-entry bad-perms bad-queue bad-local \
     truncated-bank trailing-bytes; do
     python3 "$ROOT/tests/make_bad_streamed.py" "$streamed_bad" \
         "$tmp/streamed_bad_$streamed_bad.slexe"
@@ -806,6 +831,8 @@ check_fail streamed-bad-perms 1 "is not executable" \
     "$SQVM" run "$tmp/streamed_bad_bad-perms.slexe"
 check_fail streamed-bad-queue 1 "invalid streamed queue configuration" \
     "$SQVM" run "$tmp/streamed_bad_bad-queue.slexe"
+check_fail streamed-bad-local 1 "invalid streamed local bank" \
+    "$SQVM" run "$tmp/streamed_bad_bad-local.slexe"
 check_fail streamed-truncated 1 "truncated streamed bank" \
     "$SQVM" run "$tmp/streamed_bad_truncated-bank.slexe"
 check_fail streamed-trailing 1 "trailing bytes in streamed image" \

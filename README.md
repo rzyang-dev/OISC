@@ -196,6 +196,8 @@ deadlock；`streamed_mp_backpressure.sq` 验证槽满阻塞，
 model 0/1/2 的既有语义。
 `.queue SOURCE TARGET CAPACITY` 可把对应有向通道从默认单槽扩展为固定容量
 FIFO，`streamed_mp_fifo.sq` 验证容量 2 时的保序和超前发送。
+`.local STREAM BANK` 把 bank 254 映射为每个 stream 的本地数据窗口；
+`streamed_mp_local.sq` 让两个 stream 使用同一 `254:0` 地址但读写不同物理 bank。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

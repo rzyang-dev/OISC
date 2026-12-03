@@ -1,0 +1,15 @@
+.model streamed
+.stream first
+.stream second
+.local 0 1
+
+.bank 0 32
+first:
+    subleq ZERO, -2
+second:
+    subleq ZERO, -2
+ZERO:
+    .word 0
+
+.bank 1 4
+.word 0

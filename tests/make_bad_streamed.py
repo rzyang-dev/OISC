@@ -36,6 +36,8 @@ def make_image(mode):
     elif mode == "bad-queue":
         stream_count = 2
         stream_pcs = [0, 0]
+    elif mode == "bad-local":
+        pass
     elif mode not in {"truncated-bank", "trailing-bytes"}:
         raise ValueError(mode)
 
@@ -55,6 +57,10 @@ def make_image(mode):
         body = struct.pack("<III", 0, 1, 2)
         body += struct.pack("<I", 0)
         body += struct.pack("<I", 1)
+        payload += struct.pack("<I", len(body)) + body
+    elif mode == "bad-local":
+        body = struct.pack("<II", 1, 0)
+        body += struct.pack("<I", 254)
         payload += struct.pack("<I", len(body)) + body
     return wrap(payload)
 

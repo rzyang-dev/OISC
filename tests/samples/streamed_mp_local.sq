@@ -1,0 +1,36 @@
+; Both streams use 254:0, but each resolves it to a different physical bank.
+.model streamed
+.stream main
+.stream worker
+.local 0 1
+.local 1 2
+
+.bank 0 128
+main:
+    subleq NEG42, 254:0, main_ready
+main_ready:
+    subleq 0xff000001, GOT, fail
+    subleq 254:0, -2
+fail:
+    subleq ZERO, -2
+
+worker:
+    subleq NEG7, 254:0, worker_ready
+worker_ready:
+    subleq 254:0, 0xff000000
+    subleq ZERO, ZERO, -1
+
+ZERO:
+    .word 0
+GOT:
+    .word 0
+NEG42:
+    .word -42
+NEG7:
+    .word -7
+
+.bank 1 4
+.word 0
+
+.bank 2 4
+.word 0

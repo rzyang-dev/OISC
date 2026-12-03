@@ -65,6 +65,11 @@ struct streamed_queue_config {
     uint32_t capacity;
 };
 
+struct streamed_local_config {
+    uint32_t stream;
+    uint32_t bank;
+};
+
 struct streamed_image {
     uint32_t bank_count;
     uint32_t stream_count;
@@ -72,6 +77,7 @@ struct streamed_image {
     struct stream_bank *banks;
     uint32_t queue_count;
     struct streamed_queue_config *queues;
+    uint32_t *local_banks;
 };
 
 struct streamed_queue {
@@ -299,6 +305,7 @@ static void free_streamed_image(struct streamed_image *img)
     free(img->banks);
     free(img->stream_pcs);
     free(img->queues);
+    free(img->local_banks);
     memset(img, 0, sizeof(*img));
 }
 
@@ -371,7 +378,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
             die("truncated streamed queue extension");
         extension_end = p + extension_size;
         flags = streamed_u32(&p, extension_end, "queue extension flags");
-        if (flags != 0)
+        if ((flags & ~UINT32_C(1)) != 0)
             die("unsupported streamed queue extension flags");
         out.queue_count = streamed_u32(&p, extension_end, "queue count");
         if (out.queue_count > 4096)
@@ -396,6 +403,17 @@ static struct streamed_image load_streamed_image(const struct image *img)
                 if (out.queues[j].source == out.queues[k].source &&
                     out.queues[j].target == out.queues[k].target)
                     die("duplicate streamed queue");
+        }
+        if (flags & 1u) {
+            out.local_banks = xmalloc(stream_count *
+                                      sizeof(*out.local_banks));
+            for (j = 0; j < stream_count; j++) {
+                out.local_banks[j] =
+                    streamed_u32(&p, extension_end, "local bank");
+                if (out.local_banks[j] >= out.bank_count ||
+                    out.local_banks[j] >= 254)
+                    die("invalid streamed local bank");
+            }
         }
         if (p != extension_end)
             die("trailing bytes in streamed queue extension");
@@ -460,6 +478,19 @@ static int streamed_queue_empty(const struct streamed_queue *queue)
     return queue->count == 0;
 }
 
+static uint32_t streamed_resolve_data_addr(const struct streamed_image *img,
+                                           uint32_t stream, uint32_t addr,
+                                           uint32_t pc)
+{
+    if (SQ_BANK(addr) == SQ_LOCAL_BANK) {
+        if (!img->local_banks)
+            streamed_pc_error(stream, pc,
+                              "local address without stream mapping");
+        addr = SQ_ADDR(img->local_banks[stream], SQ_OFFSET(addr));
+    }
+    return addr;
+}
+
 static void streamed_queue_push(struct streamed_queue *queue, uint32_t value)
 {
     queue->values[queue->tail] = value;
@@ -479,9 +510,12 @@ static void streamed_require(const struct streamed_image *img, uint32_t addr,
                              uint32_t permission, uint32_t stream, uint32_t pc,
                              const char *operation)
 {
-    uint32_t bank = SQ_BANK(addr);
-    uint32_t offset = SQ_OFFSET(addr);
+    uint32_t bank;
+    uint32_t offset;
 
+    addr = streamed_resolve_data_addr(img, stream, addr, pc);
+    bank = SQ_BANK(addr);
+    offset = SQ_OFFSET(addr);
     if (bank >= img->bank_count || (uint64_t)offset + 4u >
                                    img->banks[bank].size)
         streamed_pc_error(stream, pc, "%s address out of range: %08" PRIx32,
@@ -497,8 +531,12 @@ static uint32_t streamed_read32(const struct streamed_image *img,
                                 uint32_t stream, uint32_t pc,
                                 const char *operation)
 {
-    uint32_t bank = SQ_BANK(addr);
-    uint32_t offset = SQ_OFFSET(addr);
+    uint32_t bank;
+    uint32_t offset;
+
+    addr = streamed_resolve_data_addr(img, stream, addr, pc);
+    bank = SQ_BANK(addr);
+    offset = SQ_OFFSET(addr);
     streamed_require(img, addr, permission, stream, pc, operation);
     return sq_read32(img->banks[bank].data + offset);
 }
@@ -508,8 +546,12 @@ static void streamed_write32(const struct streamed_image *img, uint32_t addr,
                              uint32_t stream, uint32_t pc,
                              const char *operation)
 {
-    uint32_t bank = SQ_BANK(addr);
-    uint32_t offset = SQ_OFFSET(addr);
+    uint32_t bank;
+    uint32_t offset;
+
+    addr = streamed_resolve_data_addr(img, stream, addr, pc);
+    bank = SQ_BANK(addr);
+    offset = SQ_OFFSET(addr);
     streamed_require(img, addr, permission, stream, pc, operation);
     sq_write32(img->banks[bank].data + offset, value);
 }
@@ -2178,6 +2220,9 @@ static struct image assemble_streamed_file(const char *path)
     size_t patch_count = 0, patch_capacity = 0;
     struct streamed_queue_config *queues = NULL;
     size_t queue_count = 0, queue_capacity = 0;
+    struct streamed_local_config *locals = NULL;
+    size_t local_count = 0, local_capacity = 0;
+    uint32_t *local_banks = NULL;
     char **stream_exprs = NULL;
     size_t stream_count = 0, stream_capacity = 0;
     int is_streamed = 0;
@@ -2330,6 +2375,24 @@ static struct image assemble_streamed_file(const char *path)
             queues[queue_count].target = target;
             queues[queue_count].capacity = capacity;
             queue_count++;
+        } else if (strncmp(s, ".local", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
+            unsigned stream, bank;
+            char extra;
+            if (!is_streamed)
+                die(".model streamed must precede .local");
+            if (sscanf(s + 6, "%u %u %c", &stream, &bank, &extra) != 2)
+                die("bad streamed .local directive");
+            if (stream > 63 || bank >= SQ_LOCAL_BANK)
+                die("bad streamed .local configuration");
+            if (local_count == local_capacity) {
+                local_capacity = local_capacity ? local_capacity * 2 : 8;
+                locals = xrealloc(locals,
+                                  local_capacity * sizeof(locals[0]));
+            }
+            locals[local_count].stream = stream;
+            locals[local_count].bank = bank;
+            local_count++;
         } else if (strncmp(s, "subleq", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
                     s[6] == ',')) {
@@ -2499,14 +2562,32 @@ static struct image assemble_streamed_file(const char *path)
                 queues[i].target == queues[j].target)
                 die("duplicate streamed queue");
     }
+    if (local_count) {
+        if (local_count != stream_count)
+            die("streamed .local must map every stream");
+        local_banks = xmalloc(stream_count * sizeof(*local_banks));
+        for (i = 0; i < stream_count; i++)
+            local_banks[i] = UINT32_MAX;
+        for (i = 0; i < local_count; i++) {
+            if (locals[i].stream >= stream_count ||
+                locals[i].bank > max_bank ||
+                local_banks[locals[i].stream] != UINT32_MAX)
+                die("invalid or duplicate streamed .local mapping");
+            local_banks[locals[i].stream] = locals[i].bank;
+        }
+        for (i = 0; i < stream_count; i++)
+            if (local_banks[i] == UINT32_MAX)
+                die("incomplete streamed .local mapping");
+    }
 
     payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) +
                    4u * ((uint64_t)stream_count) +
                    4u * ((uint64_t)max_bank + 1u);
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
-    if (queue_count) {
-        payload_size += 12u + 12u * (uint64_t)queue_count;
+    if (queue_count || local_count) {
+        payload_size += 12u + 12u * (uint64_t)queue_count +
+                        4u * (uint64_t)local_count;
     }
     if (payload_size > UINT32_MAX)
         die("streamed image is too large");
@@ -2533,10 +2614,11 @@ static struct image assemble_streamed_file(const char *path)
             memcpy(payload + pos, banks[i].data, banks[i].size);
         pos += streamed_padded_size((uint32_t)banks[i].declared);
     }
-    if (queue_count) {
-        sq_write32(payload + pos, (uint32_t)(8u + 12u * queue_count));
+    if (queue_count || local_count) {
+        sq_write32(payload + pos,
+                   (uint32_t)(8u + 12u * queue_count + 4u * local_count));
         pos += 4;
-        sq_write32(payload + pos, 0);
+        sq_write32(payload + pos, local_count ? 1u : 0u);
         pos += 4;
         sq_write32(payload + pos, (uint32_t)queue_count);
         pos += 4;
@@ -2546,12 +2628,18 @@ static struct image assemble_streamed_file(const char *path)
             sq_write32(payload + pos + 8, queues[i].capacity);
             pos += 12;
         }
+        for (i = 0; i < local_count; i++) {
+            sq_write32(payload + pos, local_banks[i]);
+            pos += 4;
+        }
     }
 
     for (i = 0; i <= max_bank; i++)
         free(banks[i].data);
     free(stream_pcs);
     free(queues);
+    free(locals);
+    free(local_banks);
     for (i = 0; i < syms.count; i++)
         free(syms.items[i].name);
     free(syms.items);
@@ -2727,6 +2815,10 @@ static void disasm_streamed(const struct image *img)
         printf("queue %" PRIu32 "->%" PRIu32 " capacity=%" PRIu32 "\n",
                streamed.queues[i].source, streamed.queues[i].target,
                streamed.queues[i].capacity);
+    if (streamed.local_banks)
+        for (i = 0; i < streamed.stream_count; i++)
+            printf("local stream %" PRIu32 " bank=%" PRIu32 "\n",
+                   i, streamed.local_banks[i]);
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;
