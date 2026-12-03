@@ -101,6 +101,8 @@ Forth 和 runtime 优化的实际收益。
 其中算术操作直接分派回 Forth primitive。
 `tests/forth/dynamic_word.fs` 还能在目标运行期通过 `new-word`、
 `compile-xt` 和 `compile-lit` 创建并编译新的字典词。
+`tests/forth/selfhost_compile_word.fs` 已从 token 数组编译出完整的新词并执行，
+形成最小 Forth 编译器的自举闭环。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
