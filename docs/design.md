@@ -459,6 +459,8 @@ ABI 之前的单 stream 兼容检查。手工压力验证中，`qsort` 在 flat/
 调用目标、栈、堆和静态数据全部落在各自副本中。非默认目标
 `make streamed-tcc-test` 并发运行两个递归 `fib(10)` 程序：两个 stream 的
 retired steps 分别为 86,321/86,320，最终共同退出 55。
+同一目标还并发运行两个 `argv_sum` 和两个带静态全局状态的程序，分别返回
+42/30，确认 local bank 也隔离 `.data/.bss` 与命令行 ABI。
 包装器要求 flat entry 四字节对齐，否则拒绝生成后续必然无效的 model 3 映像。
 context 模式下 `argc/argv` 会写入每个 local bank；压力目标同时验证两个
 `argv_sum` 流都能读取 `20 22` 并返回 42。

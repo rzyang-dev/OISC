@@ -53,4 +53,28 @@ if ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' "$tmp/argv.err" ||
     exit 1
 fi
 echo "ok   streamed-tcc-argv"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/static_state.c" -o "$tmp/static_state.slexe"
+"$SQVM" wrap-streamed "$tmp/static_state.slexe" \
+    -o "$tmp/static_state2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/static_state2.slexe" --stats \
+    >"$tmp/static_state.out" 2>"$tmp/static_state.err"
+static_rc=$?
+set -e
+if [ "$static_rc" -ne 30 ]; then
+    echo "FAIL streamed-tcc-static: expected exit 30, got $static_rc" >&2
+    cat "$tmp/static_state.err" >&2
+    exit 1
+fi
+if ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/static_state.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/static_state.err"; then
+    echo "FAIL streamed-tcc-static: both streams must make progress" >&2
+    cat "$tmp/static_state.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-static"
 echo "ok   streamed-tcc"
