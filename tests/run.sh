@@ -444,6 +444,21 @@ if [ "$banked_mp_conditional_halt_rc" -ne 42 ]; then
 fi
 echo "ok   banked-mp-conditional-halt"
 
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_backpressure.sq" \
+    -o "$tmp/banked_mp_backpressure.slexe"
+set +e
+"$SQVM" run "$tmp/banked_mp_backpressure.slexe" --stats \
+    >"$tmp/banked_mp_backpressure.out" 2>"$tmp/banked_mp_backpressure.err"
+banked_mp_backpressure_rc=$?
+set -e
+if [ "$banked_mp_backpressure_rc" -ne 42 ] ||
+   ! grep -F -q "steps=10" "$tmp/banked_mp_backpressure.err"; then
+    echo "FAIL banked-mp-backpressure" >&2
+    cat "$tmp/banked_mp_backpressure.err" >&2
+    exit 1
+fi
+echo "ok   banked-mp-backpressure"
+
 "$SQVM" asm "$ROOT/tests/samples/banked_mp_deadlock.sq" \
     -o "$tmp/banked_mp_deadlock.slexe"
 check_fail banked-mp-deadlock 1 "scheduler deadlock" \

@@ -1,0 +1,40 @@
+.model banked-mp
+
+.stream consumer
+.stream producer
+
+.code 0 16
+consumer:
+    subleq Z, Z, delay2
+delay2:
+    subleq Z, Z, delay3
+delay3:
+    subleq Z, Z, delay4
+delay4:
+    subleq Z, Z, receive1
+receive1:
+    subleq 0xff000001, IGNORE, receive2
+receive2:
+    subleq 0xff000001, EXIT, finish
+finish:
+    subleq EXIT, -2
+
+.code 1 16
+producer:
+    subleq V1, 0xff000000, send2
+send2:
+    subleq V2, 0xff000000, producer_done
+producer_done:
+    subleq Z, Z, -1
+
+.data 0 6
+Z:
+    .word 0
+IGNORE:
+    .word 0
+EXIT:
+    .word 0
+V1:
+    .word 1
+V2:
+    .word 42
