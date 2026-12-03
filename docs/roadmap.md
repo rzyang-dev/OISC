@@ -104,9 +104,13 @@ stream 共享物理代码，仅私有化数据、栈和 ABI。
 
 在解决这个问题前，不应声称 `--context BASE > 0` 是完整 TCC 多流模式。
 
-### 5. QEMU 的最小 time-box spike
+### 5. QEMU 的最小 time-box spike（flat 交叉后端已实现）
 
-不建议现在做 model 3 的 QEMU 前端。机器语义、私有 ABI、自修改和阻塞调度
+已经实现 `make qemu-flat-smoke`：RISC-V freestanding flat SUBLEQ 解释器在
+QEMU `virt` 上运行，覆盖 UART、非对齐访问、qsort 和输入回显。这不是 TCG
+target，只是一个独立执行后端。
+
+仍不建议现在做 model 3 的 QEMU 前端。机器语义、私有 ABI、自修改和阻塞调度
 都还在 `sqvm` 里快速演进，QEMU 会把每次实验变成更大的维护面。
 
 如果确实要研究 QEMU，限定为：
@@ -135,4 +139,4 @@ stream 共享物理代码，仅私有化数据、栈和 ABI。
 2. channel 所有权诊断和静态数据流图验证。
 3. 独立 Python 调度参考模型，固定 500..1000 个 seed。
 4. 评估把自修改 scratch 放入 per-stream bank，削减整映像复制。
-5. 若仍未遇到性能瓶颈，QEMU 保持延后。
+5. 保留 QEMU flat 交叉后端，自定义 TCG target 继续延后。

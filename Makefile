@@ -14,7 +14,7 @@ TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 .PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
-	c4-self c4-bootstrap clean tcc runtime vm
+	c4-self c4-bootstrap qemu-flat-smoke clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -109,6 +109,10 @@ c4-self: all
 c4-bootstrap: all
 	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
 		sh $(ROOT)/tests/c4_bootstrap.sh
+
+qemu-flat-smoke: all
+	TCC=$(TCC_BIN) ROOT=$(ROOT) \
+		sh $(ROOT)/tests/qemu_flat_smoke.sh
 
 clean:
 	rm -rf $(BUILD)

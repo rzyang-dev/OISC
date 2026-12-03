@@ -274,6 +274,10 @@ TCC 程序并检查双方推进与队列高水位；ack 容量下界取 item 数
 [docs/multi-stream.md](docs/multi-stream.md)。
 当前能力边界、值得继续的共享数据/调度/ABI 方向，以及为何暂缓 QEMU，
 见 [docs/roadmap.md](docs/roadmap.md)。
+flat 映像还可在 QEMU RISC-V `virt` 上通过独立 freestanding 解释器运行：
+`make qemu-flat-smoke` 覆盖 return42、非对齐访问、qsort 和 UART 输入输出。
+这是交叉执行后端，不是 QEMU TCG OISC target；细节见
+[docs/qemu.md](docs/qemu.md)。
 
 ## TinyCC 后端设计
 

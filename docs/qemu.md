@@ -99,3 +99,33 @@ QEMU emulator version 11.1.4
 
 如果启动 spike，建议先只实现 flat model 0 的 x86-64 或 RISC-V system target，
 支持 UART 和 halt，并用现有 return42/字符串用例与 `sqvm` 做 golden 对比。
+
+## 已实现的 flat 交叉执行后端
+
+当前没有新增 QEMU TCG target；但已经实现一个独立的 RISC-V flat 交叉执行器：
+
+- [qemu_flat_runtime.S.in](../tools/qemu_flat_runtime.S.in) 是 freestanding
+  SUBLEQ 解释器，直接由 `llvm-mc` 汇编成从 `0x80000000` 启动的 raw image。
+- [qemu_flat.py](../tools/qemu_flat.py) 读取 flat `.slexe`，嵌入 payload，
+  通过 QEMU `virt` machine、NS16550 UART 和 SiFive test finisher 运行。
+- 解释器使用逐字节 load/store，因此保留 flat 模型的非对齐 32 位访问语义。
+- UART 输入、`putchar` 输出和 `b=0xfffffffe` 退出都已实现。
+
+运行：
+
+```sh
+make qemu-flat-smoke
+```
+
+当前覆盖：
+
+| case | 结果 |
+| --- | --- |
+| `return42` | `exit=2a` |
+| `narrow_unaligned` | `exit=2a` |
+| `qsort` | `exit=8d` |
+| `input_echo` | UART 回显 `abc`，`exit=00` |
+
+这不是 QEMU 自定义 OISC 前端，也不是 model 3 调度器；它的价值是用第二个
+完全独立的执行环境交叉验证 flat 映像、非对齐内存和 I/O 语义。目标仍保持
+manual-only，不进入默认测试或 CI。
