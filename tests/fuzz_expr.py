@@ -25,38 +25,40 @@ def make_case(rng):
     kind = rng.randrange(16)
 
     if kind == 0:
-        return "d", f"({a} + {b})"
-    if kind == 1:
-        return "d", f"({a} - {b})"
-    if kind == 2:
-        return "d", f"({a} * {c})"
-    if kind == 3:
-        divisor = b if b != 0 else 1
-        return "d", f"({a} / {divisor})"
-    if kind == 4:
-        divisor = b if b != 0 else 1
-        return "d", f"({a} % {divisor})"
-    if kind == 5:
-        return "d", f"(({a} < {b}) + (({a} >= {b}) << 1))"
-    if kind == 6:
-        return "d", f"(({a} & {b}) ^ ({a} | {b}))"
-    if kind == 7:
-        return "d", f"(~{a})"
-    if kind == 8:
-        return "x", f"({u}u & {v}u)"
-    if kind == 9:
-        return "x", f"({u}u | {v}u)"
-    if kind == 10:
-        return "x", f"({u}u ^ {v}u)"
-    if kind == 11:
-        return "x", f"({u}u >> {n})"
-    if kind == 12:
-        return "x", f"({u}u << {n})"
-    if kind == 13:
-        return "d", f"({a} >> {n})"
-    if kind == 14:
-        return "d", f"(({u}u < {v}u) + (({u}u >= {v}u) << 1))"
-    return "d", f"(({a} + {c}) ^ ({b} - {c}))"
+        kind, expr = "d", "(a + b)"
+    elif kind == 1:
+        kind, expr = "d", "(a - b)"
+    elif kind == 2:
+        kind, expr = "d", "(a * c)"
+    elif kind == 3:
+        divisor = "b" if b != 0 else "1"
+        kind, expr = "d", f"(a / {divisor})"
+    elif kind == 4:
+        divisor = "b" if b != 0 else "1"
+        kind, expr = "d", f"(a % {divisor})"
+    elif kind == 5:
+        kind, expr = "d", "((a < b) + ((a >= b) << 1))"
+    elif kind == 6:
+        kind, expr = "d", "((a & b) ^ (a | b))"
+    elif kind == 7:
+        kind, expr = "d", "(~a)"
+    elif kind == 8:
+        kind, expr = "x", "(u & v)"
+    elif kind == 9:
+        kind, expr = "x", "(u | v)"
+    elif kind == 10:
+        kind, expr = "x", "(u ^ v)"
+    elif kind == 11:
+        kind, expr = "x", "(u >> n)"
+    elif kind == 12:
+        kind, expr = "x", "(u << n)"
+    elif kind == 13:
+        kind, expr = "d", "(a >> n)"
+    elif kind == 14:
+        kind, expr = "d", "((u < v) + ((u >= v) << 1))"
+    else:
+        kind, expr = "d", "((a + c) ^ (b - c))"
+    return kind, expr, a, b, c, u, v, n
 
 
 def compile_source(tcc, root, source, output):
@@ -89,7 +91,7 @@ def main():
     cases = [make_case(rng) for _ in range(args.count)]
     with tempfile.TemporaryDirectory(prefix="oisc-fuzz-") as temp:
         temp = Path(temp)
-        for index, (kind, expr) in enumerate(cases):
+        for index, (kind, expr, a, b, c, u, v, n) in enumerate(cases):
             output = (
                 f"    putint({expr});"
                 if kind == "d"
@@ -116,6 +118,12 @@ def main():
                     "",
                     "int main(void)",
                     "{",
+                    f"    volatile int a = {a};",
+                    f"    volatile int b = {b};",
+                    f"    volatile int c = {c};",
+                    f"    volatile unsigned u = {u}u;",
+                    f"    volatile unsigned v = {v}u;",
+                    f"    volatile int n = {n};",
                     output,
                     "    return 0;",
                     "}",

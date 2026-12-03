@@ -217,11 +217,19 @@ static void init_flat_args(uint8_t *mem, uint32_t memory_size,
 static uint32_t banked_u32(const uint8_t **pp, const uint8_t *end)
 {
     uint32_t v;
-    if ((size_t)(end - *pp) < 4)
+    if (*pp > end || (size_t)(end - *pp) < 4)
         die("truncated banked image header");
     v = sq_read32(*pp);
     *pp += 4;
     return v;
+}
+
+static size_t banked_bytes(uint32_t words)
+{
+    uint64_t bytes = (uint64_t)words * 4;
+    if (bytes > SIZE_MAX)
+        die("bank too large");
+    return (size_t)bytes;
 }
 
 static void mp_require_data(uint32_t data_count, const uint32_t *data_sizes,
@@ -272,7 +280,7 @@ static int run_banked_image(const struct image *img, int trace)
     for (i = 0; i < data_count; i++)
         data_sizes[i] = banked_u32(&p, end);
     for (i = 0; i < code_count; i++) {
-        size_t bytes = (size_t)code_sizes[i] * 4;
+        size_t bytes = banked_bytes(code_sizes[i]);
         if ((size_t)(end - p) < bytes)
             die("truncated code bank");
         code[i] = xmalloc(bytes ? bytes : 4);
@@ -281,7 +289,7 @@ static int run_banked_image(const struct image *img, int trace)
         p += bytes;
     }
     for (i = 0; i < data_count; i++) {
-        size_t bytes = (size_t)data_sizes[i] * 4;
+        size_t bytes = banked_bytes(data_sizes[i]);
         if ((size_t)(end - p) < bytes)
             die("truncated data bank");
         data[i] = xmalloc(bytes ? bytes : 4);
@@ -386,6 +394,9 @@ static int run_banked_image(const struct image *img, int trace)
                         core->pc = core->data_addr;
                         core->state = MP_RUNNABLE;
                         progress = 1;
+                        steps++;
+                        if (steps > instruction_limit)
+                            die("instruction limit reached");
                     }
                     continue;
                 }
@@ -431,16 +442,6 @@ static int run_banked_image(const struct image *img, int trace)
                             " c=%08" PRIx32 "\n",
                             steps, i, cb, co, a, b, c);
                 next_pc = SQ_ADDR(cb, co + 3);
-
-                if (c == SQ_IO_INPUT) {
-                    core->state = MP_HALTED;
-                    alive = alive - 1;
-                    progress = 1;
-                    steps++;
-                    if (steps > instruction_limit)
-                        die("instruction limit reached");
-                    continue;
-                }
 
                 if (SQ_IS_MP_CHANNEL(a)) {
                     uint32_t source = SQ_MP_CHANNEL_CORE(a);
@@ -525,6 +526,9 @@ static int run_banked_image(const struct image *img, int trace)
                     ab = SQ_BANK(a);
                     ao = SQ_OFFSET(a);
                     rc = (int)(data[ab][ao] & 0xff);
+                    steps++;
+                    if (steps > instruction_limit)
+                        die("instruction limit reached");
                     goto done;
                 } else {
                     mp_require_data(data_count, data_sizes, data_perms, a,
@@ -540,10 +544,16 @@ static int run_banked_image(const struct image *img, int trace)
                     vb = data[bb][bo];
                     result = vb - va;
                     data[bb][bo] = result;
-                    if ((int32_t)result <= 0)
-                        core->pc = c;
-                    else
+                    if ((int32_t)result <= 0) {
+                        if (c == SQ_IO_INPUT) {
+                            core->state = MP_HALTED;
+                            alive = alive - 1;
+                        } else {
+                            core->pc = c;
+                        }
+                    } else {
                         core->pc = next_pc;
+                    }
                 }
                 progress = 1;
                 steps++;
@@ -592,6 +602,9 @@ static int run_banked_image(const struct image *img, int trace)
             if (db >= data_count || ao >= data_sizes[db])
                 die("exit source out of range");
             rc = (int)(data[db][ao] & 0xff);
+            steps++;
+            if (steps > instruction_limit)
+                die("instruction limit reached");
             goto done;
         } else {
             uint32_t ab = SQ_BANK(a), ao = SQ_OFFSET(a);
@@ -688,6 +701,9 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             if (trace)
                 fprintf(stderr, "exit: source=%08" PRIx32
                         " value=%" PRIu32 "\n", a, result);
+            steps++;
+            if (steps > instruction_limit)
+                die("instruction limit reached");
             if (show_stats)
                 fprintf(stderr, "steps=%" PRIu64 "\n", steps);
             free(mem);
@@ -1338,8 +1354,6 @@ static struct image assemble_banked_file(const char *path)
             if (strcmp(space, "code") == 0) {
                 if (strcmp(access, "x") == 0)
                     code_perms[bank] = SQ_PERM_EXEC;
-                else if (strcmp(access, "rx") == 0)
-                    code_perms[bank] = SQ_PERM_READ | SQ_PERM_EXEC;
                 else
                     die("unsupported code permission");
             } else if (strcmp(space, "data") == 0) {
@@ -1501,6 +1515,8 @@ static struct image assemble_banked_file(const char *path)
     for (i = 0; i <= max_data; i++)
         if (banks[256 + i].count > banks[256 + i].declared)
             banks[256 + i].declared = banks[256 + i].count;
+    if (is_mp && (max_code >= 255 || max_data >= 255))
+        die("banked-mp reserves bank 255");
 
     payload_size = 8 + 4 * (max_code + 1) + 4 * (max_data + 1);
     for (i = 0; i <= max_code; i++)
@@ -1635,6 +1651,9 @@ static void disasm_banked(const struct image *img)
     for (i = 0; i < code_count + data_count; i++)
         sizes[i] = banked_u32(&p, end);
     for (i = 0; i < code_count; i++) {
+        size_t bytes = banked_bytes(sizes[i]);
+        if (p > end || (size_t)(end - p) < bytes)
+            die("truncated code bank");
         for (j = 0; j + 3 <= sizes[i]; j += 3) {
             uint32_t a = sq_read32(p + (size_t)j * 4);
             uint32_t b = sq_read32(p + (size_t)(j + 1) * 4);
@@ -1643,15 +1662,18 @@ static void disasm_banked(const struct image *img)
                    ": subleq %08" PRIx32 " %08" PRIx32
                    " %08" PRIx32 "\n", i, j * 4, a, b, c);
         }
-        p += (size_t)sizes[i] * 4;
+        p += bytes;
     }
     for (i = 0; i < data_count; i++) {
+        size_t bytes = banked_bytes(sizes[code_count + i]);
+        if (p > end || (size_t)(end - p) < bytes)
+            die("truncated data bank");
         printf("data %02" PRIx32 ":", i);
         for (j = 0; j < sizes[code_count + i] && j < 16; j++)
             printf(" %08" PRIx32,
                    sq_read32(p + (size_t)j * 4));
         putchar('\n');
-        p += (size_t)sizes[code_count + i] * 4;
+        p += bytes;
     }
     if (img->header.model == SQ_MODEL_BANKED_MP) {
         uint32_t extension_size;

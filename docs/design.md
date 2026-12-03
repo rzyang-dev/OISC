@@ -268,7 +268,7 @@ R_SUBLEQ_JUMP_SLOT
 函数时才加载 `oisc.o`；纯计算程序仍可只携带自己生成的代码和按需 helper。
 
 仓库还提供最小 `stdio.h`、`string.h`、`stdlib.h`、`assert.h`，避免目标程序误用
-宿主 SDK 头文件和宿主 ABI。当前测试直接编译并逐字比对 51 个 TinyCC 上游
+宿主 SDK 头文件和宿主 ABI。当前测试直接编译并逐字比对 52 个 TinyCC 上游
 `tests2` 用例。
 
 ## 命令行 ABI
@@ -341,7 +341,8 @@ b = 0xff000000 | target_core    send value at a to target
 ```
 
 槽满时发送者等待，槽空时接收者等待；全部 core halt 正常退出，仍有 core 等待但
-没有可执行进展时报告 deadlock。`c = -1` halt 当前 core，`b = -2` 退出整机。
+没有可执行进展时报告 deadlock。`c = -1` 与其他 SUBLEQ 分支完全相同，只有减法
+结果小于等于零时才 halt 当前 core；`b = -2` 退出整机。
 数据 bank 权限按 `R/W` 检查，code bank 权限按 `X` 检查；model 1 行为不变。
 
 ## 小型 Forth 工作负载
@@ -357,7 +358,7 @@ b = 0xff000000 | target_core    send value at a to target
 - `here allot , cells cell+` 数据空间操作
 - 数字输出、字符输出、键盘输入和字典列举
 
-解释器本身约 680 行 C，编译后的 SUBLEQ 映像是普通用户程序，不经过宿主解释器。
+解释器本身约 790 行 C，编译后的 SUBLEQ 映像是普通用户程序，不经过宿主解释器。
 `tests/forth/smoke.fs` 和 `advanced.fs` 用目标上的 Forth 自身执行定义、条件、
 多种循环、递归、执行 token 和内存分配。这为后续用 Forth 编写编译器并形成
 自举闭环提供了固定工作负载和性能基线。
@@ -373,9 +374,10 @@ b = 0xff000000 | target_core    send value at a to target
 
 ## 差分表达式测试
 
-`tests/fuzz_expr.py` 用固定随机种子生成合法 32 位表达式。每个用例分别由宿主
-编译器和 `subleq-tcc` 编译，再比较 `putint`/`puthex` 输出。高位无符号结果使用
-十六进制输出，避免纯 SUBLEQ 十进制除法主导运行时间。
+`tests/fuzz_expr.py` 用固定随机种子生成合法 32 位表达式，操作数通过 `volatile`
+变量从内存读取，避免在 TinyCC 前端被常量折叠。每个用例分别由宿主编译器和
+`subleq-tcc` 编译，再比较 `putint`/`puthex` 输出。高位无符号结果使用十六进制
+输出，避免纯 SUBLEQ 十进制除法主导运行时间。
 
 `make fuzz` 默认只跑 8 个用例，适合本地和有限 CI；更深批次可手工增加
 `--seed` 与 `--count`。该测试关注算术、比较、位运算、移位和 helper 组合，

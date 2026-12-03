@@ -408,8 +408,8 @@ set +e
 "$SQVM" run "$tmp/banked_mp_mailbox.slexe"
 banked_mp_mailbox_rc=$?
 set -e
-if [ "$banked_mp_mailbox_rc" -ne 7 ]; then
-    echo "FAIL banked-mp-mailbox: expected exit 7, got $banked_mp_mailbox_rc" >&2
+if [ "$banked_mp_mailbox_rc" -ne 42 ]; then
+    echo "FAIL banked-mp-mailbox: expected exit 42, got $banked_mp_mailbox_rc" >&2
     exit 1
 fi
 echo "ok   banked-mp-mailbox"
@@ -432,6 +432,18 @@ if [ "$banked_mp_halt_rc" -ne 0 ]; then
 fi
 echo "ok   banked-mp-halt"
 
+"$SQVM" asm "$ROOT/tests/samples/banked_mp_conditional_halt.sq" \
+    -o "$tmp/banked_mp_conditional_halt.slexe"
+set +e
+"$SQVM" run "$tmp/banked_mp_conditional_halt.slexe"
+banked_mp_conditional_halt_rc=$?
+set -e
+if [ "$banked_mp_conditional_halt_rc" -ne 42 ]; then
+    echo "FAIL banked-mp-conditional-halt: expected exit 42, got $banked_mp_conditional_halt_rc" >&2
+    exit 1
+fi
+echo "ok   banked-mp-conditional-halt"
+
 "$SQVM" asm "$ROOT/tests/samples/banked_mp_deadlock.sq" \
     -o "$tmp/banked_mp_deadlock.slexe"
 check_fail banked-mp-deadlock 1 "scheduler deadlock" \
@@ -441,6 +453,10 @@ check_fail banked-mp-deadlock 1 "scheduler deadlock" \
     -o "$tmp/banked_mp_ro.slexe"
 check_fail banked-mp-ro 1 "write denied" \
     "$SQVM" run "$tmp/banked_mp_ro.slexe"
+
+python3 "$ROOT/tests/make_bad_banked.py" "$tmp/banked_bad_disasm.slexe"
+check_fail banked-bad-disasm 1 "truncated code bank" \
+    "$SQVM" disasm "$tmp/banked_bad_disasm.slexe"
 
 "$SQVM" asm "$ROOT/tests/samples/infinite.sq" -o "$tmp/infinite.slexe"
 check_fail step-limit 1 "instruction limit reached" \

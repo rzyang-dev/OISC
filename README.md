@@ -80,7 +80,7 @@ Forth 和 runtime 优化的实际收益。
 
 ### 小型 Forth 系统
 
-[apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 680 行的自包含 Forth
+[apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 790 行的自包含 Forth
 解释器，由 SUBLEQ 后端直接编译。它支持整数栈、冒号定义、`if/else/then`、
 `begin/until/again`、`while/repeat`、`recurse`、`'`/`execute`、
 `here/allot/,`、`&/|/^`、变量、常量、内存访问和基础 I/O：
@@ -149,7 +149,7 @@ c 总是落在 code bank
 
 多个 stream 按编号严格轮转，每个可运行 stream 每轮执行一条指令。一条指令的
 `a` 或 `b` 可以使用 `0xff000000 | core_id` 作为单槽 mailbox 通道；`c=-1`
-只停止当前 stream，`b=-2` 仍退出整个机器。数据 bank 权限支持 `ro` 和 `rw`，
+只在减法结果小于等于零时停止当前 stream，`b=-2` 仍退出整个机器。数据 bank 权限支持 `ro` 和 `rw`，
 所有等待中的 stream 无法继续时报告确定性 deadlock。
 
 ## TinyCC 后端设计
@@ -287,8 +287,8 @@ virtual register r -> REG_BASE + 4*r
 - banked 多代码流、多数据流程序
 - banked 反汇编输出
 - 可配置模拟器步数上限和窄类型多实参/窄返回值 ABI
-- 由 SUBLEQ C 后端编译并运行的 682 行 Forth 解释器
-- 51 个 TinyCC 上游 `tests2` 逐字输出兼容用例
+- 由 SUBLEQ C 后端编译并运行的 790 行 Forth 解释器
+- 52 个 TinyCC 上游 `tests2` 逐字输出兼容用例
 
 ## 后续方向
 

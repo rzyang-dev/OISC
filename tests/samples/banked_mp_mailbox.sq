@@ -1,26 +1,25 @@
-; core 0 publishes a word; core 1 waits for it and exits 7.
+; core 0 waits on its mailbox; core 1 sends a value and halts.
 .model banked-mp
 
-.stream producer
 .stream consumer
+.stream producer
 
 .code 0 8
+consumer:
+    subleq 0xff000001, EXIT, consumer_done
+consumer_done:
+    subleq EXIT, -2
+
+.code 1 8
 producer:
-    subleq NEG_ONE, MAILBOX, producer_done
+    subleq VALUE, 0xff000000, producer_done
 producer_done:
     subleq Z, Z, -1
 
-.code 1 8
-consumer:
-    subleq Z, MAILBOX, consumer
-    subleq EXIT, -2
-
-.data 0 4
+.data 0 3
 Z:
     .word 0
-NEG_ONE:
-    .word -1
-MAILBOX:
-    .word 0
+VALUE:
+    .word 42
 EXIT:
-    .word 7
+    .word 0

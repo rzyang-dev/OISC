@@ -1,0 +1,16 @@
+.model banked-mp
+
+.stream worker
+
+.code 0 8
+worker:
+    subleq ZERO, VALUE, -1
+    subleq EXIT, -2
+
+.data 0 3
+ZERO:
+    .word 0
+VALUE:
+    .word 1
+EXIT:
+    .word 42
