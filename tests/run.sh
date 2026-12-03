@@ -52,6 +52,8 @@ check_rc function 42 "$ROOT/tests/cases/function.c"
 check_rc pointer 42 "$ROOT/tests/cases/pointer.c"
 check_rc arithmetic 52 "$ROOT/tests/cases/arithmetic.c"
 check_rc function_pointer 42 "$ROOT/tests/cases/function_pointer.c"
+check_rc recursion 120 "$ROOT/tests/cases/recursion.c"
+check_rc recursion_fib 55 "$ROOT/tests/cases/recursion_fib.c"
 check_output io "55" "$ROOT/tests/cases/io.c"
 check_output string "Hi" "$ROOT/tests/cases/string.c"
 

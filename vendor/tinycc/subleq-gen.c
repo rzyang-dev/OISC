@@ -33,12 +33,17 @@
 #define SQ_IO_EXIT   0xfffffffeu
 #define SQ_MEMORY_SIZE 0x01000000u
 #define SQ_DATA_LIMIT  0x00300000u
-#define SQ_FRAME_BASE  0x00300000u
-#define SQ_FRAME_STRIDE 0x00002000u
-#define SQ_FRAME_SLOTS  256u
 #define SQ_ARG_BASE    0x00800000u
 #define SQ_RET_SLOT    0x00810000u
 #define SQ_CMP_VALUE   0x00810004u
+#define SQ_FP          0x00810008u
+#define SQ_SP          0x0081000cu
+#define SQ_STACK_TOP   0x00f00000u
+#define SQ_STACK_BASE  0x00d00000u
+#define SQ_FRAME_SIZE  0x00001000u
+#define SQ_FRAME_OLD_FP 0u
+#define SQ_FRAME_RET    4u
+#define SQ_FRAME_ARGS   8u
 #define SQ_REG_BASE    0x00c00000u
 #define SQ_TMP0        0x00c10000u
 #define SQ_TMP1        0x00c10004u
@@ -50,6 +55,8 @@
 #define SQ_TMP7        0x00c1001cu
 #define SQ_TMP8        0x00c10020u
 #define SQ_TMP9        0x00c10024u
+#define SQ_TMP10       0x00c10028u
+#define SQ_TMP11       0x00c1002cu
 #define SQ_REG(r)      (SQ_REG_BASE + (uint32_t)(r) * SQ_WORD_SIZE)
 
 ST_DATA const char * const target_machine_defs =
@@ -85,9 +92,12 @@ struct SqHeader {
     uint32_t reserved[2];
 };
 
-static uint32_t sq_frame;
 static int sq_last_cmp;
-static char *sq_slot_owner[SQ_FRAME_SLOTS];
+static Sym *sq_frame_size_sym;
+static Sym *sq_frame_half_sym;
+static unsigned long sq_frame_size_offset;
+static unsigned long sq_frame_half_offset;
+static uint32_t sq_frame_param_end;
 
 static struct SqRef sq_imm(uint32_t value)
 {
@@ -233,6 +243,20 @@ static Sym *sq_make_const(uint32_t value)
     return get_sym_ref(&type, rodata_section, off, SQ_WORD_SIZE);
 }
 
+static Sym *sq_make_data_const(uint32_t value, unsigned long *offset)
+{
+    CType type;
+
+    *offset = data_section->data_offset;
+    {
+        uint8_t *p = section_ptr_add(data_section, SQ_WORD_SIZE);
+        write32le(p, value);
+    }
+    type.t = VT_INT;
+    type.ref = NULL;
+    return get_sym_ref(&type, data_section, *offset, SQ_WORD_SIZE);
+}
+
 static Sym *sq_get_one(void)
 {
     static Sym one_sym;
@@ -255,6 +279,29 @@ static Sym *sq_get_one(void)
     return &one_sym;
 }
 
+static Sym *sq_get_stack_top(void)
+{
+    static Sym top_sym;
+    static Section *top_symtab;
+    static int top_index;
+
+    if (top_symtab != symtab_section) {
+        top_symtab = symtab_section;
+        top_index = 0;
+    }
+    if (!top_index) {
+        unsigned long off = data_section->data_offset;
+        uint8_t *p = section_ptr_add(data_section, SQ_WORD_SIZE);
+        write32le(p, SQ_STACK_TOP);
+        top_index = set_global_sym(tcc_state, "__sq_stack_top",
+                                   data_section, off);
+    }
+    memset(&top_sym, 0, sizeof(top_sym));
+    top_sym.c = top_index;
+    top_sym.type.t = VT_INT;
+    return &top_sym;
+}
+
 static void sq_load_imm(int reg, uint32_t value)
 {
     if (value == 0) {
@@ -271,9 +318,29 @@ static void sq_set_one(void)
     sq_copy_sym(SQ_CMP_VALUE, sq_get_one(), 0);
 }
 
-static void sq_load_indirect(int dst_reg, uint32_t addr_cell)
+static void sq_add_constant(uint32_t cell, int value)
 {
-    uint32_t dst = SQ_REG(dst_reg);
+    if (value == 0)
+        return;
+    sq_copy_sym(SQ_TMP0, sq_make_const((uint32_t)(value < 0 ? -value : value)), 0);
+    if (value < 0)
+        sq_sub(cell, SQ_TMP0);
+    else
+        sq_add_raw(cell, SQ_TMP0);
+}
+
+static void sq_frame_address(int offset, uint32_t out_cell)
+{
+    if (offset < -(int)(SQ_FRAME_SIZE / 2) ||
+        offset >= (int)(SQ_FRAME_SIZE / 2))
+        tcc_error("SUBLEQ: function frame exceeds %u bytes",
+                  (unsigned)SQ_FRAME_SIZE);
+    sq_copy_raw(out_cell, SQ_FP);
+    sq_add_constant(out_cell, offset);
+}
+
+static void sq_load_indirect_to(uint32_t dst, uint32_t addr_cell)
+{
     int start = ind;
     uint32_t patch_a = (uint32_t)start + 5 * SQ_INSN_SIZE;
 
@@ -289,9 +356,13 @@ static void sq_load_indirect(int dst_reg, uint32_t addr_cell)
     sq_copy_raw(dst, SQ_TMP1);
 }
 
-static void sq_store_indirect(uint32_t addr_cell, int src_reg)
+static void sq_load_indirect(int dst_reg, uint32_t addr_cell)
 {
-    uint32_t src = SQ_REG(src_reg);
+    sq_load_indirect_to(SQ_REG(dst_reg), addr_cell);
+}
+
+static void sq_store_indirect_from(uint32_t addr_cell, uint32_t src)
+{
     int start = ind;
     uint32_t patch_a = (uint32_t)start + 8 * SQ_INSN_SIZE;
     uint32_t patch_b = patch_a + SQ_WORD_SIZE;
@@ -310,6 +381,11 @@ static void sq_store_indirect(uint32_t addr_cell, int src_reg)
     sq_zero(SQ_TMP1);
     sq_sub(SQ_TMP1, src);
     sq_ins(sq_imm(SQ_TMP1), sq_imm(patch_b2), sq_imm(ind + SQ_INSN_SIZE));
+}
+
+static void sq_store_indirect(uint32_t addr_cell, int src_reg)
+{
+    sq_store_indirect_from(addr_cell, SQ_REG(src_reg));
 }
 
 static void sq_jump_dynamic(uint32_t target_cell)
@@ -471,31 +547,6 @@ static void sq_emit_compare(int op, int left, int right)
     }
 }
 
-static uint32_t sq_frame_slot(const char *name)
-{
-    uint32_t h = 2166136261u;
-    unsigned i;
-    for (i = 0; name[i]; i++) {
-        h ^= (unsigned char)name[i];
-        h *= 16777619u;
-    }
-    h %= SQ_FRAME_SLOTS;
-    if (sq_slot_owner[h] && strcmp(sq_slot_owner[h], name) != 0)
-        tcc_error("SUBLEQ: frame hash collision between '%s' and '%s'",
-                  sq_slot_owner[h], name);
-    if (!sq_slot_owner[h])
-        sq_slot_owner[h] = tcc_strdup(name);
-    return h;
-}
-
-static uint32_t sq_local_addr(int offset)
-{
-    if (offset < -(int)(SQ_FRAME_STRIDE / 2) + 8 ||
-        offset >= (int)(SQ_FRAME_STRIDE / 2) - 8)
-        tcc_error("SUBLEQ: function frame is too large");
-    return sq_frame + (uint32_t)offset;
-}
-
 ST_FUNC void gsym_addr(int t, int a)
 {
     while (t) {
@@ -560,10 +611,12 @@ ST_FUNC void load(int r, SValue *sv)
 
     if (sv->r & VT_LVAL) {
         if (v == VT_LLOCAL) {
-            sq_copy_raw(SQ_TMP4, sq_local_addr(fc));
-            sq_load_indirect(r, SQ_TMP4);
+            sq_frame_address(fc, SQ_TMP4);
+            sq_load_indirect_to(SQ_TMP10, SQ_TMP4);
+            sq_load_indirect(r, SQ_TMP10);
         } else if (v == VT_LOCAL) {
-            sq_copy_raw(dst, sq_local_addr(fc));
+            sq_frame_address(fc, SQ_TMP4);
+            sq_load_indirect(r, SQ_TMP4);
         } else if (v == VT_CONST && (sv->r & VT_SYM)) {
             if (sv->type.t & VT_ARRAY ||
                 (sv->type.t & VT_BTYPE) == VT_FUNC)
@@ -595,10 +648,11 @@ ST_FUNC void load(int r, SValue *sv)
             sq_load_imm(r, (uint32_t)fc);
         break;
     case VT_LOCAL:
-        sq_load_imm(r, sq_local_addr(fc));
+        sq_frame_address(fc, dst);
         break;
     case VT_LLOCAL:
-        sq_copy_raw(dst, sq_local_addr(fc));
+        sq_frame_address(fc, SQ_TMP4);
+        sq_load_indirect(r, SQ_TMP4);
         break;
     case VT_CMP:
         sq_copy_raw(dst, SQ_CMP_VALUE);
@@ -635,10 +689,12 @@ ST_FUNC void store(int r, SValue *v)
 
     if (v->r & VT_LVAL) {
         if (loc == VT_LLOCAL) {
-            sq_copy_raw(SQ_TMP4, sq_local_addr(fc));
-            sq_store_indirect(SQ_TMP4, r);
+            sq_frame_address(fc, SQ_TMP4);
+            sq_load_indirect_to(SQ_TMP10, SQ_TMP4);
+            sq_store_indirect(SQ_TMP10, r);
         } else if (loc == VT_LOCAL) {
-            sq_store_raw(sq_local_addr(fc), SQ_REG(r));
+            sq_frame_address(fc, SQ_TMP4);
+            sq_store_indirect(SQ_TMP4, r);
         } else if (loc == VT_CONST && (v->r & VT_SYM)) {
             sq_store_sym(v->sym, fc, SQ_REG(r));
         } else if (loc < VT_CONST) {
@@ -696,9 +752,7 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
 {
     CType *func_type = &func_sym->type;
     Sym *sym;
-    const char *name = get_tok_str(func_sym->v, NULL);
-    uint32_t slot = sq_frame_slot(name);
-    uint32_t addr = 0;
+    uint32_t addr = SQ_FRAME_ARGS;
     int idx = 0;
 
     if (is_float(func_vt.t) ||
@@ -708,12 +762,32 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     if (func_var)
         tcc_error("SUBLEQ: variadic functions are not supported yet");
 
-    sq_frame = SQ_FRAME_BASE + slot * SQ_FRAME_STRIDE +
-               SQ_FRAME_STRIDE / 2;
     loc = 0;
+    sq_frame_size_sym = sq_make_data_const(SQ_FRAME_SIZE,
+                                           &sq_frame_size_offset);
+    sq_frame_half_sym = sq_make_data_const(SQ_FRAME_SIZE / 2,
+                                           &sq_frame_half_offset);
 
-    sq_copy_raw(sq_frame + SQ_FRAME_STRIDE / 2 - SQ_WORD_SIZE,
-                SQ_RET_SLOT);
+    sq_copy_raw(SQ_TMP11, SQ_FP);
+    sq_copy_raw(SQ_TMP1, SQ_SP);
+    sq_copy_sym(SQ_TMP2, sq_frame_size_sym, 0);
+    sq_sub(SQ_TMP1, SQ_TMP2);
+    sq_copy_sym(SQ_TMP3, sq_make_const(SQ_STACK_BASE), 0);
+    sq_sub(SQ_TMP3, SQ_TMP1);
+    {
+        int stack_ok = sq_branch_le_cell(SQ_TMP3, 0);
+        sq_ins(sq_imm(SQ_TMP7), sq_imm(SQ_TMP7), sq_imm(SQ_IO_INPUT));
+        gsym(stack_ok);
+    }
+    sq_copy_raw(SQ_SP, SQ_TMP1);
+    sq_copy_sym(SQ_TMP2, sq_frame_half_sym, 0);
+    sq_add_raw(SQ_TMP1, SQ_TMP2);
+    sq_copy_raw(SQ_FP, SQ_TMP1);
+
+    sq_frame_address(SQ_FRAME_OLD_FP, SQ_TMP4);
+    sq_store_indirect_from(SQ_TMP4, SQ_TMP11);
+    sq_frame_address(SQ_FRAME_RET, SQ_TMP4);
+    sq_store_indirect_from(SQ_TMP4, SQ_RET_SLOT);
 
     sym = func_type->ref;
     while ((sym = sym->next) != NULL) {
@@ -721,17 +795,46 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
         if (size > 4)
             tcc_error("SUBLEQ: parameters larger than 32 bits are unsupported");
         gfunc_set_param(sym, (int)addr, 0);
-        sq_copy_raw(sq_frame + addr,
-                    SQ_ARG_BASE + (uint32_t)idx * SQ_WORD_SIZE);
+        sq_frame_address((int)addr, SQ_TMP4);
+        sq_store_indirect_from(SQ_TMP4,
+                               SQ_ARG_BASE +
+                               (uint32_t)idx * SQ_WORD_SIZE);
         addr += SQ_WORD_SIZE;
         idx++;
     }
+    sq_frame_param_end = addr;
 }
 
 ST_FUNC void gfunc_epilog(void)
 {
-    sq_copy_raw(SQ_RET_SLOT,
-                sq_frame + SQ_FRAME_STRIDE / 2 - SQ_WORD_SIZE);
+    int need = -loc;
+    int half;
+    int size;
+
+    if ((int)sq_frame_param_end > need)
+        need = (int)sq_frame_param_end;
+    half = (need + 32 + 15) & -16;
+    if (half < 64)
+        half = 64;
+    if (half > (int)(SQ_FRAME_SIZE / 2))
+        tcc_error("SUBLEQ: function frame exceeds %u bytes",
+                  (unsigned)SQ_FRAME_SIZE);
+    size = half * 2;
+    write32le(data_section->data + sq_frame_size_offset, (uint32_t)size);
+    write32le(data_section->data + sq_frame_half_offset, (uint32_t)half);
+
+    sq_frame_address(SQ_FRAME_RET, SQ_TMP4);
+    sq_load_indirect_to(SQ_TMP10, SQ_TMP4);
+    sq_frame_address(SQ_FRAME_OLD_FP, SQ_TMP4);
+    sq_load_indirect_to(SQ_TMP11, SQ_TMP4);
+
+    sq_copy_raw(SQ_TMP2, SQ_FP);
+    sq_copy_sym(SQ_TMP3, sq_frame_half_sym, 0);
+    sq_add_raw(SQ_TMP2, SQ_TMP3);
+    sq_copy_raw(SQ_SP, SQ_TMP2);
+
+    sq_copy_raw(SQ_RET_SLOT, SQ_TMP10);
+    sq_copy_raw(SQ_FP, SQ_TMP11);
     sq_jump_dynamic(SQ_RET_SLOT);
 }
 
@@ -779,6 +882,9 @@ ST_FUNC void gen_opi(int op)
     case '&':
     case '|':
     case '^':
+        tcc_error("SUBLEQ: bitwise '%s' is not implemented",
+                  get_tok_str(op, NULL));
+        break;
     case '*':
         sq_call_binary_helper("__sq_mul");
         return;
@@ -967,6 +1073,8 @@ static void sq_emit_div_helper(const char *name, int return_remainder)
 static void sq_emit_start(Sym *main_sym)
 {
     int start = ind;
+    sq_zero(SQ_FP);
+    sq_copy_sym(SQ_SP, sq_get_stack_top(), 0);
     sq_load_imm(0, 1);
     sq_store_raw(SQ_ARG_BASE, SQ_REG(0));
     sq_zero(SQ_ARG_BASE + SQ_WORD_SIZE);

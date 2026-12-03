@@ -86,27 +86,42 @@ ADD:   subleq -src, PATCHED_B2
 三个操作数词都由运行时地址填充。这样只需要一个通用 SUBLEQ 指令，就能实现
 普通 C 指针写。
 
-## 静态帧
+## 运行时栈
 
-当前函数帧由函数名哈希分配：
+当前使用真实运行时栈：
 
 ```text
-frame = FRAME_BASE + hash(name) * FRAME_STRIDE + FRAME_STRIDE / 2
+SP = 0x00f00000
+frame_size = align(max(-loc, param_end) + reserved, 16) * 2
+new_SP = old_SP - frame_size
+FP = new_SP + frame_size / 2
 ```
 
-优点：
+新帧保存：
 
-- 不需要运行时栈指针
-- 多文件单进程编译时函数帧稳定
-- `VT_LOCAL` 可以直接翻译为绝对地址
+```text
+FP + 0    调用者 FP
+FP + 4    返回地址
+FP + 8    第一个参数
+FP + 12   第二个参数
+...
+```
+
+`VT_LOCAL` 和 `VT_LLOCAL` 不再使用编译期绝对帧地址。后端先生成
+`address = FP + loc`，再通过自修改间接读写访问该地址。这使递归和函数指针
+调用使用完全相同的 ABI。
+
+栈从 `0x00f00000` 向下增长，当前下限是 `0x00d00000`。prologue 在分配前检查
+新 `SP`，越界时直接跳转停机。函数帧有效偏移限制在 `[-2048, 2048)`，单帧
+上限是 4096 字节。
 
 限制：
 
-- 不支持递归
-- 帧上限受固定区域约束
-- 函数名哈希碰撞会直接报错
+- 4096 字节单帧上限会限制过大的局部变量集合
+- 尚无栈保护区、回溯信息或变参
 
-下一步应改为真正的运行时栈，并让 `VT_LOCAL` 先生成动态地址。
+当前已经使用 prologue patching：函数体生成结束后，epilog 把实际帧大小和半帧
+偏移写回 prologue 引用的数据常量。
 
 ## 对象文件重定位
 
