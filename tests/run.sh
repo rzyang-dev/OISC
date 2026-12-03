@@ -572,12 +572,28 @@ echo "ok   streamed-mp-mailbox"
 
 "$SQVM" disasm "$tmp/streamed_mp_mailbox.slexe" \
     >"$tmp/streamed_mp_mailbox.dis"
-if ! grep -F -q "stream 1 pc=00:000024" \
+if ! grep -F -q "stream 1 pc=01:000000" \
     "$tmp/streamed_mp_mailbox.dis"; then
     echo "FAIL streamed-mp-disasm" >&2
     exit 1
 fi
 echo "ok   streamed-mp-disasm"
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_backpressure.sq" \
+    -o "$tmp/streamed_mp_backpressure.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_backpressure.slexe" --stats \
+    >"$tmp/streamed_mp_backpressure.out" \
+    2>"$tmp/streamed_mp_backpressure.err"
+streamed_mp_backpressure_rc=$?
+set -e
+if [ "$streamed_mp_backpressure_rc" -ne 42 ] ||
+   ! grep -F -q "steps=8" "$tmp/streamed_mp_backpressure.err"; then
+    echo "FAIL streamed-mp-backpressure: expected exit 42 and steps=8" >&2
+    cat "$tmp/streamed_mp_backpressure.err" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-backpressure"
 
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
     -o "$tmp/streamed_mp_deadlock.slexe"

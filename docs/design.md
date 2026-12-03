@@ -396,9 +396,10 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `c=0xffffffff` 只停止当前 stream，`b=0xfffffffe` 退出整机。所有剩余 stream
 都在等待且一整轮没有进展时报告确定性 deadlock。
 
-`streamed_mp_mailbox.sq` 让 main 先等待，worker 发送 42 后停机，main 被唤醒并
-退出 42，固定为 4 步。`streamed_mp_deadlock.sq` 让两个 stream 互相等待并验证
-统一错误文本。
+`streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
+后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`
+让 worker 在 main 消费第一个值前尝试第二次发送，验证槽满阻塞和确定性唤醒，
+共 8 步。`streamed_mp_deadlock.sq` 让两个 stream 互相等待并验证统一错误文本。
 
 ## 小型 Forth 工作负载
 

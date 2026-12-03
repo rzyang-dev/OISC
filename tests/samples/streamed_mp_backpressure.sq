@@ -1,0 +1,34 @@
+; The single-slot mailbox forces the worker to wait for the first receive.
+.model streamed
+.stream main
+.stream worker
+
+.bank 0 128
+main:
+    subleq ZERO, ZERO, delay
+delay:
+    subleq ZERO, ZERO, recv1
+recv1:
+    subleq 0xff000001, GOT1, fail
+recv2:
+    subleq 0xff000001, GOT2, fail
+    subleq GOT2, -2
+fail:
+    subleq ZERO, -2
+
+ZERO:
+    .word 0
+GOT1:
+    .word 0
+GOT2:
+    .word 0
+FIRST:
+    .word 11
+SECOND:
+    .word 42
+
+.bank 1 64
+worker:
+    subleq FIRST, 0xff000000
+    subleq SECOND, 0xff000000
+    subleq ZERO, ZERO, -1

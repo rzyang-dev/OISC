@@ -10,13 +10,14 @@ main:
 fail:
     subleq ZERO, -2
 
-worker:
-    subleq RESULT, 0xff000000
-    subleq ZERO, ZERO, -1
-
 ZERO:
     .word 0
 GOT:
     .word 0
 RESULT:
     .word 42
+
+.bank 1 64
+worker:
+    subleq RESULT, 0xff000000
+    subleq ZERO, ZERO, -1
