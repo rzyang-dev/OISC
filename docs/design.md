@@ -369,6 +369,7 @@ b = 0xff000000 | target_core    send value at a to target
 - `recurse`、`'` 与 `execute` 执行 token
 - `& | ^`、变量、常量、`@ ! c@ c!`
 - `here allot , cells cell+` 数据空间操作
+- 标准 `( ... )` 注释
 - 数字输出、字符输出、键盘输入和字典列举
 
 解释器本身约 790 行 C，编译后的 SUBLEQ 映像是普通用户程序，不经过宿主解释器。
@@ -384,6 +385,12 @@ b = 0xff000000 | target_core    send value at a to target
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集
 或另一门小型语言。
+
+`tests/forth/selfhost.fs` 实现了一个更完整的闭环：Forth 先将 token 数组编译成
+自定义 stack-VM opcode 数组，再由 Forth 编写的 VM 解释执行。两段源程序分别得到
+`20` 和 `49`。这里的编译器、代码生成器和 VM 都在 SUBLEQ 上运行，不依赖 C 外层
+`compile_colon()`。它仍不是完整 Forth 自举，但已经跨过“仅解释固定 token 数组”
+的阶段。
 
 ## 差分表达式测试
 

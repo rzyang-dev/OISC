@@ -182,6 +182,17 @@ static int read_token(char *token)
     return n != 0;
 }
 
+static void skip_paren_comment(void)
+{
+    char token[MAX_NAME + 1];
+
+    while (read_token(token)) {
+        if (string_equal(token, ")"))
+            return;
+    }
+    fail("unterminated parenthesized comment");
+}
+
 static int digit_value(int c, int base)
 {
     int value = -1;
@@ -686,6 +697,10 @@ static void compile_colon(void)
     for (;;) {
         if (!read_token(token))
             fail("unterminated definition");
+        if (string_equal(token, "(")) {
+            skip_paren_comment();
+            continue;
+        }
         if (string_equal(token, ";")) {
             if (ctrl_depth != 0)
                 fail("unbalanced control structure");
@@ -774,7 +789,9 @@ int main(void)
     char token[MAX_NAME + 1];
 
     while (read_token(token)) {
-        if (string_equal(token, ":")) {
+        if (string_equal(token, "(")) {
+            skip_paren_comment();
+        } else if (string_equal(token, ":")) {
             compile_colon();
         } else if (string_equal(token, "variable")) {
             define_variable();
