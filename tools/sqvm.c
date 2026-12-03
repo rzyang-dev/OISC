@@ -116,6 +116,7 @@ struct mp_core {
 
 static uint64_t instruction_limit = UINT64_C(1000000000);
 static int show_stats;
+static int streamed_trace_writes;
 
 static void die(const char *fmt, ...)
 {
@@ -584,14 +585,14 @@ static uint32_t streamed_queue_pop(struct streamed_queue *queue)
     return value;
 }
 
-static void streamed_require(const struct streamed_image *img, uint32_t addr,
-                             uint32_t permission, uint32_t stream, uint32_t pc,
-                             const char *operation)
+static void streamed_require_resolved(const struct streamed_image *img,
+                                      uint32_t addr, uint32_t permission,
+                                      uint32_t stream, uint32_t pc,
+                                      const char *operation)
 {
     uint32_t bank;
     uint32_t offset;
 
-    addr = streamed_resolve_data_addr(img, stream, addr, pc);
     bank = SQ_BANK(addr);
     offset = SQ_OFFSET(addr);
     if (bank >= img->bank_count || (uint64_t)offset + 4u >
@@ -602,6 +603,14 @@ static void streamed_require(const struct streamed_image *img, uint32_t addr,
         streamed_pc_error(stream, pc, "%s denied for bank %" PRIu32
                           " permissions=%" PRIx32,
                           operation, bank, img->banks[bank].perms);
+}
+
+static void streamed_require(const struct streamed_image *img, uint32_t addr,
+                             uint32_t permission, uint32_t stream, uint32_t pc,
+                             const char *operation)
+{
+    addr = streamed_resolve_data_addr(img, stream, addr, pc);
+    streamed_require_resolved(img, addr, permission, stream, pc, operation);
 }
 
 static uint32_t streamed_read32(const struct streamed_image *img,
@@ -615,7 +624,7 @@ static uint32_t streamed_read32(const struct streamed_image *img,
     addr = streamed_resolve_data_addr(img, stream, addr, pc);
     bank = SQ_BANK(addr);
     offset = SQ_OFFSET(addr);
-    streamed_require(img, addr, permission, stream, pc, operation);
+    streamed_require_resolved(img, addr, permission, stream, pc, operation);
     return sq_read32(img->banks[bank].data + offset);
 }
 
@@ -630,9 +639,9 @@ static void streamed_write32(const struct streamed_image *img, uint32_t addr,
     addr = streamed_resolve_data_addr(img, stream, addr, pc);
     bank = SQ_BANK(addr);
     offset = SQ_OFFSET(addr);
-    streamed_require(img, addr, permission, stream, pc, operation);
+    streamed_require_resolved(img, addr, permission, stream, pc, operation);
     sq_write32(img->banks[bank].data + offset, value);
-    if (getenv("SQVM_TRACE_WRITES"))
+    if (streamed_trace_writes)
         fprintf(stderr,
                 "write stream=%" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32
                 " addr=%02" PRIx32 ":%06" PRIx32
@@ -3232,6 +3241,7 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
 
 int main(int argc, char **argv)
 {
+    streamed_trace_writes = getenv("SQVM_TRACE_WRITES") != NULL;
     if (argc < 2) {
         usage(stderr);
         return 2;

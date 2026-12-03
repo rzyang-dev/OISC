@@ -641,6 +641,19 @@ for streamed_case in basic selfmod; do
     echo "ok   streamed-$streamed_case"
 done
 
+set +e
+SQVM_TRACE_WRITES=1 "$SQVM" run "$tmp/streamed_selfmod.slexe" --trace \
+    >/dev/null 2>"$tmp/streamed_write_trace.err"
+streamed_write_trace_rc=$?
+set -e
+if [ "$streamed_write_trace_rc" -ne 42 ] ||
+   ! grep -F -q "write stream=0" "$tmp/streamed_write_trace.err"; then
+    echo "FAIL streamed-write-trace" >&2
+    cat "$tmp/streamed_write_trace.err" >&2
+    exit 1
+fi
+echo "ok   streamed-write-trace"
+
 "$SQVM" disasm "$tmp/streamed_basic.slexe" >"$tmp/streamed_basic.dis"
 if ! grep -F -q "stream 0 pc=00:000000" "$tmp/streamed_basic.dis" ||
    ! grep -F -q "bank 01 size=64 perms=rwx" "$tmp/streamed_basic.dis"; then
