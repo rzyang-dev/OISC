@@ -1013,14 +1013,6 @@ LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
     tcc_split_path(s, &s->crt_paths, &s->nb_crt_paths, CONFIG_TCC_CRTPREFIX);
     if (output_type != TCC_OUTPUT_MEMORY && !s->nostdlib)
         tccelf_add_crtbegin(s); /* may produce errors */
-#else
-    if (output_type != TCC_OUTPUT_OBJ && !s->nostdlib) {
-        char runtime[1024];
-        snprintf(runtime, sizeof(runtime), "%s/subleq/oisc.o",
-                 s->tcc_lib_path ? s->tcc_lib_path : CONFIG_TCCDIR);
-        if (tcc_add_file(s, runtime) < 0)
-            return -1;
-    }
 #endif
 #endif
     return s->nb_errors ? -1 : 0;

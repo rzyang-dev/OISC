@@ -150,6 +150,18 @@ if [ "$runtime_heap_rc" -ne 42 ]; then
 fi
 echo "ok   runtime-heap"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/sort_heap.c" -o "$tmp/sort_heap.slexe"
+set +e
+"$SQVM" run "$tmp/sort_heap.slexe"
+sort_heap_rc=$?
+set -e
+if [ "$sort_heap_rc" -ne 141 ]; then
+    echo "FAIL sort-heap: expected exit 141, got $sort_heap_rc" >&2
+    exit 1
+fi
+echo "ok   sort-heap"
+
 compile "$tmp/args.slexe" "$ROOT/tests/cases/args.c"
 set +e
 "$SQVM" run "$tmp/args.slexe" a b

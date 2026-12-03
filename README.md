@@ -232,6 +232,7 @@ virtual register r -> REG_BASE + 4*r
 - 单对象和跨两个对象的 `.o` 链接
 - freestanding 运行时自动链接与字符串/数字输出
 - 运行时堆分配和动态数组访问
+- 堆数组冒泡排序集成程序
 - `main(argc, argv)` 字符串和指针数组
 - switch、do/while、goto 与逻辑短路
 - flat 汇编程序

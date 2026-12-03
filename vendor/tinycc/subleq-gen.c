@@ -1663,6 +1663,13 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     int main_index, entry_index;
     Sym main_sym;
 
+    if (!s1->nostdlib) {
+        char runtime[1024];
+        snprintf(runtime, sizeof(runtime), "%s/subleq/oisc.o",
+                 s1->tcc_lib_path ? s1->tcc_lib_path : CONFIG_TCCDIR);
+        if (tcc_add_file(s1, runtime) < 0)
+            return -1;
+    }
     tcc_enter_state(s1);
     sq_debug("enter output");
     resolve_common_syms(s1);
