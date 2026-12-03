@@ -3,7 +3,7 @@
 #define STACK_SIZE 64
 #define RETURN_SIZE 32
 #define MAX_WORDS 64
-#define MAX_CODE 128
+#define MAX_CODE 256
 #define MAX_NAME 31
 #define MAX_CONTROL 16
 #define MAX_CELLS 128

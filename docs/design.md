@@ -392,6 +392,10 @@ b = 0xff000000 | target_core    send value at a to target
 `compile_colon()`。它仍不是完整 Forth 自举，但已经跨过“仅解释固定 token 数组”
 的阶段。
 
+`tests/forth/selfhost_control.fs` 再增加 `if/else/then` token、分支回填和 VM
+`ZBRANCH/BRANCH` 执行。两段控制流程序分别得到 `42` 和 `7`，验证目标侧编译器
+不仅能生成线性代码，也能维护控制栈并修正前向分支地址。
+
 ## 差分表达式测试
 
 `tests/fuzz_expr.py` 用固定随机种子生成合法 32 位表达式，操作数通过 `volatile`
