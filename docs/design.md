@@ -358,3 +358,13 @@ b = 0xff000000 | target_core    send value at a to target
 `tests/forth/smoke.fs` 和 `advanced.fs` 用目标上的 Forth 自身执行定义、条件、
 多种循环、递归、执行 token 和内存分配。这为后续用 Forth 编写编译器并形成
 自举闭环提供了固定工作负载和性能基线。
+
+## 差分表达式测试
+
+`tests/fuzz_expr.py` 用固定随机种子生成合法 32 位表达式。每个用例分别由宿主
+编译器和 `subleq-tcc` 编译，再比较 `putint`/`puthex` 输出。高位无符号结果使用
+十六进制输出，避免纯 SUBLEQ 十进制除法主导运行时间。
+
+`make fuzz` 默认只跑 8 个用例，适合本地和有限 CI；更深批次可手工增加
+`--seed` 与 `--count`。该测试关注算术、比较、位运算、移位和 helper 组合，
+不替代手写 ABI、对象重定位和机器边界测试。

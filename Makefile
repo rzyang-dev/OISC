@@ -9,7 +9,7 @@ RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test clean tcc runtime vm
+.PHONY: all test fuzz clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -38,6 +38,10 @@ $(SQVM): tools/sqvm.c include/subleq.h
 
 test: all
 	SQVM=$(SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
+
+fuzz: all
+	python3 $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+		--root $(ROOT) --seed 1 --count 8
 
 clean:
 	rm -rf $(BUILD)

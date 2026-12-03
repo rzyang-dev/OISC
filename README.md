@@ -72,6 +72,9 @@ build/sqvm run banked.slexe
 `run` 和 `run-source` 接受 `--max-steps N`。默认上限仍是十亿条指令；边界测试和
 CI 可以用较小上限确认失控程序及时失败。
 
+`make fuzz` 运行固定种子的差分表达式测试：同一份生成 C 代码分别由宿主编译器和
+SUBLEQ 后端编译，逐行比较输出。它不进入默认 `make test`，避免 CI 时间不可控。
+
 ### 小型 Forth 系统
 
 [apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 680 行的自包含 Forth
