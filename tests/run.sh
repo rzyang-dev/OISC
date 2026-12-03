@@ -527,6 +527,14 @@ make_key_error forth-key-unclosed '1 if 2 ;'
 check_fail forth-key-unclosed 1 "forth: error" \
     "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
     <"$tmp/forth-key-unclosed.fs"
+make_key_error forth-key-orphan-else 'else ;'
+check_fail forth-key-orphan-else 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-orphan-else.fs"
+make_key_error forth-key-orphan-repeat 'repeat ;'
+check_fail forth-key-orphan-repeat 1 "forth: error" \
+    "$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 4000000000 \
+    <"$tmp/forth-key-orphan-repeat.fs"
 key_nested=''
 key_i=0
 while [ "$key_i" -lt 17 ]; do

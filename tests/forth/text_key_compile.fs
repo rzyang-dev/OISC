@@ -127,19 +127,28 @@ variable marker-then
     control-kind control-depth @ cells + !
     control-depth @ 1 + control-depth ! ;
 
+: top-kind
+    control-depth @ 0= if abort then
+    control-kind control-depth @ 1 - cells + @ ;
+
 : top-value
+    control-depth @ 0= if abort then
     control-stack control-depth @ 1 - cells + @ ;
 
 : top-extra
+    control-depth @ 0= if abort then
     control-extra control-depth @ 1 - cells + @ ;
 
 : set-top-kind ( kind -- )
+    control-depth @ 0= if abort then
     control-kind control-depth @ 1 - cells + ! ;
 
 : set-top-value ( value -- )
+    control-depth @ 0= if abort then
     control-stack control-depth @ 1 - cells + ! ;
 
 : set-top-extra ( value -- )
+    control-depth @ 0= if abort then
     control-extra control-depth @ 1 - cells + ! ;
 
 : compile-if
@@ -149,6 +158,7 @@ variable marker-then
     1 patch @ 0 push-control ;
 
 : compile-else
+    top-kind 1 = 0= if abort then
     target @ 4 compile-op
     target @ code-length patch !
     target @ 0 compile-value
@@ -158,6 +168,10 @@ variable marker-then
     patch @ set-top-value ;
 
 : compile-then
+    top-kind 1 =
+    top-kind 2 =
+    |
+    0= if abort then
     target @ code-length current !
     target @ top-value current @ patch-code
     control-depth @ 1 - control-depth ! ;
@@ -166,6 +180,7 @@ variable marker-then
     3 target @ code-length 0 push-control ;
 
 : compile-while
+    top-kind 3 = 0= if abort then
     target @ 3 compile-op
     target @ code-length patch !
     target @ 0 compile-value
@@ -173,6 +188,7 @@ variable marker-then
     patch @ set-top-extra ;
 
 : compile-repeat
+    top-kind 4 = 0= if abort then
     target @ 4 compile-op
     target @ top-value compile-value
     target @ code-length current !
@@ -180,6 +196,7 @@ variable marker-then
     control-depth @ 1 - control-depth ! ;
 
 : compile-until
+    top-kind 3 = 0= if abort then
     target @ 3 compile-op
     target @ top-value compile-value
     control-depth @ 1 - control-depth ! ;
