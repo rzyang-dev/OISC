@@ -252,6 +252,19 @@ R_SUBLEQ_JUMP_SLOT
 全局函数指针变量是 LVAL：加载时必须读取其存储单元中的目标函数地址，而不是把
 变量自身地址当成函数入口。数组 LVAL 仍取元素地址，两者不能共用同一条快捷路径。
 
+### Helper ABI
+
+最终输出阶段按引用生成 `__sq_*` helper。二元 helper 的逻辑签名为：
+
+```c
+int helper(int left, int right);
+```
+
+caller 把两个参数写入 `ARG_BASE` 和 `ARG_BASE + 4`，通过统一动态返回路径调用，
+从 `REG0` 读取结果。`sq_helper_needed()` 只在该符号仍为 `SHN_UNDEF` 时生成实现。
+因此用户可以在 C 中定义同名函数覆盖自动版本；`tests/cases/helper_override.c`
+用自定义 `__sq_mul` 验证了参数、返回值和跳过生成三条契约。
+
 ## Freestanding Runtime
 
 `runtime/oisc.c` 使用本目标的 C 子集实现字符串与内存函数。构建顺序是：

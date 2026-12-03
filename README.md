@@ -208,6 +208,11 @@ virtual register r -> REG_BASE + 4*r
 
 这些函数由 SUBLEQ 后端自己编译，不依赖宿主 libc。
 
+二元算术 helper 使用 `int helper(int left, int right)` 形式：参数由标准
+SUBLEQ 调用路径放到 `ARG0/ARG1`，结果从 `REG0` 返回。若用户代码已经定义
+`__sq_mul`、`__sq_udiv`、`__sq_shl` 等符号，后端会跳过自动 helper 生成，
+因此可以在 C 中替换或实验自己的实现。当前稳定测试只覆盖 `__sq_mul` 覆盖。
+
 ### 指针与自修改代码
 
 经典 SUBLEQ 没有间接寻址。当前后端在调用点生成一小段自修改代码：
