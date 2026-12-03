@@ -191,8 +191,8 @@ virtual register r -> REG_BASE + 4*r
 
 ### Freestanding 运行时
 
-`make` 会生成 `build/tcc/subleq/oisc.o`。除非使用 `-nostdlib`，
-`subleq-tcc` 会自动链接该对象。当前提供：
+`make` 会生成 `build/tcc/subleq/oisc.o`。除非使用 `-nostdlib`，只有程序实际
+引用 runtime 符号时 `subleq-tcc` 才自动链接该对象。当前提供：
 
 - `puts`、`putint`
 - 基础 `printf`：`%d/%i/%u/%x/%c/%s/%%`

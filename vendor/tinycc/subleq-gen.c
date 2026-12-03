@@ -2040,6 +2040,41 @@ static int sq_report_undefined(TCCState *s1)
     return errors;
 }
 
+static const char *const sq_runtime_symbols[] = {
+    "memcpy", "memmove", "memset", "memcmp",
+    "oisc_memcpy", "oisc_memset", "oisc_strlen", "oisc_strcmp",
+    "oisc_strcpy", "strlen", "strcmp", "strncmp", "strcpy", "strncpy",
+    "strcat", "strchr", "strrchr", "atoi", "puts", "putint", "putuint",
+    "puthex", "printf", "malloc", "free", "calloc", "abort", "qsort",
+};
+
+static int sq_runtime_needed(TCCState *s1)
+{
+    Section *table = s1->symtab;
+    ElfW(Sym) *sym;
+    unsigned count;
+    unsigned i;
+    unsigned j;
+
+    if (!table || !table->data || !table->link || !table->link->data)
+        return 1;
+    count = (unsigned)(table->data_offset / sizeof(ElfW(Sym)));
+    for (i = 1; i < count; i++) {
+        const char *name;
+        sym = (ElfW(Sym) *)table->data + i;
+        if (sym->st_shndx != SHN_UNDEF ||
+            ELFW(ST_BIND)(sym->st_info) == STB_WEAK)
+            continue;
+        name = (const char *)table->link->data + sym->st_name;
+        for (j = 0; j < sizeof(sq_runtime_symbols) /
+                        sizeof(sq_runtime_symbols[0]); j++) {
+            if (!strcmp(name, sq_runtime_symbols[j]))
+                return 1;
+        }
+    }
+    return 0;
+}
+
 ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
 {
     Section **sections;
@@ -2052,7 +2087,7 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     int main_index, entry_index;
     Sym main_sym;
 
-    if (!s1->nostdlib) {
+    if (!s1->nostdlib && sq_runtime_needed(s1)) {
         char runtime[1024];
         snprintf(runtime, sizeof(runtime), "%s/subleq/oisc.o",
                  s1->tcc_lib_path ? s1->tcc_lib_path : CONFIG_TCCDIR);

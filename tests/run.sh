@@ -69,6 +69,12 @@ check_fail() {
 }
 
 check_rc return42 42 "$ROOT/tests/cases/return42.c"
+return42_size=$(wc -c <"$tmp/return42.slexe")
+if [ "$return42_size" -ge 65536 ]; then
+    echo "FAIL lazy-runtime: return42 image is $return42_size bytes" >&2
+    exit 1
+fi
+echo "ok   lazy-runtime"
 set +e
 "$SQVM" run "$tmp/return42.slexe" --stats >"$tmp/stats.out" 2>"$tmp/stats.err"
 stats_rc=$?

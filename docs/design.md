@@ -260,9 +260,12 @@ R_SUBLEQ_JUMP_SLOT
 2. 用 `subleq-tcc -nostdlib -c` 编译 `runtime/oisc.c`
 3. 安装为 `$(tcc_lib_path)/subleq/oisc.o`
 
-最终链接时，如果没有指定 `-nostdlib`，`tcc_set_output_type()` 自动加载该对象。
+最终链接时，如果没有指定 `-nostdlib` 且存在 runtime 未定义符号，则加载该对象。
 运行时中的循环、指针、窄内存访问和函数调用与普通用户代码走完全相同后端。
 堆从 `0x00400000` 开始，上限为 `0x00800000`，当前采用只前进的 bump allocator。
+
+输出阶段会直接扫描 `s1->symtab` 中的未定义符号。只有程序引用 runtime 提供的
+函数时才加载 `oisc.o`；纯计算程序仍可只携带自己生成的代码和按需 helper。
 
 仓库还提供最小 `stdio.h`、`string.h`、`stdlib.h`、`assert.h`，避免目标程序误用
 宿主 SDK 头文件和宿主 ABI。当前测试直接编译并逐字比对 51 个 TinyCC 上游
@@ -385,12 +388,12 @@ b = 0xff000000 | target_core    send value at a to target
 
 | 工作负载 | 镜像字节 | 指令数 |
 | --- | ---: | ---: |
-| return42 | 533736 | 159 |
-| bitwise-high | 622936 | 16407 |
+| return42 | 2040 | 159 |
+| bitwise-high | 133492 | 16407 |
 | sort-heap | 557212 | 41324 |
 | qsort | 550408 | 1230607 |
-| Forth smoke | 908652 | 23483388 |
-| Forth advanced | 908652 | 31961061 |
+| Forth smoke | 995572 | 24668989 |
+| Forth advanced | 995572 | 33492111 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。
