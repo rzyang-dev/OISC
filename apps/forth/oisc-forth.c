@@ -55,6 +55,7 @@ enum {
     P_CELLPLUS,
     P_EXECUTE,
     P_DOT,
+    P_PRINT,
     P_EMIT,
     P_CR,
     P_SPACE,
@@ -93,7 +94,7 @@ static const char *const primitive_names[] = {
     "0=", "0<",
     "@", "!", "c@", "c!",
     "here", "allot", ",", "cells", "cell+", "execute",
-    ".",
+    ".", "print",
     "emit", "cr", "space", "key", "depth", "words", "bye",
 };
 
@@ -106,6 +107,7 @@ static const int primitive_ops[] = {
     P_ZEROEQ, P_ZEROLT,
     P_AT, P_STORE, P_CAT, P_CSTORE,
     P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE, P_DOT,
+    P_PRINT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
 };
 
@@ -475,6 +477,9 @@ static void execute_primitive(int op)
     case P_DOT:
         putint(pop());
         putchar(' ');
+        return;
+    case P_PRINT:
+        putint(pop());
         return;
     case P_EMIT:
         putchar(pop());

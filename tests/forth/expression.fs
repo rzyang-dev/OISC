@@ -1,13 +1,17 @@
 \ A recursive-descent expression interpreter implemented in Forth.
 
 here
-49 , 50 , 43 , 51 , 42 , 52 , 45 , 53 , 0 ,
+49 , 50 , 43 , 40 , 51 , 42 , 52 , 41 , 45 , 53 , 0 ,
 constant source
+here
+45 , 51 , 43 , 49 , 48 , 0 ,
+constant source2
 
 variable pos
 variable ch
 variable term-op
 variable expr-op
+variable expr-xt
 
 : peek pos @ @ ;
 : advance pos @ cell+ pos ! ;
@@ -30,7 +34,20 @@ variable expr-op
 
 : factor
     skip-spaces
-    parse-number ;
+    peek ch !
+    ch @ 45 = if
+        advance
+        recurse negate
+    else
+        ch @ 40 = if
+            advance
+            expr-xt @ execute
+            skip-spaces
+            advance
+        else
+            parse-number
+        then
+    then ;
 
 : term
     factor
@@ -56,6 +73,9 @@ variable expr-op
         expr-op @ 43 = if + else - then
     repeat ;
 
+' expr expr-xt !
 source pos !
-expr . cr
+expr print cr
+source2 pos !
+expr print cr
 bye
