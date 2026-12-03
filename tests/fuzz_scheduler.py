@@ -182,6 +182,24 @@ def reference_run(ops, capacities):
     max_queue_depth = 0
 
     def result(deadlock, rc):
+        deadlocks = []
+        if deadlock:
+            for stream in range(stream_count):
+                op = waiting[stream]
+                if op is None:
+                    continue
+                if states[stream] == "waiting_send":
+                    direction = "send"
+                    peer = op["target"]
+                else:
+                    direction = "recv"
+                    peer = op["source"]
+                deadlocks.append({
+                    "stream": stream,
+                    "direction": direction,
+                    "peer": peer,
+                    "channel": op["channel"],
+                })
         return {
             "deadlock": deadlock,
             "rc": rc,
@@ -191,6 +209,7 @@ def reference_run(ops, capacities):
             "recv_waits": recv_waits,
             "wakeups": wakeups,
             "max_queue_depth": max_queue_depth,
+            "deadlocks": deadlocks,
         }
 
     while alive > 0:
@@ -330,6 +349,21 @@ def main():
                     print(source.read_text())
                     print(stats)
                     return 1
+                for wait in expected["deadlocks"]:
+                    detail = (
+                        f"wait stream={wait['stream']} "
+                        f"direction={wait['direction']} "
+                        f"peer={wait['peer']} "
+                        f"channel={wait['channel']}"
+                    )
+                    if detail not in stats:
+                        print(
+                            f"scheduler fuzz deadlock wait mismatch: "
+                            f"case={case} missing {detail}"
+                        )
+                        print(source.read_text())
+                        print(stats)
+                        return 1
                 continue
 
             if run.returncode != expected["rc"]:

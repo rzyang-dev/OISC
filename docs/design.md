@@ -415,6 +415,8 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 send/recv wait、wake 和 halt 事件，并在 IPC 事件中记录 channel。
 mailbox/FIFO 调度问题因此可以直接从确定性 trace 或统计行定位，而不是只看
 总步数。
+deadlock 错误会列出每个等待 stream 的发送/接收方向、peer、channel 和 PC；
+`fuzz_scheduler.py` 会对这些字段做结构化比较。
 保留数据端口 `a=0xfffffff0` 把当前 stream 编号写入 `b`，用于共享代码内的
 角色分派；`streamed_mp_id.sq` 中 worker 读到 1、加 41 后发送 42。
 TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过该端口返回

@@ -232,6 +232,8 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 总步数、逐流等待/唤醒统计、队列高水位和 deadlock。每个 stream 的真实
 SUBLEQ body 会运行 1..3 轮；每个 IPC op 前还有一个条件分支，`0` 时跳过，
 `1` 时执行。参考模型同时计入 loop check、branch 和 back-edge。
+deadlock 时 VM 会逐流打印 `send/recv direction`、peer、channel 和 PC，
+参考模型也会核对等待方向，不再是只有一行“全部等待”。
 `stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
 调用，也会验证越界 target 在 VM 中确定性报错。
 `wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 可把 C mailbox

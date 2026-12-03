@@ -957,6 +957,15 @@ echo "ok   streamed-mp-context"
     -o "$tmp/streamed_mp_deadlock.slexe"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \
     "$SQVM" run "$tmp/streamed_mp_deadlock.slexe"
+if ! grep -F -q \
+    "wait stream=0 direction=recv peer=1 channel=0" \
+    "$tmp/streamed-mp-deadlock.err" ||
+   ! grep -F -q \
+    "wait stream=1 direction=recv peer=0 channel=0" \
+    "$tmp/streamed-mp-deadlock.err"; then
+    echo "FAIL streamed-mp-deadlock: missing wait directions" >&2
+    exit 1
+fi
 
 for streamed_bad in zero-streams bad-entry bad-perms bad-queue bad-local \
     bad-context \

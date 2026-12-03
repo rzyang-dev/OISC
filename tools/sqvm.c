@@ -484,6 +484,32 @@ static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...
     exit(1);
 }
 
+static void streamed_deadlock(const struct mp_core *streams,
+                              uint32_t stream_count)
+{
+    uint32_t i;
+
+    fputs("sqvm: streamed scheduler deadlock:"
+          " all remaining streams are waiting\n", stderr);
+    for (i = 0; i < stream_count; i++) {
+        const char *direction;
+        if (streams[i].state == MP_WAITING_SEND)
+            direction = "send";
+        else if (streams[i].state == MP_WAITING_RECV)
+            direction = "recv";
+        else
+            continue;
+        fprintf(stderr,
+                "  wait stream=%" PRIu32
+                " direction=%s peer=%" PRIu32
+                " channel=%" PRIu32
+                " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                i, direction, streams[i].peer, streams[i].channel,
+                SQ_BANK(streams[i].pc), SQ_OFFSET(streams[i].pc));
+    }
+    exit(1);
+}
+
 static void streamed_step(struct mp_core *core, uint32_t stream, uint32_t pc,
                           uint64_t *steps)
 {
@@ -1337,7 +1363,7 @@ static int run_streamed_image(const struct image *img, int trace,
             streamed_step(stream, i, SQ_ADDR(bank, offset), &steps);
         }
         if (!progress)
-            die("streamed scheduler deadlock: all remaining streams are waiting");
+            streamed_deadlock(streams, stream_count);
     }
 
 done:
