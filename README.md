@@ -185,6 +185,7 @@ virtual register r -> REG_BASE + 4*r
 - 基本位域读写
 - 全局变量、局部变量、数组
 - `if`、`while`、`for`
+- `do/while`、`switch`、`goto`、逻辑短路
 - `+`、`-`
 - `*`、`/`、`%`
 - `&`、`|`、`^` 和由 `^ -1` 实现的按位取反
@@ -192,6 +193,7 @@ virtual register r -> REG_BASE + 4*r
 - 有符号和无符号比较
 - 普通函数调用、嵌套调用、函数指针调用
 - `main(argc, argv)` 命令行参数
+- 静态局部变量和静态全局状态
 - 直接递归、双递归和跨递归保留局部变量
 - 多 `.c` 文件在同一次 TCC 调用中编译和链接
 - 独立 `-c` 对象文件之间的函数、分支和内部常量重定位
@@ -229,6 +231,7 @@ virtual register r -> REG_BASE + 4*r
 - freestanding 运行时自动链接与字符串/数字输出
 - 运行时堆分配和动态数组访问
 - `main(argc, argv)` 字符串和指针数组
+- switch、do/while、goto 与逻辑短路
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 
