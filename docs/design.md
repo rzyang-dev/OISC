@@ -447,7 +447,8 @@ threaded 编译：字面量使用 `0` 伪指令保存，算术词直接编译成
 
 `tests/forth/dynamic_word.fs` 进一步开放运行期字典：`new-word` 从目标内存字符
 数组创建词，`compile-xt`/`compile-lit` 向该词的 threaded code 追加 primitive、
-用户词和字面量。脚本在运行时创建 `twice` 和 `answer` 两个词，执行结果均为 42。
+用户词和字面量；`code-length`/`code@` 检查生成后的指令单元。脚本在运行时
+创建 `twice` 和 `answer` 两个词，执行结果均为 42。
 这已经具备目标侧 Forth 编译器需要的字典、代码空间和编译状态基础。
 
 `tests/forth/selfhost_compile_word.fs` 把这些原语串成完整编译器：Forth 扫描
@@ -474,8 +475,9 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 `tests/forth/text_key_compile.fs` 把字符数组替换为目标侧 `key` 流。外层
 解释器执行 `compile-key-stream` 时，内层 tokenizer 直接消费随后多行 source，
 跳过换行并在 `;` 处结束。控制栈支持 `if/else/then`、`while/repeat` 和
-`until`，最后执行 `2 3 + 4 *`。缓冲仍然是固定容量，但编译输入与 Forth
-解释器共享 stdin 的增量读取路径已经打通。
+`until`；`recurse` 编译成对当前词的调用，单独编译的倒计数词得到 72。
+缓冲仍然是固定容量，但编译输入与 Forth 解释器共享 stdin 的增量读取路径
+已经打通。
 
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。

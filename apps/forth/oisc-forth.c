@@ -2,7 +2,7 @@
 
 #define STACK_SIZE 64
 #define RETURN_SIZE 32
-#define MAX_WORDS 64
+#define MAX_WORDS 96
 #define MAX_CODE 256
 #define MAX_NAME 31
 #define MAX_CONTROL 16
@@ -61,6 +61,7 @@ enum {
     P_COMPILEVALUE,
     P_CODELEN,
     P_PATCHCODE,
+    P_CODEFETCH,
     P_WORDCOUNT,
     P_SEARCHNAME,
     P_DOT,
@@ -105,6 +106,7 @@ static const char *const primitive_names[] = {
     "here", "allot", ",", "cells", "cell+", "execute",
     "new-word", "compile-xt", "compile-lit",
     "compile-op", "compile-value", "code-length", "patch-code",
+    "code@",
     "word-count",
     "search-name",
     ".", "print",
@@ -122,6 +124,7 @@ static const int primitive_ops[] = {
     P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE,
     P_NEWWORD, P_COMPILEXT, P_COMPILELIT,
     P_COMPILEOP, P_COMPILEVALUE, P_CODELEN, P_PATCHCODE,
+    P_CODEFETCH,
     P_WORDCOUNT, P_SEARCHNAME,
     P_DOT, P_PRINT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
@@ -565,6 +568,14 @@ static void execute_primitive(int op)
             address >= words[a].len)
             fail("bad code patch");
         words[a].code[address] = b;
+        return;
+    case P_CODEFETCH:
+        address = pop();
+        a = pop();
+        if (a < 0 || a >= word_count || address < 0 ||
+            address >= words[a].len)
+            fail("bad code fetch");
+        push(words[a].code[address]);
         return;
     case P_WORDCOUNT:
         push(word_count);

@@ -10,6 +10,7 @@ here 98 , 101 , 103 , 105 , 110 , 0 , constant begin-name
 here 119 , 104 , 105 , 108 , 101 , 0 , constant while-name
 here 114 , 101 , 112 , 101 , 97 , 116 , 0 , constant repeat-name
 here 117 , 110 , 116 , 105 , 108 , 0 , constant until-name
+here 114 , 101 , 99 , 117 , 114 , 115 , 101 , 0 , constant recurse-name
 here 105 , 102 , 0 , constant if-name
 here 101 , 108 , 115 , 101 , 0 , constant else-name
 here 116 , 104 , 101 , 110 , 0 , constant then-name
@@ -28,6 +29,7 @@ variable marker-begin
 variable marker-while
 variable marker-repeat
 variable marker-until
+variable marker-recurse
 variable marker-if
 variable marker-else
 variable marker-then
@@ -161,6 +163,9 @@ variable marker-then
     target @ top-value compile-value
     control-depth @ 1 - control-depth ! ;
 
+: compile-recurse
+    target @ target @ compile-xt ;
+
 : compile-known
     dup marker-if @ = if
         drop compile-if
@@ -183,7 +188,11 @@ variable marker-then
                             dup marker-until @ = if
                                 drop compile-until
                             else
-                                target @ swap compile-xt
+                                dup marker-recurse @ = if
+                                    drop compile-recurse
+                                else
+                                    target @ swap compile-xt
+                                then
                             then
                         then
                     then
@@ -196,7 +205,7 @@ variable marker-then
     number-token? if
         parse-number target @ swap compile-lit
     else
-        target @ token-buffer token-len @ search-name
+        token-buffer token-len @ search-name
         if compile-known else drop then
     then ;
 
@@ -223,6 +232,7 @@ begin-name 5 new-word marker-begin !
 while-name 5 new-word marker-while !
 repeat-name 6 new-word marker-repeat !
 until-name 5 new-word marker-until !
+recurse-name 7 new-word marker-recurse !
 if-name 2 new-word marker-if !
 else-name 4 new-word marker-else !
 then-name 4 new-word marker-then !
@@ -239,4 +249,9 @@ then
 0 -3 begin swap over + swap -1 - dup 0= until drop print cr
 2 3 + 4 * ;
 streamed execute print cr
+
+108 make-target constant recursive
+recursive compile-key-stream
+dup if 1 - recurse 10 + else drop 42 then ;
+3 recursive execute print cr
 bye

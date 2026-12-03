@@ -102,6 +102,7 @@ Forth 和 runtime 优化的实际收益。
 其中算术操作直接分派回 Forth primitive。
 `tests/forth/dynamic_word.fs` 还能在目标运行期通过 `new-word`、
 `compile-xt` 和 `compile-lit` 创建并编译新的字典词。
+`code-length` 和 `code@` 可以检查运行期生成的指令流。
 `tests/forth/selfhost_compile_word.fs` 已从 token 数组编译出完整的新词并执行，
 形成最小 Forth 编译器的自举闭环。
 `tests/forth/text_compile.fs` 进一步从字符数组执行 tokenization、数字解析和
@@ -113,7 +114,7 @@ Forth 和 runtime 优化的实际收益。
 覆盖正、负计数器，结果分别为 `15`、`-10`、`10` 和 `-6`。
 `tests/forth/text_key_compile.fs` 不再预分配 source 数组，而是直接通过 `key`
 增量读取 token。它以 `;` 结束一个多行源块，编译 `if`、正负计数器
-`while/repeat` 与 `until`，最后再执行 `2 3 + 4 *`。
+`while/repeat`、`until` 和 `recurse`，最后再执行 `2 3 + 4 *`。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \

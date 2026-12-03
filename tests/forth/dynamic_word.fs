@@ -15,6 +15,9 @@ constant answer-name
 answer-name 6 new-word constant answer-id
 answer-id 42 compile-lit
 answer-id execute print cr
+answer-id code-length print cr
+answer-id 0 code@ print cr
+answer-id 1 code@ print cr
 
 word-count print cr
 bye
