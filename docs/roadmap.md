@@ -15,7 +15,7 @@
 - 528 行上游 C4 在 flat 和 model 3 单 stream 下都完成 smoke、自编译和
   nested bootstrap；streamed bootstrap 约 146 秒、129.5 亿 retired steps。
 - streamed 热路径经过写观察开关缓存和已解析权限检查复用后，Forth smoke
-  从约 2.10 秒降到 0.24 秒，C4 streamed smoke 从约 8 分钟降到 58 秒。
+  从约 2.10 秒降到 0.14 秒，C4 streamed smoke 从约 8 分钟降到 34 秒。
 
 当前最有价值的定位是：
 

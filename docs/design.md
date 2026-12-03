@@ -420,8 +420,9 @@ deadlock 错误会列出每个等待 stream 的发送/接收方向、peer、chan
 
 streamed 热路径会缓存 `SQVM_TRACE_WRITES` 的进程级开关，避免每次写回调用
 `getenv`；read/write helper 在地址解析后复用已解析的权限和范围检查。
-同一 Forth smoke 映像从约 2.10 秒降到 0.24 秒，streamed C4 从约 8 分钟
-降到 58 秒，SUBLEQ step 数不变。
+对无 context/local 映射的单 stream 算术还增加了直接内存快路径，在保留范围
+和权限检查的前提下绕过通用 helper。同一 Forth smoke 映像从约 2.10 秒降到
+0.14 秒，streamed C4 smoke 从约 8 分钟降到 34 秒，SUBLEQ step 数不变。
 保留数据端口 `a=0xfffffff0` 把当前 stream 编号写入 `b`，用于共享代码内的
 角色分派；`streamed_mp_id.sq` 中 worker 读到 1、加 41 后发送 42。
 TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过该端口返回

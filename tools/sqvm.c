@@ -1138,6 +1138,10 @@ static int run_streamed_image(const struct image *img, int trace,
             uint32_t va;
             uint32_t vb;
             uint32_t result;
+            uint32_t a_bank;
+            uint32_t a_offset;
+            uint32_t b_bank;
+            uint32_t b_offset;
 
             if (stream->state == MP_HALTED)
                 continue;
@@ -1342,14 +1346,40 @@ static int run_streamed_image(const struct image *img, int trace,
                                   " a=%08" PRIx32 " b=%08" PRIx32,
                                   a, b);
             } else {
-                va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
-                                     stream->pc, "read");
-                vb = streamed_read32(&streamed, b,
-                                     SQ_PERM_READ | SQ_PERM_WRITE,
-                                     i, stream->pc, "read-modify-write");
-                result = vb - va;
-                streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
-                                 i, stream->pc, "write");
+                a_bank = SQ_BANK(a);
+                a_offset = SQ_OFFSET(a);
+                b_bank = SQ_BANK(b);
+                b_offset = SQ_OFFSET(b);
+                if (!streamed.has_context && !streamed.local_banks &&
+                    !streamed_trace_writes &&
+                    a_bank < streamed.bank_count &&
+                    b_bank < streamed.bank_count &&
+                    (uint64_t)a_offset + 4u <=
+                        streamed.banks[a_bank].size &&
+                    (uint64_t)b_offset + 4u <=
+                        streamed.banks[b_bank].size &&
+                    (streamed.banks[a_bank].perms & SQ_PERM_READ) &&
+                    (streamed.banks[b_bank].perms &
+                        (SQ_PERM_READ | SQ_PERM_WRITE)) ==
+                        (SQ_PERM_READ | SQ_PERM_WRITE)) {
+                    va = sq_read32(
+                        streamed.banks[a_bank].data + a_offset);
+                    vb = sq_read32(
+                        streamed.banks[b_bank].data + b_offset);
+                    result = vb - va;
+                    sq_write32(streamed.banks[b_bank].data + b_offset,
+                               result);
+                } else {
+                    va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
+                                         stream->pc, "read");
+                    vb = streamed_read32(&streamed, b,
+                                         SQ_PERM_READ | SQ_PERM_WRITE,
+                                         i, stream->pc,
+                                         "read-modify-write");
+                    result = vb - va;
+                    streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
+                                     i, stream->pc, "write");
+                }
                 if ((int32_t)result <= 0) {
                     if (c == SQ_IO_INPUT) {
                         stream->state = MP_HALTED;
