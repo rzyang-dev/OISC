@@ -401,6 +401,33 @@ if [ "$stream_shared_ring_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-tcc-shared-ring"
 
+"$SQVM" wrap-streamed "$tmp/stream_shared_ring.slexe" \
+    -o "$tmp/stream_shared_ring_deadlock.slexe" \
+    --streams 2 --context 0 --shared 4096 \
+    --queue 1:0:4:0 --queue 0:1:2:1
+set +e
+"$SQVM" run "$tmp/stream_shared_ring_deadlock.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_shared_ring_deadlock.out" \
+    2>"$tmp/stream_shared_ring_deadlock.err"
+stream_shared_ring_deadlock_rc=$?
+set -e
+if [ "$stream_shared_ring_deadlock_rc" -eq 0 ] ||
+   ! grep -F -q "streamed scheduler deadlock" \
+       "$tmp/stream_shared_ring_deadlock.err" ||
+   ! grep -F -q \
+       "wait stream=0 direction=send peer=1 channel=1" \
+       "$tmp/stream_shared_ring_deadlock.err" ||
+   ! grep -F -q \
+       "wait stream=1 direction=send peer=0 channel=0" \
+       "$tmp/stream_shared_ring_deadlock.err"; then
+    echo "FAIL streamed-tcc-shared-ring-deadlock" >&2
+    cat "$tmp/stream_shared_ring_deadlock.out" >&2
+    cat "$tmp/stream_shared_ring_deadlock.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared-ring-deadlock"
+
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 "$SQVM" wrap-streamed "$tmp/argv_sum.slexe" -o "$tmp/argv_sum2.slexe" \

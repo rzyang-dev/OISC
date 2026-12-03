@@ -58,6 +58,8 @@ fuzz: all
 		--root $(ROOT) --seed 1 --count 12
 	python3 $(ROOT)/tests/fuzz_scheduler.py --sqvm $(SQVM) \
 		--seed 1 --count 64
+	python3 $(ROOT)/tests/fuzz_ring.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+		--root $(ROOT) --seed 1 --count 16
 
 bench: all
 	python3 $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \

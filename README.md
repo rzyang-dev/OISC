@@ -254,6 +254,9 @@ deadlock 时 VM 会逐流打印 `send/recv direction`、peer、channel 和 PC，
 `stream_shared_ring.c` 用容量 4 的 ready 队列和容量 8 的 ack 队列传递
 8 个 ring 项；producer 收齐全部 ack 后才返回 42，测试同时验证循环、
 shared 索引和 channel 背压。
+`tests/fuzz_ring.py` 随机化 item 数、ready 容量和 ack 容量，编译同一份
+TCC 程序并检查双方推进与队列高水位；ack 容量下界取 item 数，避免把合法
+的死锁协议误当成成功路径。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

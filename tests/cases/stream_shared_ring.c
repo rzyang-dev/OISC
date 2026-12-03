@@ -1,6 +1,8 @@
 #include "oisc.h"
 
+#ifndef ITEM_COUNT
 #define ITEM_COUNT 8
+#endif
 
 int main(void)
 {
