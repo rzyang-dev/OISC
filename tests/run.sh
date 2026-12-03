@@ -292,6 +292,17 @@ if [ "$argv_sum_rc" -ne 42 ]; then
 fi
 echo "ok   argv-sum"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/apps/forth/oisc-forth.c" -o "$tmp/oisc-forth.slexe"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 200000000 \
+    <"$ROOT/tests/forth/smoke.fs" >"$tmp/forth-smoke.out"
+if ! diff -u "$ROOT/tests/forth/smoke.expect" "$tmp/forth-smoke.out" >/dev/null; then
+    echo "FAIL forth-smoke" >&2
+    diff -u "$ROOT/tests/forth/smoke.expect" "$tmp/forth-smoke.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-smoke"
+
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
 hello=$(cat "$tmp/hello.out")

@@ -72,6 +72,18 @@ build/sqvm run banked.slexe
 `run` 和 `run-source` 接受 `--max-steps N`。默认上限仍是十亿条指令；边界测试和
 CI 可以用较小上限确认失控程序及时失败。
 
+### 小型 Forth 系统
+
+[apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 680 行的自包含 Forth
+解释器，由 SUBLEQ 后端直接编译。它支持整数栈、冒号定义、`if/else/then`、
+`begin/until/again`、变量、常量、内存访问和基础 I/O：
+
+```sh
+build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
+    apps/forth/oisc-forth.c -o /tmp/oisc-forth.slexe
+build/sqvm run /tmp/oisc-forth.slexe < tests/forth/smoke.fs
+```
+
 ## 两种机器模型
 
 ### Flat SUBLEQ
@@ -255,6 +267,7 @@ virtual register r -> REG_BASE + 4*r
 - banked 多代码流、多数据流程序
 - banked 反汇编输出
 - 可配置模拟器步数上限和窄类型多实参/窄返回值 ABI
+- 由 SUBLEQ C 后端编译并运行的 682 行 Forth 解释器
 - 51 个 TinyCC 上游 `tests2` 逐字输出兼容用例
 
 ## 后续方向
