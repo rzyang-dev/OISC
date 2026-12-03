@@ -71,6 +71,11 @@
 #define SQ_TMP20       0x00c10050u
 #define SQ_DIV_ARG     0x00c10054u
 #define SQ_DIV_RET     0x00c10058u
+#define SQ_DIV_CARRY   0x00c1005cu
+#define SQ_DIV_DIVIDEND 0x00c10064u
+#define SQ_DIV_QUOT    0x00c10068u
+#define SQ_DIV_REM     0x00c1006cu
+#define SQ_DIV_DIVISOR 0x00c10070u
 #define SQ_REG(r)      (SQ_REG_BASE + (uint32_t)(r) * SQ_WORD_SIZE)
 
 ST_DATA const char * const target_machine_defs =
@@ -417,6 +422,30 @@ static Sym *sq_get_internal_shr(void)
                                 ELFW(ST_INFO)(STB_GLOBAL, STT_NOTYPE),
                                 SHN_UNDEF, SHN_UNDEF,
                                 "__sq_internal_shr_v1");
+    }
+    memset(&sym, 0, sizeof(sym));
+    sym.c = index;
+    sym.type.t = VT_FUNC;
+    return &sym;
+}
+
+static Sym *sq_get_internal_udivmod(void)
+{
+    static Sym sym;
+    static Section *symtab;
+    static int index;
+
+    if (symtab != symtab_section) {
+        symtab = symtab_section;
+        index = 0;
+    }
+    if (!index) {
+        index = sq_find_symbol("__sq_internal_udivmod_v1");
+        if (!index)
+            index = set_elf_sym(symtab_section, 0, 0,
+                                ELFW(ST_INFO)(STB_GLOBAL, STT_NOTYPE),
+                                SHN_UNDEF, SHN_UNDEF,
+                                "__sq_internal_udivmod_v1");
     }
     memset(&sym, 0, sizeof(sym));
     sym.c = index;
@@ -1915,15 +1944,64 @@ static void sq_emit_mul_helper(void)
     sq_define_if_undefined("__sq_mul", start);
 }
 
+static void sq_emit_udiv_long_body(uint32_t dividend, uint32_t divisor,
+                                   uint32_t quotient, uint32_t remainder)
+{
+    int bit;
+
+    sq_zero(quotient);
+    sq_zero(remainder);
+    sq_copy_raw(SQ_DIV_DIVIDEND, dividend);
+    for (bit = 31; bit >= 0; bit--) {
+        int skip_subtract;
+
+        sq_copy_raw(SQ_REG(5), remainder);
+        sq_emit_extract_bit(5, 31, 2);
+        sq_copy_raw(SQ_DIV_CARRY, SQ_REG(2));
+        sq_add_raw(remainder, remainder);
+        sq_copy_raw(SQ_REG(6), SQ_DIV_DIVIDEND);
+        sq_emit_extract_bit(6, bit, 3);
+        if (bit == 31) {
+            sq_zero(SQ_REG(4));
+            sq_emit_sub_pow_if_reg(3, 6, 31, 4);
+        }
+        sq_copy_raw(SQ_DIV_DIVIDEND, SQ_REG(6));
+        sq_add_raw(remainder, SQ_REG(3));
+        sq_copy_raw(SQ_REG(0), remainder);
+        sq_copy_raw(SQ_REG(1), divisor);
+        sq_emit_unsigned_compare_body(TOK_GE, 2);
+        sq_copy_raw(SQ_REG(7), SQ_DIV_CARRY);
+        sq_add_raw(SQ_REG(7), SQ_CMP_VALUE);
+        skip_subtract = sq_branch_le_cell(SQ_REG(7), 0);
+        sq_sub(remainder, divisor);
+        sq_copy_sym(SQ_TMP0, sq_get_pow(bit), 0);
+        sq_add_raw(quotient, SQ_TMP0);
+        gsym(skip_subtract);
+    }
+}
+
+static void sq_emit_internal_udivmod_helper(void)
+{
+    int start = ind;
+
+    if (!sq_helper_needed("__sq_internal_udivmod_v1"))
+        return;
+    sq_emit_udiv_long_body(SQ_ARG_BASE, SQ_ARG_BASE + SQ_WORD_SIZE,
+                           SQ_DIV_QUOT, SQ_DIV_REM);
+    sq_copy_raw(SQ_REG(0), SQ_DIV_QUOT);
+    sq_copy_raw(SQ_REG(1), SQ_DIV_REM);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined("__sq_internal_udivmod_v1", start);
+}
+
 static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
                                 uint32_t quotient, uint32_t remainder)
 {
     int fast_one;
     int fast_two;
-    int loop;
-    int done;
     int end;
     Sym *shr = sq_get_internal_shr();
+    Sym *udiv = sq_get_internal_udivmod();
 
     sq_zero(quotient);
     sq_copy_raw(remainder, dividend);
@@ -1936,17 +2014,15 @@ static void sq_emit_udiv_repeat(uint32_t dividend, uint32_t divisor,
     sq_emit_compare(TOK_NE, 0, 1);
     fast_two = sq_branch_le_cell(SQ_CMP_VALUE, 0);
 
-    loop = ind;
-    sq_copy_raw(SQ_REG(0), remainder);
-    sq_copy_raw(SQ_REG(1), divisor);
-    sq_emit_unsigned_compare_body(TOK_GE, 2);
-    done = sq_branch_le_cell(SQ_CMP_VALUE, 0);
-    sq_sub(remainder, divisor);
-    sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
-    sq_add_raw(quotient, SQ_TMP0);
-    sq_jmp_code(loop);
-
-    gsym(done);
+    sq_copy_raw(SQ_DIV_ARG, dividend);
+    sq_copy_raw(SQ_DIV_DIVISOR, divisor);
+    sq_copy_raw(SQ_DIV_RET, SQ_RET_SLOT);
+    sq_store_raw(SQ_ARG_BASE, SQ_DIV_ARG);
+    sq_store_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_DIV_DIVISOR);
+    sq_emit_call_sym(udiv, 0);
+    sq_copy_raw(SQ_RET_SLOT, SQ_DIV_RET);
+    sq_copy_raw(quotient, SQ_DIV_QUOT);
+    sq_copy_raw(remainder, SQ_DIV_REM);
     end = sq_jmp_chain(0);
     gsym(fast_one);
     sq_copy_raw(quotient, dividend);
@@ -2125,7 +2201,7 @@ static int sq_reject_internal_overrides(TCCState *s1)
         "__sq_sgt", "__sq_sge", "__sq_ult", "__sq_ule",
         "__sq_ugt", "__sq_uge", "__sq_ld8u", "__sq_ld8s",
         "__sq_ld16u", "__sq_ld16s", "__sq_st8", "__sq_st16",
-        "__sq_internal_shr_v1",
+        "__sq_internal_shr_v1", "__sq_internal_udivmod_v1",
     };
     unsigned i;
     int errors = 0;
@@ -2237,6 +2313,7 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_div_helper("__sq_udiv", 0);
     sq_emit_signed_div_helper("__sq_mod", 1);
     sq_emit_div_helper("__sq_umod", 1);
+    sq_emit_internal_udivmod_helper();
     sq_debug("division helpers emitted");
     sq_emit_bitwise_helper("__sq_and", '&');
     sq_emit_bitwise_helper("__sq_or", '|');

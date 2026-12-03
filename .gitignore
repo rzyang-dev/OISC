@@ -9,3 +9,5 @@
 /vendor/tinycc/tcc.1
 /vendor/tinycc/tcc-doc.html
 /vendor/tinycc/tcc-doc.info
+__pycache__/
+.review-tmp/

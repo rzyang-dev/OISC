@@ -15,14 +15,22 @@ def unsigned_operand(rng):
     return rng.getrandbits(32)
 
 
+def wide_signed_operand(rng):
+    return rng.randint(-(1 << 31), (1 << 31) - 1)
+
+
 def make_case(rng):
     a = signed_operand(rng)
     b = signed_operand(rng)
     c = rng.randint(-64, 64)
     u = unsigned_operand(rng)
     v = unsigned_operand(rng)
+    p = wide_signed_operand(rng)
+    q = wide_signed_operand(rng)
+    if q == 0 or (p == -(1 << 31) and q == -1):
+        q = 1
     n = rng.randint(0, 31)
-    kind = rng.randrange(20)
+    kind = rng.randrange(24)
 
     if kind == 0:
         kind, expr = "d", "(a + b)"
@@ -64,9 +72,17 @@ def make_case(rng):
         kind, expr = "d", "(((a < b) == (a != b)) + (((u < v) == (u != v)) << 1))"
     elif kind == 18:
         kind, expr = "d", "((a < b) ? (a == 0 ? 1 : 2) : (b != 0 ? 4 : 8))"
-    else:
+    elif kind == 19:
         kind, expr = "d", "((!a) + ((!b) << 1) + ((!(a < b)) << 2))"
-    return kind, expr, a, b, c, u, v, n
+    elif kind == 20:
+        kind, expr = "x", f"(u / (v ? v : 1u))"
+    elif kind == 21:
+        kind, expr = "x", f"(u % (v ? v : 1u))"
+    elif kind == 22:
+        kind, expr = "d", f"(p / {q})"
+    else:
+        kind, expr = "d", f"(p % {q})"
+    return kind, expr, a, b, c, u, v, p, q, n
 
 
 def compile_source(tcc, root, source, output):
@@ -99,7 +115,7 @@ def main():
     cases = [make_case(rng) for _ in range(args.count)]
     with tempfile.TemporaryDirectory(prefix="oisc-fuzz-") as temp:
         temp = Path(temp)
-        for index, (kind, expr, a, b, c, u, v, n) in enumerate(cases):
+        for index, (kind, expr, a, b, c, u, v, p, q, n) in enumerate(cases):
             output = (
                 f"    putint({expr});"
                 if kind == "d"
@@ -131,6 +147,8 @@ def main():
                     f"    volatile int c = {c};",
                     f"    volatile unsigned u = {u}u;",
                     f"    volatile unsigned v = {v}u;",
+                    f"    volatile int p = {p};",
+                    f"    volatile int q = {q};",
                     f"    volatile int n = {n};",
                     output,
                     "    return 0;",
