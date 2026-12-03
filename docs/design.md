@@ -428,6 +428,12 @@ bank 254 保留为 stream-local 数据窗口，`.local STREAM BANK` 为每个 st
 bank 1 和 bank 2，从而保持私有变量互不覆盖。该窗口是后续 per-stream TCC
 寄存器、栈和比较状态的放置点。
 
+`.context BASE` 在 local mapping 存在时继续把 bank 0 中 `offset >= BASE`
+的数据地址按 stream 重映射到 local bank，保持原 offset。代码取指不经过该
+窗口，因此多个 stream 可以共享同一物理代码段，同时使用各自的数据区。
+`streamed_mp_context.sq` 用绝对地址 `0:4096` 验证两个 stream 的私有数据；
+这对应未来把 TCC 的 ABI、临时槽、栈和堆统一放到 context 区。
+
 `sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
 bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
 包装后执行，退出码和 160 步都与 flat 版本一致。这是后续 bank-aware TCC

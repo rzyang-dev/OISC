@@ -21,7 +21,8 @@ TinyCC 后端、`sqvm` 和已有映像。
 实现状态：model 3 已支持统一字节 bank、非对齐 32 位访问、逐 bank `R/W/X`
 权限、自修改、静态多 stream、严格 round-robin、单槽 mailbox 和 deadlock
 检测。`.queue` 已加入固定容量 FIFO，`.local` 提供每 stream 的 bank 254
-本地数据窗口；动态创建 stream 和完整 per-stream ABI 仍属于后续阶段。
+本地数据窗口，`.context BASE` 可把 bank 0 的高地址数据区按 stream 重映射；
+动态创建 stream 和完整 per-stream ABI 仍属于后续阶段。
 
 ## 1. 当前映像格式和 VM 的真实约束
 

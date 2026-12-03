@@ -38,6 +38,8 @@ def make_image(mode):
         stream_pcs = [0, 0]
     elif mode == "bad-local":
         pass
+    elif mode == "bad-context":
+        pass
     elif mode not in {"truncated-bank", "trailing-bytes"}:
         raise ValueError(mode)
 
@@ -61,6 +63,9 @@ def make_image(mode):
     elif mode == "bad-local":
         body = struct.pack("<II", 1, 0)
         body += struct.pack("<I", 254)
+        payload += struct.pack("<I", len(body)) + body
+    elif mode == "bad-context":
+        body = struct.pack("<III", 2, 0, 4096)
         payload += struct.pack("<I", len(body)) + body
     return wrap(payload)
 

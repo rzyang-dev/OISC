@@ -1,0 +1,39 @@
+; Absolute bank-0 addresses above the context base become per-stream data.
+.model streamed
+.stream main
+.stream worker
+.local 0 1
+.local 1 2
+.context 4096
+
+.bank 0 4096
+main:
+    subleq NEG42, 0:4096, main_ready
+main_ready:
+    subleq 0xff000001, GOT, fail
+    subleq 0:4096, -2
+fail:
+    subleq ZERO, -2
+
+worker:
+    subleq NEG7, 0:4096, worker_ready
+worker_ready:
+    subleq 0:4096, 0xff000000
+    subleq ZERO, ZERO, -1
+
+ZERO:
+    .word 0
+GOT:
+    .word 0
+NEG42:
+    .word -42
+NEG7:
+    .word -7
+
+.bank 1 8192
+.space 4096
+.word 0
+
+.bank 2 8192
+.space 4096
+.word 0

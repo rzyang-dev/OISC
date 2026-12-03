@@ -78,6 +78,8 @@ struct streamed_image {
     uint32_t queue_count;
     struct streamed_queue_config *queues;
     uint32_t *local_banks;
+    int has_context;
+    uint32_t context_base;
 };
 
 struct streamed_queue {
@@ -378,7 +380,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
             die("truncated streamed queue extension");
         extension_end = p + extension_size;
         flags = streamed_u32(&p, extension_end, "queue extension flags");
-        if ((flags & ~UINT32_C(1)) != 0)
+        if ((flags & ~UINT32_C(3)) != 0)
             die("unsupported streamed queue extension flags");
         out.queue_count = streamed_u32(&p, extension_end, "queue count");
         if (out.queue_count > 4096)
@@ -414,6 +416,13 @@ static struct streamed_image load_streamed_image(const struct image *img)
                     out.local_banks[j] >= 254)
                     die("invalid streamed local bank");
             }
+        }
+        if (flags & 2u) {
+            out.has_context = 1;
+            out.context_base =
+                streamed_u32(&p, extension_end, "context base");
+            if (out.context_base > SQ_OFFSET_MASK || !out.local_banks)
+                die("invalid streamed context window");
         }
         if (p != extension_end)
             die("trailing bytes in streamed queue extension");
@@ -486,6 +495,12 @@ static uint32_t streamed_resolve_data_addr(const struct streamed_image *img,
         if (!img->local_banks)
             streamed_pc_error(stream, pc,
                               "local address without stream mapping");
+        addr = SQ_ADDR(img->local_banks[stream], SQ_OFFSET(addr));
+    } else if (img->has_context && SQ_BANK(addr) == 0 &&
+               SQ_OFFSET(addr) >= img->context_base) {
+        if (!img->local_banks)
+            streamed_pc_error(stream, pc,
+                              "context address without stream mapping");
         addr = SQ_ADDR(img->local_banks[stream], SQ_OFFSET(addr));
     }
     return addr;
@@ -2223,6 +2238,8 @@ static struct image assemble_streamed_file(const char *path)
     struct streamed_local_config *locals = NULL;
     size_t local_count = 0, local_capacity = 0;
     uint32_t *local_banks = NULL;
+    int has_context = 0;
+    uint32_t context_base = 0;
     char **stream_exprs = NULL;
     size_t stream_count = 0, stream_capacity = 0;
     int is_streamed = 0;
@@ -2393,6 +2410,20 @@ static struct image assemble_streamed_file(const char *path)
             locals[local_count].stream = stream;
             locals[local_count].bank = bank;
             local_count++;
+        } else if (strncmp(s, ".context", 8) == 0 &&
+                   (s[8] == 0 || s[8] == ' ' || s[8] == '\t')) {
+            char expr[128];
+            int64_t value;
+            const char *p = s + 8;
+            if (!is_streamed)
+                die(".model streamed must precede .context");
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            value = eval_expr(&syms, trim(expr));
+            if (value < 0 || (uint64_t)value > SQ_OFFSET_MASK)
+                die("bad streamed .context base");
+            context_base = (uint32_t)value;
+            has_context = 1;
         } else if (strncmp(s, "subleq", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
                     s[6] == ',')) {
@@ -2579,15 +2610,18 @@ static struct image assemble_streamed_file(const char *path)
             if (local_banks[i] == UINT32_MAX)
                 die("incomplete streamed .local mapping");
     }
+    if (has_context && !local_count)
+        die("streamed .context requires .local mappings");
 
     payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) +
                    4u * ((uint64_t)stream_count) +
                    4u * ((uint64_t)max_bank + 1u);
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
-    if (queue_count || local_count) {
+    if (queue_count || local_count || has_context) {
         payload_size += 12u + 12u * (uint64_t)queue_count +
-                        4u * (uint64_t)local_count;
+                        4u * (uint64_t)local_count +
+                        (has_context ? 4u : 0u);
     }
     if (payload_size > UINT32_MAX)
         die("streamed image is too large");
@@ -2614,11 +2648,13 @@ static struct image assemble_streamed_file(const char *path)
             memcpy(payload + pos, banks[i].data, banks[i].size);
         pos += streamed_padded_size((uint32_t)banks[i].declared);
     }
-    if (queue_count || local_count) {
+    if (queue_count || local_count || has_context) {
         sq_write32(payload + pos,
-                   (uint32_t)(8u + 12u * queue_count + 4u * local_count));
+                   (uint32_t)(8u + 12u * queue_count + 4u * local_count +
+                              (has_context ? 4u : 0u)));
         pos += 4;
-        sq_write32(payload + pos, local_count ? 1u : 0u);
+        sq_write32(payload + pos,
+                   (local_count ? 1u : 0u) | (has_context ? 2u : 0u));
         pos += 4;
         sq_write32(payload + pos, (uint32_t)queue_count);
         pos += 4;
@@ -2630,6 +2666,10 @@ static struct image assemble_streamed_file(const char *path)
         }
         for (i = 0; i < local_count; i++) {
             sq_write32(payload + pos, local_banks[i]);
+            pos += 4;
+        }
+        if (has_context) {
+            sq_write32(payload + pos, context_base);
             pos += 4;
         }
     }
@@ -2819,6 +2859,8 @@ static void disasm_streamed(const struct image *img)
         for (i = 0; i < streamed.stream_count; i++)
             printf("local stream %" PRIu32 " bank=%" PRIu32 "\n",
                    i, streamed.local_banks[i]);
+    if (streamed.has_context)
+        printf("context base=%06" PRIx32 "\n", streamed.context_base);
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;

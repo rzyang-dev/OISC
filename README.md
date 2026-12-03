@@ -198,6 +198,8 @@ model 0/1/2 的既有语义。
 FIFO，`streamed_mp_fifo.sq` 验证容量 2 时的保序和超前发送。
 `.local STREAM BANK` 把 bank 254 映射为每个 stream 的本地数据窗口；
 `streamed_mp_local.sq` 让两个 stream 使用同一 `254:0` 地址但读写不同物理 bank。
+`.context BASE` 进一步把 bank 0 中 `offset >= BASE` 的普通绝对地址重映射到
+对应 local bank，而取指仍共享物理代码；这为未来隔离 TCC ABI/栈区提供基础。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。
