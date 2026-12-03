@@ -16,6 +16,7 @@
   nested bootstrap；streamed bootstrap 约 146 秒、129.5 亿 retired steps。
 - streamed 热路径经过写观察开关缓存和已解析权限检查复用后，Forth smoke
   从约 2.10 秒降到 0.14 秒，C4 streamed smoke 从约 8 分钟降到 34 秒。
+- `--context 0` 的 C4 smoke 也从约 61.7 秒降到 40.3 秒。
 
 当前最有价值的定位是：
 

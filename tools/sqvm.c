@@ -1142,6 +1142,7 @@ static int run_streamed_image(const struct image *img, int trace,
             uint32_t a_offset;
             uint32_t b_bank;
             uint32_t b_offset;
+            int direct;
 
             if (stream->state == MP_HALTED)
                 continue;
@@ -1350,8 +1351,20 @@ static int run_streamed_image(const struct image *img, int trace,
                 a_offset = SQ_OFFSET(a);
                 b_bank = SQ_BANK(b);
                 b_offset = SQ_OFFSET(b);
-                if (!streamed.has_context && !streamed.local_banks &&
-                    !streamed_trace_writes &&
+                direct = 0;
+                if (!streamed_trace_writes &&
+                    !streamed.has_context &&
+                    !streamed.local_banks)
+                    direct = 1;
+                else if (!streamed_trace_writes &&
+                         streamed.has_context &&
+                         streamed.context_base == 0 &&
+                         streamed.local_banks &&
+                         SQ_BANK(a) == 0 && SQ_BANK(b) == 0) {
+                    a_bank = b_bank = streamed.local_banks[i];
+                    direct = 1;
+                }
+                if (direct &&
                     a_bank < streamed.bank_count &&
                     b_bank < streamed.bank_count &&
                     (uint64_t)a_offset + 4u <=

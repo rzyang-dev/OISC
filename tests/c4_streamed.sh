@@ -14,11 +14,16 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 python3 "$ROOT/tests/prepare_c4.py" "$C4_SOURCE" "$tmp/c4.c"
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$tmp/c4.c" -o "$tmp/c4-flat.slexe"
-"$SQVM" wrap-streamed "$tmp/c4-flat.slexe" \
-    -o "$tmp/c4-streamed.slexe" --streams 1
+if [ "$mode" = context0 ]; then
+    "$SQVM" wrap-streamed "$tmp/c4-flat.slexe" \
+        -o "$tmp/c4-streamed.slexe" --streams 1 --context 0
+else
+    "$SQVM" wrap-streamed "$tmp/c4-flat.slexe" \
+        -o "$tmp/c4-streamed.slexe" --streams 1
+fi
 
 case "$mode" in
-smoke)
+smoke|context0)
     set +e
     printf 'int main() { return 42; }\n' |
         "$SQVM" run "$tmp/c4-streamed.slexe" \
@@ -28,7 +33,7 @@ smoke)
     set -e
     if [ "$rc" -ne 42 ] ||
        ! grep -F -q "exit(42) cycle = 5" "$tmp/out"; then
-        echo "FAIL c4-streamed-smoke" >&2
+        echo "FAIL c4-streamed-$mode" >&2
         cat "$tmp/out" >&2
         cat "$tmp/err" >&2
         exit 1
