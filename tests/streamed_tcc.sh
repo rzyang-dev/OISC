@@ -358,6 +358,50 @@ fi
 echo "ok   streamed-tcc-shared-bytes"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_shared_ring.c" \
+    -o "$tmp/stream_shared_ring.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_shared_ring.slexe" \
+    -o "$tmp/stream_shared_ring2.slexe" \
+    --streams 2 --context 0 --shared 4096 \
+    --queue 1:0:4:0 --queue 0:1:8:1
+"$SQVM" disasm "$tmp/stream_shared_ring2.slexe" \
+    >"$tmp/stream_shared_ring.dis"
+if ! grep -F -q "queue 1->0 capacity=4" \
+       "$tmp/stream_shared_ring.dis" ||
+   ! grep -F -q "queue 0->1 capacity=8 channel=1" \
+       "$tmp/stream_shared_ring.dis"; then
+    echo "FAIL streamed-tcc-shared-ring: missing queues" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_shared_ring2.slexe" \
+    --max-steps 5000000 --stats \
+    >"$tmp/stream_shared_ring.out" \
+    2>"$tmp/stream_shared_ring.err"
+stream_shared_ring_rc=$?
+set -e
+if [ "$stream_shared_ring_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_shared_ring.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_ring.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_ring.err" ||
+   ! grep -F -q \
+       "stream=0 send-waits=0 recv-waits=1 wakeups=1" \
+       "$tmp/stream_shared_ring.err" ||
+   ! grep -F -q \
+       "stream=1 send-waits=0 recv-waits=2 wakeups=2" \
+       "$tmp/stream_shared_ring.err" ||
+   ! grep -F -q "ipc-queue-high-water=4" \
+       "$tmp/stream_shared_ring.err"; then
+    echo "FAIL streamed-tcc-shared-ring" >&2
+    cat "$tmp/stream_shared_ring.out" >&2
+    cat "$tmp/stream_shared_ring.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared-ring"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 "$SQVM" wrap-streamed "$tmp/argv_sum.slexe" -o "$tmp/argv_sum2.slexe" \
     --streams 2 --context 0

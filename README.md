@@ -247,6 +247,9 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 逐轮按 barrier 收发；`make fuzz` 默认跑 12 个 seed。
 `stream_shared_bytes.c` 通过同一个 shared pointer 写字符串和 16 位数组，
 覆盖 `unsigned char`、`unsigned short` 的窄读写 helper。
+`stream_shared_ring.c` 用容量 4 的 ready 队列和容量 8 的 ack 队列传递
+8 个 ring 项；producer 收齐全部 ack 后才返回 42，测试同时验证循环、
+shared 索引和 channel 背压。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。
