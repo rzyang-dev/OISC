@@ -23,6 +23,7 @@ TinyCC 后端、`sqvm` 和已有映像。
 检测。有序 stream 对有 4 个独立 mailbox channel；`.queue` 可为任一 channel
 加入固定容量 FIFO，`.local` 提供每 stream 的 bank 254
 本地数据窗口，`.context BASE` 可把 bank 0 的高地址数据区按 stream 重映射；
+`wrap-streamed --shared SIZE` 为 TCC 程序附加一个跨 stream 共享的数据 bank；
 动态创建 stream 和完整 per-stream ABI 仍属于后续阶段。
 
 ## 1. 当前映像格式和 VM 的真实约束

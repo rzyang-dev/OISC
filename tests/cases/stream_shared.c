@@ -4,7 +4,7 @@ int main(void)
 {
     unsigned *shared = (unsigned *)oisc_shared_base();
 
-    if (oisc_shared_size() < 8)
+    if (oisc_shared_size() != 4096)
         return 1;
     if (oisc_stream_id() == 1) {
         shared[0] = 0x12345678;
