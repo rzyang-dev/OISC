@@ -17,6 +17,8 @@
 - streamed 热路径经过写观察开关缓存和已解析权限检查复用后，Forth smoke
   从约 2.10 秒降到 0.14 秒，C4 streamed smoke 从约 8 分钟降到 34 秒。
 - `--context 0` 的 C4 smoke 也从约 61.7 秒降到 40.3 秒。
+- 夜间压力扫描通过：100,000 个 2..4 流调度/IPC 图、5,000 个 mailbox
+  序列、2,000 个真实 TCC shared barrier 案例和 1,000 个随机 shared ring。
 
 当前最有价值的定位是：
 
