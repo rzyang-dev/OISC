@@ -615,6 +615,21 @@ echo "ok   streamed-mp-selfmod"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \
     "$SQVM" run "$tmp/streamed_mp_deadlock.slexe"
 
+for streamed_bad in zero-streams bad-entry bad-perms truncated-bank trailing-bytes; do
+    python3 "$ROOT/tests/make_bad_streamed.py" "$streamed_bad" \
+        "$tmp/streamed_bad_$streamed_bad.slexe"
+done
+check_fail streamed-zero-streams 1 "stream count 0" \
+    "$SQVM" run "$tmp/streamed_bad_zero-streams.slexe"
+check_fail streamed-bad-entry 1 "invalid streamed 0 entry" \
+    "$SQVM" run "$tmp/streamed_bad_bad-entry.slexe"
+check_fail streamed-bad-perms 1 "is not executable" \
+    "$SQVM" run "$tmp/streamed_bad_bad-perms.slexe"
+check_fail streamed-truncated 1 "truncated streamed bank" \
+    "$SQVM" run "$tmp/streamed_bad_truncated-bank.slexe"
+check_fail streamed-trailing 1 "trailing bytes in streamed image" \
+    "$SQVM" run "$tmp/streamed_bad_trailing-bytes.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/banked_pc_oob.sq" \
     -o "$tmp/banked_pc_oob.slexe"
 check_fail banked-pc-oob 1 "banked pc out of range" \
