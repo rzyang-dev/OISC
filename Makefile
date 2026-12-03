@@ -54,6 +54,8 @@ fuzz: all
 		--seed 1 --count 16
 	python3 $(ROOT)/tests/fuzz_mailbox.py --sqvm $(SQVM) \
 		--seed 1 --count 24
+	python3 $(ROOT)/tests/fuzz_shared.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+		--root $(ROOT) --seed 1 --count 12
 
 bench: all
 	python3 $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \

@@ -46,7 +46,8 @@ unsigned oisc_shared_size(void);
 ```
 
 `wrap-streamed --shared SIZE` 会创建该 bank。`stream_shared.c` 已用
-mailbox barrier 验证一个 stream 写数组、另一个 stream 读取。
+mailbox barrier 验证一个 stream 写数组、另一个 stream 读取；
+`fuzz_shared.py` 进一步随机化数组长度和内容。
 
 下一阶段应继续限制范围：固定共享窗口、不做通用 bank-aware `malloc`。
 可以增加多块共享 bank、所有权/同步约定和共享字符串/结构体测试，但应保持
