@@ -302,6 +302,14 @@ if ! diff -u "$ROOT/tests/forth/smoke.expect" "$tmp/forth-smoke.out" >/dev/null;
     exit 1
 fi
 echo "ok   forth-smoke"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 200000000 \
+    <"$ROOT/tests/forth/advanced.fs" >"$tmp/forth-advanced.out"
+if ! diff -u "$ROOT/tests/forth/advanced.expect" "$tmp/forth-advanced.out" >/dev/null; then
+    echo "FAIL forth-advanced" >&2
+    diff -u "$ROOT/tests/forth/advanced.expect" "$tmp/forth-advanced.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-advanced"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

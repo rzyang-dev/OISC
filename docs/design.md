@@ -348,10 +348,13 @@ b = 0xff000000 | target_core    send value at a to target
 
 - 固定容量整数栈和返回帧
 - 名称字典、冒号定义和嵌套调用
-- `if/else/then` 与 `begin/until/again` 的分支回填
+- `if/else/then`、`begin/until/again` 和 `while/repeat` 的分支回填
+- `recurse`、`'` 与 `execute` 执行 token
 - 变量、常量、`@ ! c@ c!`
+- `here allot , cells cell+` 数据空间操作
 - 数字输出、字符输出、键盘输入和字典列举
 
 解释器本身约 680 行 C，编译后的 SUBLEQ 映像是普通用户程序，不经过宿主解释器。
-`tests/forth/smoke.fs` 用目标上的 Forth 自身执行定义、条件、循环和内存访问。
-这为后续小型 C 解释器或自举闭环提供了固定工作负载和性能基线。
+`tests/forth/smoke.fs` 和 `advanced.fs` 用目标上的 Forth 自身执行定义、条件、
+多种循环、递归、执行 token 和内存分配。这为后续用 Forth 编写编译器并形成
+自举闭环提供了固定工作负载和性能基线。

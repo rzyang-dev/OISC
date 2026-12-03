@@ -45,6 +45,12 @@ enum {
     P_STORE,
     P_CAT,
     P_CSTORE,
+    P_HERE,
+    P_ALLOT,
+    P_COMMA,
+    P_CELLS,
+    P_CELLPLUS,
+    P_EXECUTE,
     P_DOT,
     P_EMIT,
     P_CR,
@@ -73,6 +79,8 @@ static int sp;
 static int cells[MAX_CELLS];
 static int cell_count;
 
+static void run_word(int start);
+
 static const char *const primitive_names[] = {
     "+", "-", "*", "/", "%",
     "negate", "abs", "not",
@@ -80,7 +88,9 @@ static const char *const primitive_names[] = {
     "nip", "tuck", "2dup", "2drop",
     "=", "<>", "<", ">", "<=", ">=",
     "0=", "0<",
-    "@", "!", "c@", "c!", ".",
+    "@", "!", "c@", "c!",
+    "here", "allot", ",", "cells", "cell+", "execute",
+    ".",
     "emit", "cr", "space", "key", "depth", "words", "bye",
 };
 
@@ -91,7 +101,8 @@ static const int primitive_ops[] = {
     P_NIP, P_TUCK, P_2DUP, P_2DROP,
     P_EQ, P_NE, P_LT, P_GT, P_LE, P_GE,
     P_ZEROEQ, P_ZEROLT,
-    P_AT, P_STORE, P_CAT, P_CSTORE, P_DOT,
+    P_AT, P_STORE, P_CAT, P_CSTORE,
+    P_HERE, P_ALLOT, P_COMMA, P_CELLS, P_CELLPLUS, P_EXECUTE, P_DOT,
     P_EMIT, P_CR, P_SPACE, P_KEY, P_DEPTH, P_WORDS, P_BYE,
 };
 
@@ -416,6 +427,33 @@ static void execute_primitive(int op)
         a = pop();
         *(char *)address = (char)a;
         return;
+    case P_HERE:
+        push((int)&cells[cell_count]);
+        return;
+    case P_ALLOT:
+        a = pop();
+        if (a < 0 || cell_count + a > MAX_CELLS)
+            fail("allot out of range");
+        cell_count = cell_count + a;
+        return;
+    case P_COMMA:
+        if (cell_count >= MAX_CELLS)
+            fail("data space full");
+        cells[cell_count] = pop();
+        cell_count = cell_count + 1;
+        return;
+    case P_CELLS:
+        push(pop() * 4);
+        return;
+    case P_CELLPLUS:
+        push(pop() + 4);
+        return;
+    case P_EXECUTE:
+        a = pop();
+        if (a < 0 || a >= word_count)
+            fail("bad execution token");
+        run_word(a);
+        return;
     case P_DOT:
         putint(pop());
         putchar(' ');
@@ -525,7 +563,7 @@ static void patch_branch(int word, int patch, int target)
 }
 
 static int compile_control(int word, const char *token, int *ctrl_kind,
-                           int *ctrl_value, int *ctrl_depth)
+                           int *ctrl_value, int *ctrl_extra, int *ctrl_depth)
 {
     int patch;
 
@@ -551,7 +589,9 @@ static int compile_control(int word, const char *token, int *ctrl_kind,
         return 1;
     }
     if (string_equal(token, "then")) {
-        if (*ctrl_depth <= 0)
+        if (*ctrl_depth <= 0 ||
+            (ctrl_kind[*ctrl_depth - 1] != 1 &&
+             ctrl_kind[*ctrl_depth - 1] != 2))
             fail("then without if");
         patch_branch(word, ctrl_value[*ctrl_depth - 1], words[word].len);
         *ctrl_depth = *ctrl_depth - 1;
@@ -562,7 +602,26 @@ static int compile_control(int word, const char *token, int *ctrl_kind,
             fail("control stack overflow");
         ctrl_kind[*ctrl_depth] = 3;
         ctrl_value[*ctrl_depth] = words[word].len;
+        ctrl_extra[*ctrl_depth] = 0;
         *ctrl_depth = *ctrl_depth + 1;
+        return 1;
+    }
+    if (string_equal(token, "while")) {
+        if (*ctrl_depth <= 0 || ctrl_kind[*ctrl_depth - 1] != 3)
+            fail("while without begin");
+        emit_code(word, OP_ZBRANCH);
+        emit_code(word, 0);
+        ctrl_kind[*ctrl_depth - 1] = 4;
+        ctrl_extra[*ctrl_depth - 1] = words[word].len - 1;
+        return 1;
+    }
+    if (string_equal(token, "repeat")) {
+        if (*ctrl_depth <= 0 || ctrl_kind[*ctrl_depth - 1] != 4)
+            fail("repeat without while");
+        emit_code(word, OP_BRANCH);
+        emit_code(word, ctrl_value[*ctrl_depth - 1]);
+        patch_branch(word, ctrl_extra[*ctrl_depth - 1], words[word].len);
+        *ctrl_depth = *ctrl_depth - 1;
         return 1;
     }
     if (string_equal(token, "until")) {
@@ -593,6 +652,7 @@ static void compile_colon(void)
     int primitive;
     int ctrl_kind[MAX_CONTROL];
     int ctrl_value[MAX_CONTROL];
+    int ctrl_extra[MAX_CONTROL];
     int ctrl_depth = 0;
 
     if (!read_token(token))
@@ -608,8 +668,24 @@ static void compile_colon(void)
                 fail("unbalanced control structure");
             return;
         }
-        if (compile_control(word, token, ctrl_kind, ctrl_value, &ctrl_depth))
+        if (compile_control(word, token, ctrl_kind, ctrl_value, ctrl_extra,
+                            &ctrl_depth))
             continue;
+        if (string_equal(token, "recurse")) {
+            emit_code(word, OP_CALL);
+            emit_code(word, word);
+            continue;
+        }
+        if (string_equal(token, "'")) {
+            if (!read_token(token))
+                fail("missing tick target");
+            index = find_word(token);
+            if (index < 0)
+                fail("tick target must be a user word");
+            emit_code(word, OP_LIT);
+            emit_code(word, index);
+            continue;
+        }
         if (parse_number(token, &value)) {
             emit_code(word, OP_LIT);
             emit_code(word, value);
@@ -648,19 +724,26 @@ static void define_variable(void)
 static void define_constant(void)
 {
     char token[MAX_NAME + 1];
-    char value_token[MAX_NAME + 1];
-    int value;
     int word;
 
     if (!read_token(token))
         fail("missing constant name");
-    if (!read_token(value_token))
-        fail("missing constant value");
-    if (!parse_number(value_token, &value))
-        fail("constant must be numeric");
     word = create_word(token);
     emit_code(word, OP_LIT);
-    emit_code(word, value);
+    emit_code(word, pop());
+}
+
+static void tick_word(void)
+{
+    char token[MAX_NAME + 1];
+    int index;
+
+    if (!read_token(token))
+        fail("missing tick target");
+    index = find_word(token);
+    if (index < 0)
+        fail("tick target must be a user word");
+    push(index);
 }
 
 int main(void)
@@ -674,6 +757,8 @@ int main(void)
             define_variable();
         } else if (string_equal(token, "constant")) {
             define_constant();
+        } else if (string_equal(token, "'")) {
+            tick_word();
         } else {
             execute_token(token);
         }
