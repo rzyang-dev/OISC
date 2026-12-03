@@ -69,6 +69,16 @@ check_fail() {
 }
 
 check_rc return42 42 "$ROOT/tests/cases/return42.c"
+set +e
+"$SQVM" run "$tmp/return42.slexe" --stats >"$tmp/stats.out" 2>"$tmp/stats.err"
+stats_rc=$?
+set -e
+if [ "$stats_rc" -ne 42 ] || ! grep -E -q '^steps=[0-9]+$' "$tmp/stats.err"; then
+    echo "FAIL stats" >&2
+    cat "$tmp/stats.err" >&2
+    exit 1
+fi
+echo "ok   stats"
 check_rc loop 10 "$ROOT/tests/cases/loop.c"
 check_rc function 42 "$ROOT/tests/cases/function.c"
 check_rc pointer 42 "$ROOT/tests/cases/pointer.c"

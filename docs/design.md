@@ -368,3 +368,20 @@ b = 0xff000000 | target_core    send value at a to target
 `make fuzz` 默认只跑 8 个用例，适合本地和有限 CI；更深批次可手工增加
 `--seed` 与 `--count`。该测试关注算术、比较、位运算、移位和 helper 组合，
 不替代手写 ABI、对象重定位和机器边界测试。
+
+## 性能基线
+
+`make bench` 使用 `sqvm --stats` 记录目标镜像大小和 retired SUBLEQ 指令数。
+当前参考值：
+
+| 工作负载 | 镜像字节 | 指令数 |
+| --- | ---: | ---: |
+| return42 | 533736 | 159 |
+| bitwise-high | 622936 | 16407 |
+| sort-heap | 557212 | 41324 |
+| qsort | 550408 | 1230607 |
+| Forth smoke | 908652 | 23483388 |
+| Forth advanced | 908652 | 31961061 |
+
+这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
+所有行为测试通过，并用该表说明镜像大小或执行步数的变化。

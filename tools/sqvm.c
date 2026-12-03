@@ -59,6 +59,7 @@ struct mp_core {
 };
 
 static uint64_t instruction_limit = UINT64_C(1000000000);
+static int show_stats;
 
 static void die(const char *fmt, ...)
 {
@@ -99,9 +100,9 @@ static void usage(FILE *out)
 {
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
-        "       sqvm run INPUT.slexe [--trace] [--memory BYTES]"
+        "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
-        "       sqvm run-source INPUT.sq [--trace] [--max-steps N]\n"
+        "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
         "       sqvm disasm INPUT.slexe\n"
         "\n"
         "SUBLEQ programs are byte-addressed. Instructions and data are\n"
@@ -613,6 +614,8 @@ static int run_banked_image(const struct image *img, int trace)
     }
 
 done:
+    if (show_stats)
+        fprintf(stderr, "steps=%" PRIu64 "\n", steps);
     for (i = 0; i < code_count; i++)
         free(code[i]);
     for (i = 0; i < data_count; i++)
@@ -685,6 +688,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             if (trace)
                 fprintf(stderr, "exit: source=%08" PRIx32
                         " value=%" PRIu32 "\n", a, result);
+            if (show_stats)
+                fprintf(stderr, "steps=%" PRIu64 "\n", steps);
             free(mem);
             return (int)result;
         } else {
@@ -712,6 +717,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
         if (steps > instruction_limit)
             die("instruction limit reached");
     }
+    if (show_stats)
+        fprintf(stderr, "steps=%" PRIu64 "\n", steps);
     free(mem);
     return 0;
 }
@@ -1722,6 +1729,8 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (options && strcmp(argv[i], "--trace") == 0) {
                 trace = 1;
+            } else if (options && strcmp(argv[i], "--stats") == 0) {
+                show_stats = 1;
             } else if (options && strcmp(argv[i], "--memory") == 0 &&
                        i + 1 < argc) {
                 memory_size = (uint32_t)strtoul(argv[++i], NULL, 0);
@@ -1754,6 +1763,8 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "--trace") == 0)
                 trace = 1;
+            else if (strcmp(argv[i], "--stats") == 0)
+                show_stats = 1;
             else if (strcmp(argv[i], "--max-steps") == 0 &&
                      i + 1 < argc)
                 instruction_limit = parse_u64(argv[++i], "step limit");
