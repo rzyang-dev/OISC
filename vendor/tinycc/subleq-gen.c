@@ -116,6 +116,10 @@ static Section *sq_pow_symtab;
 
 static int sq_define_if_undefined(const char *name, int offset);
 static int sq_helper_needed(const char *name);
+static void sq_emit_signed_compare_body(int op, int diff_reg);
+static void sq_emit_unsigned_compare_body(int op, int diff_reg);
+static void sq_emit_eq_helper_body(int invert);
+static void sq_emit_sign_bit(int reg, int bit_reg);
 
 enum {
     SQ_NAMED_MASK8,
@@ -625,12 +629,10 @@ static void sq_call_compare_helper(const char *name, int op)
 {
     Sym *helper;
 
-    save_regs(2);
     sq_store_raw(SQ_ARG_BASE, SQ_REG(vtop[-1].r));
     sq_store_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_REG(vtop[0].r));
     helper = external_global_sym(tok_alloc_const(name), &func_old_type);
     sq_emit_call_sym(helper, 0);
-    sq_copy_raw(SQ_CMP_VALUE, SQ_REG(0));
     vtop--;
     vset_VT_CMP(op);
     sq_last_cmp = op;
@@ -743,12 +745,65 @@ static void sq_emit_bit_from_cmp(int reg)
     gsym(skip);
 }
 
+static void sq_emit_sign_bit(int reg, int bit_reg)
+{
+    Sym *one = sq_get_one();
+    int negative;
+    int ambiguous;
+    int ordinary_negative;
+    int positive;
+    int done;
+
+    sq_zero(SQ_REG(bit_reg));
+
+    sq_copy_raw(SQ_TMP6, SQ_REG(reg));
+    sq_copy_sym(SQ_TMP7, one, 0);
+    sq_add_raw(SQ_TMP6, SQ_TMP7);
+    negative = sq_branch_le_cell(SQ_TMP6, 0);
+    done = sq_jmp_chain(0);
+
+    /*
+     * x+1 <= 0 identifies negative values, but also INT_MAX after wrap.
+     * x-1 <= 0 separates ordinary negatives from INT_MIN and INT_MAX.
+     */
+    gsym(negative);
+    sq_copy_raw(SQ_TMP6, SQ_REG(reg));
+    sq_copy_sym(SQ_TMP7, one, 0);
+    sq_sub(SQ_TMP6, SQ_TMP7);
+    ordinary_negative = sq_branch_le_cell(SQ_TMP6, 0);
+    ambiguous = sq_jmp_chain(0);
+
+    gsym(ordinary_negative);
+    sq_copy_sym(SQ_REG(bit_reg), one, 0);
+    done = sq_jmp_chain(done);
+
+    /*
+     * Only INT_MIN and INT_MAX reach this path.  2*INT_MIN+1 is positive,
+     * while 2*INT_MAX+1 is negative after wrap.
+     */
+    gsym(ambiguous);
+    sq_copy_raw(SQ_TMP6, SQ_REG(reg));
+    sq_add_raw(SQ_TMP6, SQ_TMP6);
+    sq_copy_sym(SQ_TMP7, one, 0);
+    sq_add_raw(SQ_TMP6, SQ_TMP7);
+    positive = sq_branch_le_cell(SQ_TMP6, 0);
+    sq_copy_sym(SQ_REG(bit_reg), one, 0);
+    done = sq_jmp_chain(done);
+
+    gsym(positive);
+    gsym(done);
+}
+
 static void sq_emit_extract_bit(int reg, int bit, int bit_reg)
 {
     Sym *pow = sq_get_pow(bit);
     int present;
     int skip;
 
+    if (bit == 31) {
+        sq_emit_sign_bit(reg, bit_reg);
+        return;
+    }
     sq_zero(SQ_REG(bit_reg));
     sq_copy_sym(SQ_TMP0, pow, 0);
     sq_sub(SQ_TMP0, SQ_REG(reg));
@@ -802,16 +857,6 @@ static void sq_emit_add_pow_if_cmp(int result_reg, int bit)
     gsym(skip);
 }
 
-static void sq_emit_add_pow_to_reg(int reg, int bit)
-{
-    Sym *pow = sq_get_pow(bit);
-
-    sq_zero(SQ_TMP0);
-    sq_ins(sq_sym(pow, 0), sq_imm(SQ_TMP0),
-           sq_code(ind + SQ_INSN_SIZE));
-    sq_sub(SQ_REG(reg), SQ_TMP0);
-}
-
 static void sq_emit_bitwise_body(int op)
 {
     int bit;
@@ -819,10 +864,8 @@ static void sq_emit_bitwise_body(int op)
     sq_zero(SQ_REG(4));
     sq_zero(SQ_REG(7));
 
-    sq_emit_compare(TOK_LT, 0, 4);
-    sq_emit_bit_from_cmp(2);
-    sq_emit_compare(TOK_LT, 1, 4);
-    sq_emit_bit_from_cmp(3);
+    sq_emit_sign_bit(0, 2);
+    sq_emit_sign_bit(1, 3);
 
     sq_emit_logic_predicate(op);
     sq_emit_add_pow_if_cmp(7, 31);
@@ -866,8 +909,7 @@ static void sq_emit_shift_right_step(int arithmetic)
 
     sq_zero(SQ_REG(1));
     sq_zero(SQ_REG(4));
-    sq_emit_compare(TOK_LT, 0, 4);
-    sq_emit_bit_from_cmp(2);
+    sq_emit_sign_bit(0, 2);
 
     if (arithmetic)
         sq_emit_add_pow_if_reg(2, 1, 31, 4);
@@ -988,7 +1030,53 @@ static void sq_emit_narrow_store_helper(const char *name, int bits)
     sq_define_if_undefined(name, start);
 }
 
-static void sq_emit_unsigned_cmp_helper(const char *name, int op)
+static void sq_emit_unsigned_compare_body(int op, int diff_reg)
+{
+    sq_copy_raw(SQ_REG(5), SQ_REG(0));
+    sq_emit_extract_bit(5, 31, 2);
+    sq_copy_raw(SQ_REG(6), SQ_REG(1));
+    sq_emit_extract_bit(6, 31, 3);
+    sq_emit_compare(TOK_NE, 2, 3);
+
+    {
+        int same = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        int diff = sq_jmp_chain(0);
+        int done;
+
+        gsym(same);
+        sq_emit_compare(op, 0, 1);
+        done = sq_jmp_chain(0);
+
+        gsym(diff);
+        sq_copy_raw(SQ_CMP_VALUE, SQ_REG(diff_reg));
+        gsym(done);
+    }
+}
+
+static void sq_emit_signed_compare_body(int op, int diff_reg)
+{
+    sq_copy_raw(SQ_REG(5), SQ_REG(0));
+    sq_emit_extract_bit(5, 31, 2);
+    sq_copy_raw(SQ_REG(6), SQ_REG(1));
+    sq_emit_extract_bit(6, 31, 3);
+    sq_emit_compare(TOK_NE, 2, 3);
+
+    {
+        int same = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        int diff = sq_jmp_chain(0);
+        int done;
+
+        gsym(same);
+        sq_emit_compare(op, 0, 1);
+        done = sq_jmp_chain(0);
+
+        gsym(diff);
+        sq_copy_raw(SQ_CMP_VALUE, SQ_REG(diff_reg));
+        gsym(done);
+    }
+}
+
+static void sq_emit_signed_cmp_helper(const char *name, int op, int diff_reg)
 {
     int start = ind;
 
@@ -997,12 +1085,67 @@ static void sq_emit_unsigned_cmp_helper(const char *name, int op)
     sq_emit_save_regs();
     sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
     sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
-    sq_emit_add_pow_to_reg(0, 31);
-    sq_emit_add_pow_to_reg(1, 31);
-    sq_emit_compare(op, 0, 1);
-    sq_copy_raw(SQ_TMP20, SQ_CMP_VALUE);
+    sq_emit_signed_compare_body(op, diff_reg);
     sq_emit_restore_regs();
-    sq_copy_raw(SQ_REG(0), SQ_TMP20);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_unsigned_cmp_helper(const char *name, int op, int diff_reg)
+{
+    int start = ind;
+
+    if (!sq_helper_needed(name))
+        return;
+    sq_emit_save_regs();
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_emit_unsigned_compare_body(op, diff_reg);
+    sq_emit_restore_regs();
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_eq_helper_body(int invert)
+{
+    int same;
+    int diff;
+    int done;
+
+    sq_copy_raw(SQ_REG(5), SQ_REG(0));
+    sq_emit_extract_bit(5, 31, 2);
+    sq_copy_raw(SQ_REG(6), SQ_REG(1));
+    sq_emit_extract_bit(6, 31, 3);
+    sq_emit_compare(TOK_NE, 2, 3);
+    same = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+    diff = sq_jmp_chain(0);
+
+    gsym(same);
+    sq_emit_eq(0, 1);
+    done = sq_jmp_chain(0);
+
+    gsym(diff);
+    sq_zero(SQ_CMP_VALUE);
+    gsym(done);
+
+    if (invert) {
+        sq_copy_raw(SQ_TMP6, SQ_CMP_VALUE);
+        sq_set_one();
+        sq_sub(SQ_CMP_VALUE, SQ_TMP6);
+    }
+}
+
+static void sq_emit_eq_helper(const char *name, int invert)
+{
+    int start = ind;
+
+    if (!sq_helper_needed(name))
+        return;
+    sq_emit_save_regs();
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_emit_eq_helper_body(invert);
+    sq_emit_restore_regs();
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined(name, start);
 }
@@ -1461,14 +1604,19 @@ ST_FUNC void gen_opi(int op)
         return;
     case TOK_EQ:
     case TOK_NE:
+        sq_call_compare_helper(op == TOK_EQ ? "__sq_eq" : "__sq_ne", op);
+        return;
     case TOK_LT:
+        sq_call_compare_helper("__sq_slt", op);
+        return;
     case TOK_LE:
+        sq_call_compare_helper("__sq_sle", op);
+        return;
     case TOK_GT:
+        sq_call_compare_helper("__sq_sgt", op);
+        return;
     case TOK_GE:
-        sq_emit_compare(op, left, right);
-        vtop--;
-        vset_VT_CMP(op);
-        sq_last_cmp = op;
+        sq_call_compare_helper("__sq_sge", op);
         return;
     case TOK_ULT:
         sq_call_compare_helper("__sq_ult", op);
@@ -1959,11 +2107,17 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_narrow_store_helper("__sq_st8", 8);
     sq_emit_narrow_store_helper("__sq_st16", 16);
     sq_debug("narrow-memory helpers emitted");
-    sq_emit_unsigned_cmp_helper("__sq_ult", TOK_LT);
-    sq_emit_unsigned_cmp_helper("__sq_ule", TOK_LE);
-    sq_emit_unsigned_cmp_helper("__sq_ugt", TOK_GT);
-    sq_emit_unsigned_cmp_helper("__sq_uge", TOK_GE);
-    sq_debug("unsigned comparison helpers emitted");
+    sq_emit_signed_cmp_helper("__sq_slt", TOK_LT, 2);
+    sq_emit_signed_cmp_helper("__sq_sle", TOK_LE, 2);
+    sq_emit_signed_cmp_helper("__sq_sgt", TOK_GT, 3);
+    sq_emit_signed_cmp_helper("__sq_sge", TOK_GE, 3);
+    sq_emit_unsigned_cmp_helper("__sq_ult", TOK_LT, 3);
+    sq_emit_unsigned_cmp_helper("__sq_ule", TOK_LE, 3);
+    sq_emit_unsigned_cmp_helper("__sq_ugt", TOK_GT, 2);
+    sq_emit_unsigned_cmp_helper("__sq_uge", TOK_GE, 2);
+    sq_emit_eq_helper("__sq_eq", 0);
+    sq_emit_eq_helper("__sq_ne", 1);
+    sq_debug("comparison helpers emitted");
     memset(&main_sym, 0, sizeof(main_sym));
     main_sym.c = main_index;
     main_sym.type.t = VT_FUNC;
