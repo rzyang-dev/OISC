@@ -86,9 +86,10 @@ Forth 和 runtime 优化的实际收益。
 `make sanitize-test` 用 ASan/UBSan 构建独立模拟器并跑完整测试入口。它不进入
 默认 `make test`，适合夜间或修改加载器、banked 调度器后的深度检查。
 
-`C4_SOURCE=/path/to/c4.c make c4-smoke` 会离线适配并运行 GPL-2.0 的小型 C
-解释器 c4。源码不进入仓库；当前 32 位适配版本可解释 `return 42`，耗时约
-62 亿步。`make c4-self` 进一步让目标上的 c4 编译原始 `c4.c` 自身，当前约
+`make c4-fetch && make c4-smoke` 会显式获取、离线适配并运行 GPL-2.0 的小型
+C 解释器 c4；源码不进入仓库，也可以继续用 `C4_SOURCE=/path/to/c4.c`
+指定本地副本。当前 32 位适配版本可解释 `return 42`，耗时约 62 亿步。
+`make c4-self` 进一步让目标上的 c4 编译原始 `c4.c` 自身，当前约
 75 亿步。`make c4-bootstrap` 更让 c4 编译自身、再由编译出的 c4 处理第二个
 `return 42` 程序，当前约 130 亿步。细节和许可证说明见
 [docs/c4.md](docs/c4.md)。

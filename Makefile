@@ -7,11 +7,12 @@ TCC_BIN := $(TCC_BUILD)/subleq-tcc
 SQVM := $(BUILD)/sqvm
 SAN_SQVM := $(BUILD)/sqvm-sanitize
 RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
+C4_SOURCE ?= $(BUILD)/c4.c
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
 .PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
-	c4-smoke c4-self c4-bootstrap clean tcc runtime vm
+	c4-fetch c4-smoke c4-self c4-bootstrap clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -67,6 +68,9 @@ bench: all
 
 sanitize-test: all $(SAN_SQVM)
 	SQVM=$(SAN_SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
+
+c4-fetch:
+	sh $(ROOT)/tests/fetch_c4.sh "$(C4_SOURCE)"
 
 streamed-tcc-test: all
 	TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
