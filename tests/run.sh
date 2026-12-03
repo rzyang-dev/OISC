@@ -90,6 +90,20 @@ if [ "$return42_size" -ge 65536 ]; then
     exit 1
 fi
 echo "ok   lazy-runtime"
+"$SQVM" wrap-streamed "$tmp/return42.slexe" \
+    -o "$tmp/return42_streamed.slexe"
+set +e
+"$SQVM" run "$tmp/return42_streamed.slexe" --stats \
+    >"$tmp/return42_streamed.out" 2>"$tmp/return42_streamed.err"
+return42_streamed_rc=$?
+set -e
+if [ "$return42_streamed_rc" -ne 42 ] ||
+   ! grep -F -q "steps=160" "$tmp/return42_streamed.err"; then
+    echo "FAIL streamed-flat-compat: expected exit 42 and steps=160" >&2
+    cat "$tmp/return42_streamed.err" >&2
+    exit 1
+fi
+echo "ok   streamed-flat-compat"
 set +e
 "$SQVM" run "$tmp/return42.slexe" --stats >"$tmp/stats.out" 2>"$tmp/stats.err"
 stats_rc=$?

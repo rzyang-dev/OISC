@@ -123,6 +123,7 @@ static void usage(FILE *out)
 {
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
+        "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
@@ -2553,6 +2554,38 @@ static void disasm_streamed(const struct image *img)
     free_streamed_image(&streamed);
 }
 
+static struct image wrap_flat_as_streamed(const struct image *flat)
+{
+    struct image out;
+    uint64_t wrapped_size;
+    uint8_t *p;
+
+    if (flat->header.model != SQ_MODEL_FLAT)
+        die("wrap-streamed input must be a flat image");
+    if (flat->header.image_size > flat->header.memory_size ||
+        flat->header.memory_size > UINT32_C(0x01000000))
+        die("flat image does not fit the unified zero bank");
+    wrapped_size = 20u + streamed_padded_size(flat->header.memory_size);
+    if (wrapped_size > UINT32_MAX)
+        die("wrapped image is too large");
+    p = xmalloc((size_t)wrapped_size);
+    memset(p, 0, (size_t)wrapped_size);
+    sq_write32(p, 1);
+    sq_write32(p + 4, 1);
+    sq_write32(p + 8, flat->header.memory_size);
+    sq_write32(p + 12, flat->header.entry);
+    sq_write32(p + 16, SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
+    memcpy(p + 20, flat->data, flat->header.image_size);
+
+    memset(&out, 0, sizeof(out));
+    memcpy(out.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
+    out.header.version = SQ_VERSION;
+    out.header.model = SQ_MODEL_STREAMED;
+    out.header.image_size = (uint32_t)wrapped_size;
+    out.data = p;
+    return out;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -2579,6 +2612,31 @@ int main(int argc, char **argv)
         img = assemble_source(input);
         write_image(output, &img);
         free(img.data);
+        return 0;
+    }
+    if (strcmp(argv[1], "wrap-streamed") == 0) {
+        const char *input;
+        const char *output = NULL;
+        struct image flat;
+        struct image wrapped;
+        if (argc < 3) {
+            usage(stderr);
+            return 2;
+        }
+        input = argv[2];
+        for (int i = 3; i < argc; i++) {
+            if (strcmp(argv[i], "-o") == 0 && i + 1 < argc)
+                output = argv[++i];
+            else
+                die("unknown option '%s'", argv[i]);
+        }
+        if (!output)
+            die("wrap-streamed needs -o OUTPUT");
+        flat = read_image(input);
+        wrapped = wrap_flat_as_streamed(&flat);
+        write_image(output, &wrapped);
+        free(flat.data);
+        free(wrapped.data);
         return 0;
     }
     if (strcmp(argv[1], "run") == 0) {

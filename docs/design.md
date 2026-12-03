@@ -167,6 +167,8 @@ helper 先单独处理 bit 31 的符号位，再对 bit 30 到 0：
 - 一般除法的成本固定为 32 轮，不再随商的大小增长
 - 长除法核心只生成一份私有 `__sq_internal_udivmod_v1`，四个公开除法 helper
   共享它，商余通过保留槽返回
+- 32 轮中的无符号比较调用私有 `__sq_internal_uge_v1`，避免把完整比较体
+  内联 32 次造成镜像膨胀
 - 除法内部使用的右移符号是 `__sq_internal_shr_v1`，不与可覆盖的公开
   `__sq_shr` 混用
 
@@ -412,6 +414,11 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `streamed_mp_three.sq` 用三个独立代码 bank 组成 producer/transform/consumer
 流水线，验证编号轮转和连续 mailbox 传递，固定为 8 步。
 
+`sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
+bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
+包装后执行，退出码和 160 步都与 flat 版本一致。这是后续 bank-aware TCC
+ABI 之前的单 stream 兼容检查。
+
 汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
 对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。
 `streamed_permissions.sq` 验证只读数据 bank，`streamed_write_ro.sq` 验证
@@ -525,10 +532,10 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 | --- | ---: | ---: |
 | return42 | 2040 | 160 |
 | bitwise-high | 126004 | 15398 |
-| sort-heap | 706636 | 37323 |
-| qsort | 699832 | 1143218 |
-| Forth smoke | 1272636 | 28266161 |
-| Forth advanced | 1272636 | 39115563 |
+| sort-heap | 635400 | 40335 |
+| qsort | 628596 | 1146230 |
+| Forth smoke | 1201400 | 28320389 |
+| Forth advanced | 1201400 | 39199899 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。

@@ -192,6 +192,9 @@ deadlock；`streamed_mp_backpressure.sq` 验证槽满阻塞，
 逐 bank 权限可以用 `.perm BANK rwx|ro` 等语法声明；该模型不会改写
 model 0/1/2 的既有语义。
 
+`sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
+用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。
+
 现有 banked 模型为什么还不是可直接承载 TinyCC 的多流目标、如何以新 model
 逐步加入统一字节 bank，以及三条按风险排序的实验，见
 [docs/multi-stream.md](docs/multi-stream.md)。
