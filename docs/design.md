@@ -161,7 +161,8 @@ helper 先单独处理 bit 31 的符号位，再对 bit 30 到 0：
   误判为非法或负数
 - 商的符号是操作数符号异或
 - 余数符号跟随被除数
-- 除数为 1 时直接返回被除数，避免 `INT_MIN / 1` 退化为 21 亿次重复减法
+- 除数幅值为 1 时直接返回被除数，幅值为 2 时用右移和差值求商余，
+  避免 `INT_MIN / 1`、`INT_MIN / 2` 退化为十亿级重复减法
 
 当前实现不保证 `INT_MIN / -1` 等溢出未定义行为。
 
@@ -343,6 +344,8 @@ flat 模型是学术上最常见的单内存空间。banked 模型是额外的�
 
 legacy `SQ_MODEL_BANKED` 只描述 code/data bank 数量、大小和内容；
 `SQ_MODEL_BANKED_MP` 使用独立 model 编号和 trailer 增加逐 bank 权限与调度元数据。
+`SQ_MODEL_STREAMED` 则把每个 bank 改成统一字节空间：取指、读写和自修改都走
+同一套 `(bank << 24) | byte_offset` 地址。
 
 ### Banked 多 PC
 
@@ -374,6 +377,17 @@ b = 0xff000000 | target_core    send value at a to target
 数据 bank 权限按 `R/W` 检查，code bank 权限按 `X` 检查；model 1 行为不变。
 加载测试还覆盖截断 bank、core_count=0、非法入口、非法 code 权限和 trailer
 尾随字节，run 与 disasm 使用相同的边界检查。
+
+### Streamed 单流原型
+
+model 3 的 payload 顺序为 bank 数量、stream 数量、逐 bank 字节大小、入口 PC、
+逐 bank `R/W/X` 权限和按 4 字节填充的 bank 内容。当前只接受一个 stream。
+地址的高 8 位选择 bank，低 24 位是字节偏移；一个 32 位词允许非对齐访问。
+
+`tests/samples/streamed_basic.sq` 从 bank 0 执行，在 bank 1 的两个非对齐地址
+读写并返回 42。`tests/samples/streamed_selfmod.sq` 在执行中改写下一条指令的
+`b` 操作数，再读取结果并返回 42。两项都固定检查 retired steps，防止加载器
+或调度语义悄然变化。
 
 ## 小型 Forth 工作负载
 

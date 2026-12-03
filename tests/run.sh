@@ -518,6 +518,43 @@ for banked_case in cross bounds short; do
     echo "ok   banked-$banked_case"
 done
 
+for streamed_case in basic selfmod; do
+    "$SQVM" asm "$ROOT/tests/samples/streamed_$streamed_case.sq" \
+        -o "$tmp/streamed_$streamed_case.slexe"
+    set +e
+    "$SQVM" run "$tmp/streamed_$streamed_case.slexe" --stats \
+        >"$tmp/streamed_$streamed_case.out" \
+        2>"$tmp/streamed_$streamed_case.err"
+    streamed_rc=$?
+    set -e
+    if [ "$streamed_rc" -ne 42 ]; then
+        echo "FAIL streamed-$streamed_case: expected exit 42, got $streamed_rc" >&2
+        cat "$tmp/streamed_$streamed_case.err" >&2
+        exit 1
+    fi
+    if [ "$streamed_case" = basic ] &&
+       ! grep -F -q "steps=2" "$tmp/streamed_$streamed_case.err"; then
+        echo "FAIL streamed-basic: expected steps=2" >&2
+        cat "$tmp/streamed_$streamed_case.err" >&2
+        exit 1
+    fi
+    if [ "$streamed_case" = selfmod ] &&
+       ! grep -F -q "steps=3" "$tmp/streamed_$streamed_case.err"; then
+        echo "FAIL streamed-selfmod: expected steps=3" >&2
+        cat "$tmp/streamed_$streamed_case.err" >&2
+        exit 1
+    fi
+    echo "ok   streamed-$streamed_case"
+done
+
+"$SQVM" disasm "$tmp/streamed_basic.slexe" >"$tmp/streamed_basic.dis"
+if ! grep -F -q "stream 0 pc=00:000000" "$tmp/streamed_basic.dis" ||
+   ! grep -F -q "bank 01 size=64 perms=rwx" "$tmp/streamed_basic.dis"; then
+    echo "FAIL streamed-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-disasm"
+
 "$SQVM" asm "$ROOT/tests/samples/banked_pc_oob.sq" \
     -o "$tmp/banked_pc_oob.slexe"
 check_fail banked-pc-oob 1 "banked pc out of range" \
