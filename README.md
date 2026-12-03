@@ -234,6 +234,10 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 `stream_mailbox_fifo_channel.c` 分别验证 channel 0 与 channel 3 的保序接收。
 `stream_mailbox_three.c` 让三个 stream 组成 `0->1->2->0` 环，每条边都有
 独立的有向队列。
+`wrap-streamed --shared SIZE` 会附加一个共享数据 bank；
+`oisc_shared_base()` / `oisc_shared_size()` 让 C 程序取得普通指针和长度。
+`stream_shared.c` 让 writer 写两个 32 位字，经 mailbox barrier 后由 reader
+验证，而两边的代码、栈和本地数据仍保持私有。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

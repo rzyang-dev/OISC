@@ -9,6 +9,8 @@ int oisc_send(int value, int target);
 int oisc_recv(int source);
 int oisc_send_channel(int value, int target, int channel);
 int oisc_recv_channel(int source, int channel);
+void *oisc_shared_base(void);
+int oisc_shared_size(void);
 void oisc_halt(void);
 
 unsigned oisc_strlen(const char *s);

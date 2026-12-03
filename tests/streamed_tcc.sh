@@ -278,6 +278,34 @@ fi
 echo "ok   streamed-tcc-mailbox-three"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_shared.c" -o "$tmp/stream_shared.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_shared.slexe" \
+    -o "$tmp/stream_shared2.slexe" --streams 2 --context 0 --shared 4096
+"$SQVM" disasm "$tmp/stream_shared2.slexe" \
+    >"$tmp/stream_shared.dis"
+if ! grep -F -q "shared bank=3 size=4096" "$tmp/stream_shared.dis"; then
+    echo "FAIL streamed-tcc-shared: missing shared bank" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_shared2.slexe" --max-steps 1000000 --stats \
+    >"$tmp/stream_shared.out" 2>"$tmp/stream_shared.err"
+stream_shared_rc=$?
+set -e
+if [ "$stream_shared_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_shared.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared.err"; then
+    echo "FAIL streamed-tcc-shared" >&2
+    cat "$tmp/stream_shared.out" >&2
+    cat "$tmp/stream_shared.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 "$SQVM" wrap-streamed "$tmp/argv_sum.slexe" -o "$tmp/argv_sum2.slexe" \
     --streams 2 --context 0

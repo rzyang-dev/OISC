@@ -17,6 +17,8 @@
 #define SQ_IO_OUTPUT UINT32_C(0xffffffff)
 #define SQ_IO_EXIT   UINT32_C(0xfffffffe)
 #define SQ_STREAM_ID UINT32_C(0xfffffff0)
+#define SQ_SHARED_BASE UINT32_C(0xffffffd0)
+#define SQ_SHARED_SIZE UINT32_C(0xffffffd1)
 
 #define SQ_PERM_READ  UINT32_C(0x00000001)
 #define SQ_PERM_WRITE UINT32_C(0x00000002)

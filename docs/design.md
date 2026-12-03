@@ -458,6 +458,13 @@ helper 的补丁路径、成功返回和 channel 指令按这个顺序分开布�
 `stream_mailbox_fifo_channel.c` 分别验证 channel 0 和 channel 3。
 `stream_mailbox_three.c` 把同一 ABI 扩到三个 stream 的 `0->1->2->0`
 环，验证不同有向流对不会共用消息槽。
+`wrap-streamed --shared SIZE` 在 local banks 后附加一个大小独立的共享
+数据 bank，扩展 trailer 记录 shared bank 编号。VM 保留端口
+`0xffffffd0`/`0xffffffd1` 返回 `SQ_ADDR(shared_bank,0)` 和字节长度；
+TinyCC helper 暴露 `oisc_shared_base()` 与 `oisc_shared_size()`。
+`stream_shared.c` 的 writer 写两个 32 位字后发送 barrier 令牌，reader
+收到令牌后读取共享数组并返回 42。共享 bank 是普通地址空间的一部分，
+因此 TCC 的现有指针、非对齐字访问和间接读写路径都可直接使用。
 
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`

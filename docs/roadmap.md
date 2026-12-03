@@ -36,22 +36,21 @@
 
 ## 推荐方向
 
-### 1. 共享数据 bank 的 C ABI
+### 1. 共享数据 bank 的 C ABI（最小版本已实现）
 
-这是当前最高价值的下一步。现有 C stream 之间只能传单个 32 位值；字符串、
-数组和大对象仍无法共享。可以探索一个独立的共享 bank ABI，例如：
+已实现固定大小 shared bank 和最小 ABI：
 
 ```c
 void *oisc_shared_base(void);
 unsigned oisc_shared_size(void);
 ```
 
-配合 mailbox barrier，让一个 stream 写共享数组，另一个 stream 收到令牌后
-读取。这样能验证真正的共享内存可见性，而不是让每个 stream 操作自己那份
-整映像副本。
+`wrap-streamed --shared SIZE` 会创建该 bank。`stream_shared.c` 已用
+mailbox barrier 验证一个 stream 写数组、另一个 stream 读取。
 
-关键难点是 32 位指针如何稳定编码 bank 和 offset。建议只提供少量固定共享
-窗口，不要马上做通用 bank-aware `malloc`。
+下一阶段应继续限制范围：固定共享窗口、不做通用 bank-aware `malloc`。
+可以增加多块共享 bank、所有权/同步约定和共享字符串/结构体测试，但应保持
+32 位 bank-qualified 指针语义简单。
 
 最小验收：
 

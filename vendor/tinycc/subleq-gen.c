@@ -32,6 +32,8 @@
 #define SQ_IO_OUTPUT 0xffffffffu
 #define SQ_IO_EXIT   0xfffffffeu
 #define SQ_STREAM_ID 0xfffffff0u
+#define SQ_SHARED_BASE 0xffffffd0u
+#define SQ_SHARED_SIZE 0xffffffd1u
 #define SQ_MP_BASE   0xff000000u
 #define SQ_MEMORY_SIZE 0x01000000u
 #define SQ_DATA_LIMIT  0x00300000u
@@ -2009,6 +2011,25 @@ static void sq_emit_stream_halt_helper(void)
     sq_define_if_undefined("oisc_halt", start);
 }
 
+static void sq_emit_shared_value_helper(const char *name, uint32_t control)
+{
+    int start = ind;
+
+    if (!sq_helper_needed(name))
+        return;
+    sq_ins(sq_imm(control), sq_imm(SQ_TMP0),
+           sq_code(ind + SQ_INSN_SIZE));
+    sq_copy_raw(SQ_REG(REG_IRET), SQ_TMP0);
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_shared_helpers(void)
+{
+    sq_emit_shared_value_helper("oisc_shared_base", SQ_SHARED_BASE);
+    sq_emit_shared_value_helper("oisc_shared_size", SQ_SHARED_SIZE);
+}
+
 /*
  * The channel instruction sits after the return block. Its following jump
  * returns to that block after either immediate completion or a blocked wakeup,
@@ -2540,6 +2561,8 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_debug("stream id emitted");
     sq_emit_stream_halt_helper();
     sq_debug("stream halt emitted");
+    sq_emit_shared_helpers();
+    sq_debug("shared helpers emitted");
     sq_emit_stream_send_helper();
     sq_emit_stream_recv_helper();
     sq_emit_stream_send_channel_helper();
