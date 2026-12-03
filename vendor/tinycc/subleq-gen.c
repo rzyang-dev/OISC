@@ -1219,7 +1219,8 @@ ST_FUNC int gjmp_cond(int op, int t)
     else if (sq_cond_complement(op) == base)
         want_true = 0;
     else
-        tcc_error("SUBLEQ: incompatible condition");
+        tcc_error("SUBLEQ: incompatible condition; "
+                  "64-bit integer comparisons are unsupported");
 
     sq_copy_raw(SQ_TMP6, SQ_CMP_VALUE);
     if (!want_true)

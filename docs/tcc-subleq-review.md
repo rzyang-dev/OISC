@@ -129,10 +129,9 @@ SUBLEQ 没有可复用的 CPU flags，因此这类请求仍然不能从单个
 vendor/tinycc/tests/tests2/33_ternary_op.c:74: error: SUBLEQ: incompatible condition
 ```
 
-这不是简单三元表达式回归；目标本来就不支持 `long long`。当前问题是错误
-来自条件状态不兼容，而不是清晰的“64 位类型不支持”。建议在
-`gen_opl()` 或进入该路径前显式拒绝 `VT_LLONG` 比较，避免以后把
-“不支持”误认为条件表达式 bug。
+这不是简单三元表达式回归；目标本来就不支持 `long long`。简单 64 位算术
+已经显式报“不支持”，纯比较路径则由 `gjmp_cond()` 明确报告
+“64-bit integer comparisons are unsupported”。
 
 仍需用已支持的 32 位表达式覆盖：
 
