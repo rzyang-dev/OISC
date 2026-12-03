@@ -112,6 +112,7 @@ static int sq_pow_indices[32];
 static Section *sq_pow_symtab;
 
 static int sq_define_if_undefined(const char *name, int offset);
+static int sq_helper_needed(const char *name);
 
 enum {
     SQ_NAMED_MASK8,
@@ -823,6 +824,8 @@ static void sq_emit_bitwise_helper(const char *name, int op)
 {
     int start = ind;
 
+    if (!sq_helper_needed(name))
+        return;
     sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
     sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
     sq_emit_bitwise_body(op);
@@ -864,6 +867,8 @@ static void sq_emit_shift_helper(const char *name, int op)
     int loop;
     int done;
 
+    if (!sq_helper_needed(name))
+        return;
     sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
     sq_copy_raw(SQ_REG(5), SQ_ARG_BASE + SQ_WORD_SIZE);
 
@@ -922,6 +927,8 @@ static void sq_emit_narrow_load_body(int bits, int is_signed)
 static void sq_emit_narrow_load_helper(const char *name, int bits, int is_signed)
 {
     int start = ind;
+    if (!sq_helper_needed(name))
+        return;
     sq_emit_save_regs();
     sq_emit_narrow_load_body(bits, is_signed);
     sq_emit_restore_regs();
@@ -932,11 +939,15 @@ static void sq_emit_narrow_load_helper(const char *name, int bits, int is_signed
 static void sq_emit_narrow_store_helper(const char *name, int bits)
 {
     int start = ind;
-    Sym *mask_lo = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8
-                                                : SQ_NAMED_MASK16);
-    Sym *mask_hi = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8_HI
-                                                : SQ_NAMED_MASK16_HI);
+    Sym *mask_lo;
+    Sym *mask_hi;
 
+    if (!sq_helper_needed(name))
+        return;
+    mask_lo = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8
+                                           : SQ_NAMED_MASK16);
+    mask_hi = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8_HI
+                                           : SQ_NAMED_MASK16_HI);
     sq_emit_save_regs();
     sq_copy_raw(SQ_TMP11, SQ_ARG_BASE);
     sq_load_indirect_to(SQ_REG(0), SQ_TMP11);
@@ -961,6 +972,8 @@ static void sq_emit_unsigned_cmp_helper(const char *name, int op)
 {
     int start = ind;
 
+    if (!sq_helper_needed(name))
+        return;
     sq_emit_save_regs();
     sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
     sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
@@ -1483,6 +1496,17 @@ static int sq_find_symbol(const char *name)
     return find_elf_sym(symtab_section, name);
 }
 
+static int sq_helper_needed(const char *name)
+{
+    int index = sq_find_symbol(name);
+    ElfW(Sym) *sym;
+
+    if (!index)
+        return 0;
+    sym = (ElfW(Sym) *)symtab_section->data + index;
+    return sym->st_shndx == SHN_UNDEF;
+}
+
 static int sq_define_if_undefined(const char *name, int offset)
 {
     int index = sq_find_symbol(name);
@@ -1505,6 +1529,8 @@ static int sq_define_if_undefined(const char *name, int offset)
 static void sq_emit_builtin_putchar(void)
 {
     int start = ind;
+    if (!sq_helper_needed("putchar"))
+        return;
     sq_ins(sq_imm(SQ_ARG_BASE), sq_imm(SQ_IO_OUTPUT),
            sq_code(ind + SQ_INSN_SIZE));
     sq_copy_raw(SQ_REG(REG_IRET), SQ_ARG_BASE);
@@ -1515,6 +1541,8 @@ static void sq_emit_builtin_putchar(void)
 static void sq_emit_builtin_getchar(void)
 {
     int start = ind;
+    if (!sq_helper_needed("getchar"))
+        return;
     sq_ins(sq_imm(SQ_IO_INPUT), sq_imm(SQ_REG(REG_IRET)),
            sq_code(ind + SQ_INSN_SIZE));
     sq_jump_dynamic(SQ_RET_SLOT);
@@ -1524,6 +1552,8 @@ static void sq_emit_builtin_getchar(void)
 static void sq_emit_builtin_exit(void)
 {
     int start = ind;
+    if (!sq_helper_needed("exit"))
+        return;
     sq_ins(sq_imm(SQ_ARG_BASE), sq_imm(SQ_IO_EXIT),
            sq_code(ind + SQ_INSN_SIZE));
     sq_jump_dynamic(SQ_RET_SLOT);
@@ -1536,6 +1566,8 @@ static void sq_emit_mul_helper(void)
     int loop;
     int done;
 
+    if (!sq_helper_needed("__sq_mul"))
+        return;
     sq_zero(SQ_TMP1);
     sq_copy_raw(SQ_TMP2, SQ_ARG_BASE + SQ_WORD_SIZE);
     loop = ind;
@@ -1558,6 +1590,8 @@ static void sq_emit_div_helper(const char *name, int return_remainder)
     int body;
     int done;
 
+    if (!sq_helper_needed(name))
+        return;
     sq_zero(SQ_TMP1);
     sq_copy_raw(SQ_TMP2, SQ_ARG_BASE);
     bad_divisor = sq_branch_le_cell(SQ_ARG_BASE + SQ_WORD_SIZE, 0);

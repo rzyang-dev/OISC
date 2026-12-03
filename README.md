@@ -198,6 +198,7 @@ virtual register r -> REG_BASE + 4*r
 - 多 `.c` 文件在同一次 TCC 调用中编译和链接
 - 独立 `-c` 对象文件之间的函数、分支和内部常量重定位
 - 自动链接由 SUBLEQ 自身编译的 freestanding 运行时
+- 按需生成算术、位运算和窄内存 helper
 - `putchar`、`getchar`、`exit`
 
 ## 已知边界
