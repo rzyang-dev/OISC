@@ -413,6 +413,11 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 由 `tests/forth/text_control_compile.fs` 验证；第三个源使用嵌套分支，确认内层
 `else` 的补丁地址不会覆盖外层控制项。三个执行结果为 `42`、`-7` 与 `42`。
 
+`tests/forth/text_loop_compile.fs` 把同一机制扩展到向后分支：`begin` 记录当前
+词长，`until` 直接回填起点，`while/repeat` 则同时维护前向退出槽和后向回跳。
+四个正负计数器程序验证了 `while/repeat` 与 `until`，结果分别为
+`15`、`-10`、`10` 和 `-6`。
+
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
 这条路径已经具备“目标语言解释目标语言”的雏形，后续可把输入源扩展到 C 子集

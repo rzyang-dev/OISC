@@ -108,6 +108,8 @@ Forth 和 runtime 优化的实际收益。
 `compile-op`、`compile-value`、`code-length` 和 `patch-code` 把控制流回填也
 交给目标侧 Forth；`tests/forth/text_control_compile.fs` 从带符号数字的文本源
 编译 `if/else/then`，并验证嵌套分支，分别执行并得到 `42`、`-7` 和 `42`。
+`tests/forth/text_loop_compile.fs` 继续编译 `while/repeat` 与 `until`，同时
+覆盖正、负计数器，结果分别为 `15`、`-10`、`10` 和 `-6`。
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
