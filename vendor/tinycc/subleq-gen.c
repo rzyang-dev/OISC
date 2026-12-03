@@ -597,6 +597,21 @@ static void sq_call_binary_helper(const char *name)
     vtop->sym = NULL;
 }
 
+static void sq_call_compare_helper(const char *name, int op)
+{
+    Sym *helper;
+
+    save_regs(2);
+    sq_store_raw(SQ_ARG_BASE, SQ_REG(vtop[-1].r));
+    sq_store_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_REG(vtop[0].r));
+    helper = external_global_sym(tok_alloc_const(name), &func_old_type);
+    sq_emit_call_sym(helper, 0);
+    sq_copy_raw(SQ_CMP_VALUE, SQ_REG(0));
+    vtop--;
+    vset_VT_CMP(op);
+    sq_last_cmp = op;
+}
+
 static int sq_cond_complement(int op)
 {
     switch (op) {
@@ -763,6 +778,16 @@ static void sq_emit_add_pow_if_cmp(int result_reg, int bit)
     gsym(skip);
 }
 
+static void sq_emit_add_pow_to_reg(int reg, int bit)
+{
+    Sym *pow = sq_get_pow(bit);
+
+    sq_zero(SQ_TMP0);
+    sq_ins(sq_sym(pow, 0), sq_imm(SQ_TMP0),
+           sq_code(ind + SQ_INSN_SIZE));
+    sq_sub(SQ_REG(reg), SQ_TMP0);
+}
+
 static void sq_emit_bitwise_body(int op)
 {
     int bit;
@@ -925,6 +950,23 @@ static void sq_emit_narrow_store_helper(const char *name, int bits)
     sq_store_indirect_from(SQ_TMP11, SQ_REG(0));
 
     sq_emit_restore_regs();
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_unsigned_cmp_helper(const char *name, int op)
+{
+    int start = ind;
+
+    sq_emit_save_regs();
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_emit_add_pow_to_reg(0, 31);
+    sq_emit_add_pow_to_reg(1, 31);
+    sq_emit_compare(op, 0, 1);
+    sq_copy_raw(SQ_TMP20, SQ_CMP_VALUE);
+    sq_emit_restore_regs();
+    sq_copy_raw(SQ_REG(0), SQ_TMP20);
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined(name, start);
 }
@@ -1319,14 +1361,22 @@ ST_FUNC void gen_opi(int op)
     case TOK_LE:
     case TOK_GT:
     case TOK_GE:
-    case TOK_ULT:
-    case TOK_ULE:
-    case TOK_UGT:
-    case TOK_UGE:
         sq_emit_compare(op, left, right);
         vtop--;
         vset_VT_CMP(op);
         sq_last_cmp = op;
+        return;
+    case TOK_ULT:
+        sq_call_compare_helper("__sq_ult", op);
+        return;
+    case TOK_ULE:
+        sq_call_compare_helper("__sq_ule", op);
+        return;
+    case TOK_UGT:
+        sq_call_compare_helper("__sq_ugt", op);
+        return;
+    case TOK_UGE:
+        sq_call_compare_helper("__sq_uge", op);
         return;
     case '&':
         sq_call_binary_helper("__sq_and");
@@ -1624,6 +1674,11 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_narrow_store_helper("__sq_st8", 8);
     sq_emit_narrow_store_helper("__sq_st16", 16);
     sq_debug("narrow-memory helpers emitted");
+    sq_emit_unsigned_cmp_helper("__sq_ult", TOK_LT);
+    sq_emit_unsigned_cmp_helper("__sq_ule", TOK_LE);
+    sq_emit_unsigned_cmp_helper("__sq_ugt", TOK_GT);
+    sq_emit_unsigned_cmp_helper("__sq_uge", TOK_GE);
+    sq_debug("unsigned comparison helpers emitted");
     memset(&main_sym, 0, sizeof(main_sym));
     main_sym.c = main_index;
     main_sym.type.t = VT_FUNC;
