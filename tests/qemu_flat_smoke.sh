@@ -67,6 +67,13 @@ if ! grep -F -q "abc" "$tmp/input_echo.out"; then
     cat "$tmp/input_echo.out" >&2
     exit 1
 fi
+run_case printf "$ROOT/tests/cases/printf.c" 0 ""
+if ! grep -F -q "n=-42 u=42 x=0000002a c=A s=hi %" \
+    "$tmp/printf.out"; then
+    echo "FAIL qemu-flat-printf" >&2
+    cat "$tmp/printf.out" >&2
+    exit 1
+fi
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
@@ -84,5 +91,6 @@ if [ "$argv_rc" -ne 42 ] ||
 fi
 
 cat "$tmp/return42.out" "$tmp/narrow_unaligned.out"
-cat "$tmp/qsort.out" "$tmp/input_echo.out" "$tmp/argv_sum.out"
+cat "$tmp/qsort.out" "$tmp/input_echo.out" "$tmp/printf.out" \
+    "$tmp/argv_sum.out"
 echo "ok   qemu-flat-smoke"

@@ -126,6 +126,7 @@ make qemu-flat-smoke
 | `narrow_unaligned` | `exit=2a` |
 | `qsort` | `exit=8d` |
 | `input_echo` | UART 回显 `abc`，`exit=00` |
+| `printf` | 完整 runtime 格式化输出，`exit=00` |
 | `argv_sum 20 22` | `exit=2a` |
 
 这不是 QEMU 自定义 OISC 前端，也不是 model 3 调度器；它的价值是用第二个

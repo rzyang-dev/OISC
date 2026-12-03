@@ -276,7 +276,7 @@ TCC 程序并检查双方推进与队列高水位；ack 容量下界取 item 数
 见 [docs/roadmap.md](docs/roadmap.md)。
 flat 映像还可在 QEMU RISC-V `virt` 上通过独立 freestanding 解释器运行：
 `make qemu-flat-smoke` 覆盖 return42、非对齐访问、qsort、UART 输入输出和
-`argc/argv`。
+`argc/argv`，以及完整 runtime `printf` 输出。
 这是交叉执行后端，不是 QEMU TCG OISC target；细节见
 [docs/qemu.md](docs/qemu.md)。
 
