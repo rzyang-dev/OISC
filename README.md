@@ -83,7 +83,7 @@ Forth 和 runtime 优化的实际收益。
 [apps/forth/oisc-forth.c](apps/forth/oisc-forth.c) 是一个约 680 行的自包含 Forth
 解释器，由 SUBLEQ 后端直接编译。它支持整数栈、冒号定义、`if/else/then`、
 `begin/until/again`、`while/repeat`、`recurse`、`'`/`execute`、
-`here/allot/,`、变量、常量、内存访问和基础 I/O：
+`here/allot/,`、`&/|/^`、变量、常量、内存访问和基础 I/O：
 
 ```sh
 build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \

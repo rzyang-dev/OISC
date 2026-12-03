@@ -21,6 +21,9 @@ enum {
     P_MUL,
     P_DIV,
     P_MOD,
+    P_AND,
+    P_OR,
+    P_XOR,
     P_NEGATE,
     P_ABS,
     P_NOT,
@@ -82,7 +85,7 @@ static int cell_count;
 static void run_word(int start);
 
 static const char *const primitive_names[] = {
-    "+", "-", "*", "/", "%",
+    "+", "-", "*", "/", "%", "&", "|", "^",
     "negate", "abs", "not",
     "dup", "drop", "swap", "over", "rot",
     "nip", "tuck", "2dup", "2drop",
@@ -95,7 +98,7 @@ static const char *const primitive_names[] = {
 };
 
 static const int primitive_ops[] = {
-    P_ADD, P_SUB, P_MUL, P_DIV, P_MOD,
+    P_ADD, P_SUB, P_MUL, P_DIV, P_MOD, P_AND, P_OR, P_XOR,
     P_NEGATE, P_ABS, P_NOT,
     P_DUP, P_DROP, P_SWAP, P_OVER, P_ROT,
     P_NIP, P_TUCK, P_2DUP, P_2DROP,
@@ -310,6 +313,21 @@ static void execute_primitive(int op)
         if (b == 0)
             fail("division by zero");
         push(a % b);
+        return;
+    case P_AND:
+        b = pop();
+        a = pop();
+        push(a & b);
+        return;
+    case P_OR:
+        b = pop();
+        a = pop();
+        push(a | b);
+        return;
+    case P_XOR:
+        b = pop();
+        a = pop();
+        push(a ^ b);
         return;
     case P_NEGATE:
         push(-pop());

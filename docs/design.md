@@ -350,7 +350,7 @@ b = 0xff000000 | target_core    send value at a to target
 - 名称字典、冒号定义和嵌套调用
 - `if/else/then`、`begin/until/again` 和 `while/repeat` 的分支回填
 - `recurse`、`'` 与 `execute` 执行 token
-- 变量、常量、`@ ! c@ c!`
+- `& | ^`、变量、常量、`@ ! c@ c!`
 - `here allot , cells cell+` 数据空间操作
 - 数字输出、字符输出、键盘输入和字典列举
 
@@ -358,6 +358,14 @@ b = 0xff000000 | target_core    send value at a to target
 `tests/forth/smoke.fs` 和 `advanced.fs` 用目标上的 Forth 自身执行定义、条件、
 多种循环、递归、执行 token 和内存分配。这为后续用 Forth 编写编译器并形成
 自举闭环提供了固定工作负载和性能基线。
+
+`tests/forth/threaded.fs` 用 `here ,` 构造执行 token 数组，再通过 `execute`
+和循环解释该数组。它验证的是目标上的 threaded-code 执行路径，而不是 C 外层
+解释器直接调用固定函数。
+
+`tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
+表达式求值，能计算 `12+3*4-5`。这条路径已经具备“目标语言解释目标语言”的雏形，
+后续可把输入源扩展到 C 子集或另一门小型语言。
 
 ## 差分表达式测试
 

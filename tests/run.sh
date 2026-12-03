@@ -320,6 +320,22 @@ if ! diff -u "$ROOT/tests/forth/advanced.expect" "$tmp/forth-advanced.out" >/dev
     exit 1
 fi
 echo "ok   forth-advanced"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 200000000 \
+    <"$ROOT/tests/forth/threaded.fs" >"$tmp/forth-threaded.out"
+if ! diff -u "$ROOT/tests/forth/threaded.expect" "$tmp/forth-threaded.out" >/dev/null; then
+    echo "FAIL forth-threaded" >&2
+    diff -u "$ROOT/tests/forth/threaded.expect" "$tmp/forth-threaded.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-threaded"
+"$SQVM" run "$tmp/oisc-forth.slexe" --max-steps 200000000 \
+    <"$ROOT/tests/forth/expression.fs" >"$tmp/forth-expression.out"
+if ! diff -u "$ROOT/tests/forth/expression.expect" "$tmp/forth-expression.out" >/dev/null; then
+    echo "FAIL forth-expression" >&2
+    diff -u "$ROOT/tests/forth/expression.expect" "$tmp/forth-expression.out" >&2 || true
+    exit 1
+fi
+echo "ok   forth-expression"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"
