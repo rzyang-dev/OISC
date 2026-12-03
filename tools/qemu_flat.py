@@ -10,6 +10,9 @@ import tempfile
 MAGIC = b"SUBLEQ1\x00"
 MODEL_FLAT = 0
 MAX_MEMORY = 16 * 1024 * 1024
+ABI_ARGC = 0x00800000
+ABI_ARGV = 0x00800004
+COMMAND_LINE_BASE = 0x00B00000
 
 
 def read_flat_image(path):
@@ -28,24 +31,35 @@ def read_flat_image(path):
     return entry, memory_size, data[40:]
 
 
-def byte_lines(payload):
-    lines = []
-    for offset in range(0, len(payload), 16):
-        chunk = payload[offset:offset + 16]
-        lines.append("    .byte " + ", ".join(
-            f"0x{value:02x}" for value in chunk
-        ))
-    return "\n".join(lines)
+def initialize_memory(memory_size, payload, argv):
+    memory = bytearray(memory_size)
+    memory[:len(payload)] = payload
+    argc = len(argv)
+    cursor = COMMAND_LINE_BASE + (argc + 1) * 4
+    if ABI_ARGV + 4 > memory_size or cursor > memory_size:
+        raise SystemExit("qemu-flat: argument area does not fit in memory")
+    for index, value in enumerate(argv):
+        encoded = value.encode() + b"\0"
+        if cursor + len(encoded) > memory_size:
+            raise SystemExit("qemu-flat: command line does not fit in memory")
+        memory[cursor:cursor + len(encoded)] = encoded
+        struct.pack_into(
+            "<I", memory, COMMAND_LINE_BASE + index * 4, cursor
+        )
+        cursor = (cursor + len(encoded) + 3) & ~3
+    struct.pack_into("<I", memory, COMMAND_LINE_BASE + argc * 4, 0)
+    struct.pack_into("<I", memory, ABI_ARGC, argc)
+    struct.pack_into("<I", memory, ABI_ARGV, COMMAND_LINE_BASE)
+    return memory
 
 
-def build_source(entry, memory_size, payload):
+def build_source(entry, memory_file):
     template = pathlib.Path(__file__).with_name(
         "qemu_flat_runtime.S.in"
     ).read_text()
     return (
         template.replace("@ENTRY@", f"0x{entry:08x}")
-        .replace("@MEMORY_SIZE@", str(memory_size))
-        .replace("@IMAGE_DATA@", byte_lines(payload))
+        .replace("@MEMORY_FILE@", str(memory_file))
     )
 
 
@@ -57,10 +71,12 @@ def main():
     parser.add_argument("--qemu", default="qemu-system-riscv32")
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--stdin")
+    parser.add_argument("--arg", action="append", default=[])
     args = parser.parse_args()
 
     entry, memory_size, payload = read_flat_image(args.image)
-    source = build_source(entry, memory_size, payload)
+    argv = [str(pathlib.Path(args.image))] + args.arg
+    memory = initialize_memory(memory_size, payload, argv)
     stdin_data = None
     if args.stdin:
         stdin_data = pathlib.Path(args.stdin).read_bytes()
@@ -68,8 +84,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oisc-qemu-flat-") as temp:
         temp = pathlib.Path(temp)
         assembly = temp / "runtime.S"
+        memory_file = temp / "memory.bin"
         obj = temp / "runtime.o"
         binary = temp / "runtime.bin"
+        memory_file.write_bytes(memory)
+        source = build_source(entry, memory_file)
         assembly.write_text(source)
         subprocess.run(
             [

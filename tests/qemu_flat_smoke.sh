@@ -68,6 +68,21 @@ if ! grep -F -q "abc" "$tmp/input_echo.out"; then
     exit 1
 fi
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
+set +e
+python3 "$ROOT/tools/qemu_flat.py" "$tmp/argv_sum.slexe" \
+    --qemu "$QEMU" --llvm-mc "$LLVM_MC" --objcopy "$LLVM_OBJCOPY" \
+    --arg 20 --arg 22 >"$tmp/argv_sum.out"
+argv_rc=$?
+set -e
+if [ "$argv_rc" -ne 42 ] ||
+   ! grep -F -q "exit=2a" "$tmp/argv_sum.out"; then
+    echo "FAIL qemu-flat-argv-sum" >&2
+    cat "$tmp/argv_sum.out" >&2
+    exit 1
+fi
+
 cat "$tmp/return42.out" "$tmp/narrow_unaligned.out"
-cat "$tmp/qsort.out" "$tmp/input_echo.out"
+cat "$tmp/qsort.out" "$tmp/input_echo.out" "$tmp/argv_sum.out"
 echo "ok   qemu-flat-smoke"

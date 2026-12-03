@@ -5,22 +5,12 @@
 
 _start:
     li sp, 0x88000000
-    lla s0, image
-    lla s1, image_end
-    lla s3, mem
-copy_image:
-    beq s0, s1, copy_done
-    lbu t0, 0(s0)
-    sb t0, 0(s3)
-    addi s0, s0, 1
-    addi s3, s3, 1
-    j copy_image
-copy_done:
     lla s3, mem
     lla s1, mem
     li t0, @ENTRY@
     add s1, s1, t0
     lla s2, mem_end
+    j subleq_loop
 
 subleq_loop:
     li t0, -1
@@ -197,11 +187,6 @@ hexchar:
     j putchar
 
 .balign 4
-image:
-@IMAGE_DATA@
-image_end:
-
-.balign 4
 mem:
-    .space @MEMORY_SIZE@
+    .incbin "@MEMORY_FILE@"
 mem_end:

@@ -110,6 +110,7 @@ QEMU emulator version 11.1.4
   通过 QEMU `virt` machine、NS16550 UART 和 SiFive test finisher 运行。
 - 解释器使用逐字节 load/store，因此保留 flat 模型的非对齐 32 位访问语义。
 - UART 输入、`putchar` 输出和 `b=0xfffffffe` 退出都已实现。
+- 初始内存按 flat ABI 写入 `argc/argv`、命令行指针和字符串。
 
 运行：
 
@@ -125,6 +126,7 @@ make qemu-flat-smoke
 | `narrow_unaligned` | `exit=2a` |
 | `qsort` | `exit=8d` |
 | `input_echo` | UART 回显 `abc`，`exit=00` |
+| `argv_sum 20 22` | `exit=2a` |
 
 这不是 QEMU 自定义 OISC 前端，也不是 model 3 调度器；它的价值是用第二个
 完全独立的执行环境交叉验证 flat 映像、非对齐内存和 I/O 语义。目标仍保持
