@@ -294,6 +294,9 @@ SUBLEQ 调用路径放到 `ARG0/ARG1`，结果从 `REG0` 返回。若用户代�
   [docs/qemu.md](docs/qemu.md)；现阶段 `sqvm` 更适合验证自修改代码、
   比较标志和 bank 跳转。
 
+对 `VT_CMP`、比较跳转、除法边界、helper override 和固定 ABI 槽的聚焦审查见
+[docs/tcc-subleq-review.md](docs/tcc-subleq-review.md)。
+
 ## 测试
 
 `tests/run.sh` 覆盖：
