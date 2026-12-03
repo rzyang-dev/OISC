@@ -1,7 +1,18 @@
-\ Compile text read directly from key into a runtime word.
+\ Compile multi-line control flow read directly from key.
 
 here 16 allot constant token-buffer
 here 2 allot constant target-name
+here 16 allot constant control-stack
+here 16 allot constant control-kind
+here 16 allot constant control-extra
+
+here 98 , 101 , 103 , 105 , 110 , 0 , constant begin-name
+here 119 , 104 , 105 , 108 , 101 , 0 , constant while-name
+here 114 , 101 , 112 , 101 , 97 , 116 , 0 , constant repeat-name
+here 117 , 110 , 116 , 105 , 108 , 0 , constant until-name
+here 105 , 102 , 0 , constant if-name
+here 101 , 108 , 115 , 101 , 0 , constant else-name
+here 116 , 104 , 101 , 110 , 0 , constant then-name
 
 variable stream-done
 variable ch
@@ -10,6 +21,16 @@ variable token-index
 variable is-number
 variable sign
 variable target
+variable control-depth
+variable patch
+variable current
+variable marker-begin
+variable marker-while
+variable marker-repeat
+variable marker-until
+variable marker-if
+variable marker-else
+variable marker-then
 
 : whitespace? ( char -- flag )
     dup 32 =
@@ -37,7 +58,6 @@ variable target
             key ch !
         repeat
         ch @ 59 = if -1 stream-done ! then
-        ch @ 10 = if -1 stream-done ! then
         ch @ 0 = if -1 stream-done ! then
     then
     token-buffer token-len @ cells + 0 swap ! ;
@@ -78,25 +98,145 @@ variable target
     0 target-name cell+ !
     target-name 1 new-word ;
 
+: push-control ( kind value extra -- )
+    control-extra control-depth @ cells + !
+    control-stack control-depth @ cells + !
+    control-kind control-depth @ cells + !
+    control-depth @ 1 + control-depth ! ;
+
+: top-value
+    control-stack control-depth @ 1 - cells + @ ;
+
+: top-extra
+    control-extra control-depth @ 1 - cells + @ ;
+
+: set-top-kind ( kind -- )
+    control-kind control-depth @ 1 - cells + ! ;
+
+: set-top-value ( value -- )
+    control-stack control-depth @ 1 - cells + ! ;
+
+: set-top-extra ( value -- )
+    control-extra control-depth @ 1 - cells + ! ;
+
+: compile-if
+    target @ 3 compile-op
+    target @ code-length patch !
+    target @ 0 compile-value
+    1 patch @ 0 push-control ;
+
+: compile-else
+    target @ 4 compile-op
+    target @ code-length patch !
+    target @ 0 compile-value
+    target @ code-length current !
+    target @ top-value current @ patch-code
+    2 set-top-kind
+    patch @ set-top-value ;
+
+: compile-then
+    target @ code-length current !
+    target @ top-value current @ patch-code
+    control-depth @ 1 - control-depth ! ;
+
+: compile-begin
+    3 target @ code-length 0 push-control ;
+
+: compile-while
+    target @ 3 compile-op
+    target @ code-length patch !
+    target @ 0 compile-value
+    4 set-top-kind
+    patch @ set-top-extra ;
+
+: compile-repeat
+    target @ 4 compile-op
+    target @ top-value compile-value
+    target @ code-length current !
+    target @ top-extra current @ patch-code
+    control-depth @ 1 - control-depth ! ;
+
+: compile-until
+    target @ 3 compile-op
+    target @ top-value compile-value
+    control-depth @ 1 - control-depth ! ;
+
+: compile-known
+    dup marker-if @ = if
+        drop compile-if
+    else
+        dup marker-else @ = if
+            drop compile-else
+        else
+            dup marker-then @ = if
+                drop compile-then
+            else
+                dup marker-begin @ = if
+                    drop compile-begin
+                else
+                    dup marker-while @ = if
+                        drop compile-while
+                    else
+                        dup marker-repeat @ = if
+                            drop compile-repeat
+                        else
+                            dup marker-until @ = if
+                                drop compile-until
+                            else
+                                target @ swap compile-xt
+                            then
+                        then
+                    then
+                then
+            then
+        then
+    then ;
+
 : compile-token
     number-token? if
         parse-number target @ swap compile-lit
     else
         target @ token-buffer token-len @ search-name
-        if compile-xt else drop then
+        if compile-known else drop then
     then ;
 
 : compile-key-stream ( target -- )
     target !
     0 stream-done !
+    0 control-depth !
     next-token
-    begin stream-done @ 0= while
+    begin
+        stream-done @ 0=
+        token-len @ 0= not
+        &
+    while
         compile-token
-        next-token
+        stream-done @ if
+            0 token-len !
+        else
+            next-token
+        then
     repeat ;
+
+\ Create control markers after all compiler words are defined.
+begin-name 5 new-word marker-begin !
+while-name 5 new-word marker-while !
+repeat-name 6 new-word marker-repeat !
+until-name 5 new-word marker-until !
+if-name 2 new-word marker-if !
+else-name 4 new-word marker-else !
+then-name 4 new-word marker-then !
 
 107 make-target constant streamed
 streamed compile-key-stream
+1 if
+0 5 begin dup while swap over + swap 1 - repeat drop print cr
+else
+99 print cr
+then
+0 -4 begin dup while swap over + swap -1 - repeat drop print cr
+0 4 begin swap over + swap 1 - dup 0= until drop print cr
+0 -3 begin swap over + swap -1 - dup 0= until drop print cr
 2 3 + 4 * ;
 streamed execute print cr
 bye

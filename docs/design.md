@@ -419,9 +419,10 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 `15`、`-10`、`10` 和 `-6`。
 
 `tests/forth/text_key_compile.fs` 把字符数组替换为目标侧 `key` 流。外层
-解释器执行 `compile-key-stream` 时，内层 tokenizer 直接消费下一行 source，
-在 `;` 处停止并编译出可执行词。它仍只有单行和固定容量缓冲，但已经验证
-编译输入与 Forth 解释器共享 stdin 时的增量读取路径。
+解释器执行 `compile-key-stream` 时，内层 tokenizer 直接消费随后多行 source，
+跳过换行并在 `;` 处结束。控制栈支持 `if/else/then`、`while/repeat` 和
+`until`，最后执行 `2 3 + 4 *`。缓冲仍然是固定容量，但编译输入与 Forth
+解释器共享 stdin 的增量读取路径已经打通。
 
 `tests/forth/expression.fs` 进一步在 Forth 内实现字符扫描、数字解析和递归下降
 表达式求值，支持优先级、圆括号和一元负号，能计算 `12+(3*4)-5` 与 `-3+10`。
