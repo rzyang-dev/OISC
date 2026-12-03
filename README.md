@@ -244,6 +244,8 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 现有 banked 模型为什么还不是可直接承载 TinyCC 的多流目标、如何以新 model
 逐步加入统一字节 bank，以及三条按风险排序的实验，见
 [docs/multi-stream.md](docs/multi-stream.md)。
+当前能力边界、值得继续的共享数据/调度/ABI 方向，以及为何暂缓 QEMU，
+见 [docs/roadmap.md](docs/roadmap.md)。
 
 ## TinyCC 后端设计
 

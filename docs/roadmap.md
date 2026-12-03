@@ -1,0 +1,132 @@
+# SUBLEQ/TinyCC 项目阶段判断与路线
+
+## 结论
+
+这个项目已经足够有趣，主要不是因为“又写了一个 SUBLEQ 模拟器”，而是因为
+下面几件事同时成立：
+
+- TinyCC 仍在单遍编译和现有后端结构内工作。
+- 真实 C 程序经过 TCC 生成自修改 SUBLEQ，再放进多个隔离执行流运行。
+- 多个 stream 有确定性 round-robin、阻塞 FIFO、deadlock 检测和每流统计。
+- C 程序可以直接调用 `oisc_stream_id`、`oisc_send`、`oisc_recv`、
+  `oisc_send_channel`、`oisc_recv_channel` 和 `oisc_halt`。
+- 测试不只跑“hello world”，还覆盖递归、qsort、argv、静态状态隔离、
+  双向多轮 IPC、三流环、逐通道 FIFO、非法端口和随机 mailbox 序列。
+
+当前最有价值的定位是：
+
+> 一个可执行的研究平台，用来观察经典单指令机器、单遍 C 编译器、
+> 自修改代码、静态多流和阻塞数据流如何在一个模型里相遇。
+
+## 已经值得保留的边界
+
+建议把当前 model 3 能力视为 v1，不轻易重写：
+
+- 统一字节 bank，非对齐 32 位读写，代码可自修改。
+- 静态 stream，上限 64，严格 round-robin。
+- 每个有序 stream 对有 4 个 channel。
+- channel 默认单槽 FIFO，可静态配置 1..65536。
+- send 满阻塞、recv 空阻塞，阻塞不 retired，全部等待时报 deadlock。
+- `c=0xffffffff` 只 halt 当前 stream，`b=0xfffffffe` 退出整机。
+- 多 stream TCC 目前只承诺 `wrap-streamed --context 0` 的整映像复制模式。
+
+`--context 0` 的代价是每个 stream 复制完整 `memory_size`。这很浪费，但换来
+一个很干净的性质：TCC 的固定 ABI、栈、临时槽和自修改指令都天然隔离。
+在找到替代方案前，不应为了省内存破坏这个可验证性。
+
+## 推荐方向
+
+### 1. 共享数据 bank 的 C ABI
+
+这是当前最高价值的下一步。现有 C stream 之间只能传单个 32 位值；字符串、
+数组和大对象仍无法共享。可以探索一个独立的共享 bank ABI，例如：
+
+```c
+void *oisc_shared_base(void);
+unsigned oisc_shared_size(void);
+```
+
+配合 mailbox barrier，让一个 stream 写共享数组，另一个 stream 收到令牌后
+读取。这样能验证真正的共享内存可见性，而不是让每个 stream 操作自己那份
+整映像副本。
+
+关键难点是 32 位指针如何稳定编码 bank 和 offset。建议只提供少量固定共享
+窗口，不要马上做通用 bank-aware `malloc`。
+
+最小验收：
+
+- 一个写者、一个读者共享固定大小数组。
+- mailbox 只传递 barrier 令牌。
+- 两个 stream 的本地上下文和栈仍隔离。
+- 用 sanitizer 和随机 barrier 延迟运行。
+
+### 2. 明确 channel 的所有权与多生产者策略
+
+目前 channel 是流对加通道号，不做 sender/receiver 身份表，也没有多生产者
+仲裁。固定 4 个 channel 已足够做玩具数据流图，但下一步可以研究：
+
+- 一个 channel 是否严格单生产者、单消费者。
+- 错误发送方是否应得到可诊断错误。
+- 广播、fan-in 或 select 是否需要，还是交给 C 层协议。
+
+不建议首先增加任意数量动态 channel。先把静态所有权语义和错误模型冻结，
+比扩大编号空间更重要。
+
+### 3. 调度与 IPC 参考模型
+
+现有 `fuzz_mailbox.py` 已经随机生成消息、容量和边界值，但预期结果仍直接由
+生成器给出。更进一步可以写一个独立 Python 调度器：
+
+- 随机 2..4 个 stream。
+- 随机 send/recv、channel、容量、halt 和有限循环。
+- 同步比较退出码、stdout、每流步数、等待次数、唤醒次数和高水位。
+- 对 deadlock 用例比较等待方向，而不只比较退出码。
+
+这是继续增强 VM 置信度最便宜的方式。
+
+### 4. 共享代码加私有数据的 TCC 模式
+
+这是高研究价值、高复杂度方向。目标是不再复制完整代码 bank，而让多个
+stream 共享物理代码，仅私有化数据、栈和 ABI。
+
+真正的阻碍是自修改：TCC 后端把指针解引用、动态跳转和 mailbox channel
+都写回指令操作数。共享代码时两个 stream 会竞争同一个补丁。可行路线包括：
+
+- 把自修改辅助指令搬进 per-stream local bank。
+- 用显式虚拟寄存器内存而不是改代码。
+- 只在可控函数段允许共享代码，其他代码复制。
+
+在解决这个问题前，不应声称 `--context BASE > 0` 是完整 TCC 多流模式。
+
+### 5. QEMU 的最小 time-box spike
+
+不建议现在做 model 3 的 QEMU 前端。机器语义、私有 ABI、自修改和阻塞调度
+都还在 `sqvm` 里快速演进，QEMU 会把每次实验变成更大的维护面。
+
+如果确实要研究 QEMU，限定为：
+
+- flat model 0，单 stream。
+- UART 输入输出和 halt。
+- 跑现有 golden，与 `sqvm` 比对 stdout、退出码和关键 PC trace。
+- 不碰 bank、context、mailbox 和多 stream。
+
+只有 flat QEMU 前端稳定且性能收益明确时，才考虑第二步。
+
+## 暂不推荐
+
+- 动态 spawn/destroy stream。
+- 抢占式调度或任意远程修改 PC。
+- 一开始就实现通用 actor runtime。
+- 通用 bank-aware 指针和跨 bank `malloc`。
+- 在 QEMU 里重写一遍现有 model 3 调度器。
+
+这些方向都可能有趣，但会同时放大地址模型、TCC ABI、调度和测试复杂度。
+当前平台更适合先把“共享数据 + 明确 channel 语义 + 可差分调度”做扎实。
+
+## 推荐里程碑
+
+1. 固定共享窗口 + mailbox barrier 的双流 C 示例。
+2. channel 所有权诊断和静态数据流图验证。
+3. 独立 Python 调度参考模型，固定 500..1000 个 seed。
+4. 评估把自修改 scratch 放入 per-stream bank，削减整映像复制。
+5. 若仍未遇到性能瓶颈，QEMU 保持延后。
