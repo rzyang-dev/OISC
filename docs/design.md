@@ -417,6 +417,11 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `streamed_mp_three.sq` 用三个独立代码 bank 组成 producer/transform/consumer
 流水线，验证编号轮转和连续 mailbox 传递，固定为 8 步。
 
+model 3 的 mailbox 默认容量为 1。`.queue SOURCE TARGET CAPACITY` 会在可选
+payload trailer 中为该有向通道声明固定容量 FIFO；发送保持严格入队顺序，
+队列满时发送者等待，队列空时接收者等待。`streamed_mp_fifo.sq` 用容量 2
+让 producer 在 consumer 首次接收前连续入队两次，再以 10 步完成三值传递。
+
 `sqvm wrap-streamed INPUT -o OUTPUT` 可以把现有 flat 映像嵌入 model 3 的
 bank 0，保持入口地址和字节偏移不变。默认测试将 TinyCC 的 `return42` 映像
 包装后执行，退出码和 160 步都与 flat 版本一致。这是后续 bank-aware TCC

@@ -738,6 +738,26 @@ if [ "$streamed_mp_backpressure_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-mp-backpressure"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_fifo.sq" \
+    -o "$tmp/streamed_mp_fifo.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_fifo.slexe" --stats \
+    >"$tmp/streamed_mp_fifo.out" 2>"$tmp/streamed_mp_fifo.err"
+streamed_mp_fifo_rc=$?
+set -e
+if [ "$streamed_mp_fifo_rc" -ne 42 ] ||
+   ! grep -F -q "steps=10" "$tmp/streamed_mp_fifo.err"; then
+    echo "FAIL streamed-mp-fifo: expected exit 42 and steps=10" >&2
+    cat "$tmp/streamed_mp_fifo.err" >&2
+    exit 1
+fi
+"$SQVM" disasm "$tmp/streamed_mp_fifo.slexe" >"$tmp/streamed_mp_fifo.dis"
+if ! grep -F -q "queue 1->0 capacity=2" "$tmp/streamed_mp_fifo.dis"; then
+    echo "FAIL streamed-mp-fifo-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-fifo"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_selfmod.sq" \
     -o "$tmp/streamed_mp_selfmod.slexe"
 set +e
@@ -773,7 +793,8 @@ echo "ok   streamed-mp-three"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \
     "$SQVM" run "$tmp/streamed_mp_deadlock.slexe"
 
-for streamed_bad in zero-streams bad-entry bad-perms truncated-bank trailing-bytes; do
+for streamed_bad in zero-streams bad-entry bad-perms bad-queue \
+    truncated-bank trailing-bytes; do
     python3 "$ROOT/tests/make_bad_streamed.py" "$streamed_bad" \
         "$tmp/streamed_bad_$streamed_bad.slexe"
 done
@@ -783,6 +804,8 @@ check_fail streamed-bad-entry 1 "invalid streamed 0 entry" \
     "$SQVM" run "$tmp/streamed_bad_bad-entry.slexe"
 check_fail streamed-bad-perms 1 "is not executable" \
     "$SQVM" run "$tmp/streamed_bad_bad-perms.slexe"
+check_fail streamed-bad-queue 1 "invalid streamed queue configuration" \
+    "$SQVM" run "$tmp/streamed_bad_bad-queue.slexe"
 check_fail streamed-truncated 1 "truncated streamed bank" \
     "$SQVM" run "$tmp/streamed_bad_truncated-bank.slexe"
 check_fail streamed-trailing 1 "trailing bytes in streamed image" \

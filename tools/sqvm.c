@@ -59,11 +59,27 @@ struct streamed_patch {
     char *expr;
 };
 
+struct streamed_queue_config {
+    uint32_t source;
+    uint32_t target;
+    uint32_t capacity;
+};
+
 struct streamed_image {
     uint32_t bank_count;
     uint32_t stream_count;
     uint32_t *stream_pcs;
     struct stream_bank *banks;
+    uint32_t queue_count;
+    struct streamed_queue_config *queues;
+};
+
+struct streamed_queue {
+    uint32_t *values;
+    uint32_t capacity;
+    uint32_t head;
+    uint32_t tail;
+    uint32_t count;
 };
 
 enum {
@@ -282,6 +298,7 @@ static void free_streamed_image(struct streamed_image *img)
         free(img->banks[i].data);
     free(img->banks);
     free(img->stream_pcs);
+    free(img->queues);
     memset(img, 0, sizeof(*img));
 }
 
@@ -344,6 +361,45 @@ static struct streamed_image load_streamed_image(const struct image *img)
     }
     free(sizes);
     free(perms);
+    if ((size_t)(end - p) >= 12u) {
+        uint32_t extension_size = streamed_u32(&p, end, "queue extension size");
+        const uint8_t *extension_end;
+        uint32_t flags;
+        uint32_t j;
+
+        if ((size_t)(end - p) < extension_size)
+            die("truncated streamed queue extension");
+        extension_end = p + extension_size;
+        flags = streamed_u32(&p, extension_end, "queue extension flags");
+        if (flags != 0)
+            die("unsupported streamed queue extension flags");
+        out.queue_count = streamed_u32(&p, extension_end, "queue count");
+        if (out.queue_count > 4096)
+            die("unsupported streamed queue count %" PRIu32,
+                out.queue_count);
+        out.queues = xmalloc((out.queue_count ? out.queue_count : 1) *
+                             sizeof(*out.queues));
+        for (j = 0; j < out.queue_count; j++) {
+            uint32_t k;
+            out.queues[j].source =
+                streamed_u32(&p, extension_end, "queue source");
+            out.queues[j].target =
+                streamed_u32(&p, extension_end, "queue target");
+            out.queues[j].capacity =
+                streamed_u32(&p, extension_end, "queue capacity");
+            if (out.queues[j].source >= stream_count ||
+                out.queues[j].target >= stream_count ||
+                out.queues[j].capacity == 0 ||
+                out.queues[j].capacity > 65536)
+                die("invalid streamed queue configuration");
+            for (k = 0; k < j; k++)
+                if (out.queues[j].source == out.queues[k].source &&
+                    out.queues[j].target == out.queues[k].target)
+                    die("duplicate streamed queue");
+        }
+        if (p != extension_end)
+            die("trailing bytes in streamed queue extension");
+    }
     if (p != end)
         die("trailing bytes in streamed image");
 
@@ -379,6 +435,44 @@ static void streamed_step(uint32_t stream, uint32_t pc, uint64_t *steps)
     *steps = *steps + 1;
     if (*steps > instruction_limit)
         streamed_pc_error(stream, pc, "instruction limit reached");
+}
+
+static void streamed_queue_init(struct streamed_queue *queue, uint32_t capacity)
+{
+    memset(queue, 0, sizeof(*queue));
+    queue->capacity = capacity;
+    queue->values = xmalloc((size_t)capacity * sizeof(*queue->values));
+}
+
+static void streamed_queue_destroy(struct streamed_queue *queue)
+{
+    free(queue->values);
+    memset(queue, 0, sizeof(*queue));
+}
+
+static int streamed_queue_full(const struct streamed_queue *queue)
+{
+    return queue->count == queue->capacity;
+}
+
+static int streamed_queue_empty(const struct streamed_queue *queue)
+{
+    return queue->count == 0;
+}
+
+static void streamed_queue_push(struct streamed_queue *queue, uint32_t value)
+{
+    queue->values[queue->tail] = value;
+    queue->tail = (queue->tail + 1) % queue->capacity;
+    queue->count++;
+}
+
+static uint32_t streamed_queue_pop(struct streamed_queue *queue)
+{
+    uint32_t value = queue->values[queue->head];
+    queue->head = (queue->head + 1) % queue->capacity;
+    queue->count--;
+    return value;
 }
 
 static void streamed_require(const struct streamed_image *img, uint32_t addr,
@@ -848,17 +942,21 @@ static int run_streamed_image(const struct image *img, int trace,
     struct streamed_image streamed = load_streamed_image(img);
     uint32_t stream_count = streamed.stream_count;
     struct mp_core *streams = xmalloc(stream_count * sizeof(*streams));
-    uint8_t *mailbox_full = xmalloc((size_t)stream_count * stream_count);
-    uint32_t *mailbox_value = xmalloc((size_t)stream_count * stream_count *
-                                      sizeof(*mailbox_value));
+    size_t queue_count = (size_t)stream_count * stream_count;
+    struct streamed_queue *queues = xmalloc(queue_count * sizeof(*queues));
     uint32_t alive = stream_count;
     uint64_t steps = 0;
     int rc = 0;
     uint32_t i;
 
-    memset(mailbox_full, 0, (size_t)stream_count * stream_count);
-    memset(mailbox_value, 0, (size_t)stream_count * stream_count *
-                             sizeof(*mailbox_value));
+    for (i = 0; i < queue_count; i++)
+        streamed_queue_init(&queues[i], 1);
+    for (i = 0; i < streamed.queue_count; i++) {
+        size_t slot = (size_t)streamed.queues[i].source * stream_count +
+                      streamed.queues[i].target;
+        streamed_queue_destroy(&queues[slot]);
+        streamed_queue_init(&queues[slot], streamed.queues[i].capacity);
+    }
     for (i = 0; i < stream_count; i++) {
         streams[i].pc = streamed.stream_pcs[i];
         streams[i].data_addr = 0;
@@ -890,10 +988,10 @@ static int run_streamed_image(const struct image *img, int trace,
                 continue;
             if (stream->state == MP_WAITING_SEND) {
                 size_t slot = (size_t)i * stream_count + stream->peer;
-                if (!mailbox_full[slot]) {
+                struct streamed_queue *queue = &queues[slot];
+                if (!streamed_queue_full(queue)) {
                     uint32_t retired_pc = stream->pc;
-                    mailbox_full[slot] = 1;
-                    mailbox_value[slot] = stream->value;
+                    streamed_queue_push(queue, stream->value);
                     stream->pc = stream->data_addr;
                     stream->state = MP_RUNNABLE;
                     progress = 1;
@@ -903,9 +1001,9 @@ static int run_streamed_image(const struct image *img, int trace,
             }
             if (stream->state == MP_WAITING_RECV) {
                 size_t slot = (size_t)stream->peer * stream_count + i;
-                if (mailbox_full[slot]) {
-                    uint32_t value = mailbox_value[slot];
-                    mailbox_full[slot] = 0;
+                struct streamed_queue *queue = &queues[slot];
+                if (!streamed_queue_empty(queue)) {
+                    uint32_t value = streamed_queue_pop(queue);
                     streamed_write32(&streamed, stream->data_addr, value,
                                      SQ_PERM_WRITE, i, stream->pc, "receive");
                     {
@@ -952,9 +1050,8 @@ static int run_streamed_image(const struct image *img, int trace,
                 streamed_require(&streamed, b, SQ_PERM_WRITE, i, stream->pc,
                                  "receive");
                 slot = (size_t)source * stream_count + i;
-                if (mailbox_full[slot]) {
-                    uint32_t value = mailbox_value[slot];
-                    mailbox_full[slot] = 0;
+                if (!streamed_queue_empty(&queues[slot])) {
+                    uint32_t value = streamed_queue_pop(&queues[slot]);
                     streamed_write32(&streamed, b, value, SQ_PERM_WRITE,
                                      i, stream->pc, "receive");
                     {
@@ -983,9 +1080,8 @@ static int run_streamed_image(const struct image *img, int trace,
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "send");
                 slot = (size_t)i * stream_count + target;
-                if (!mailbox_full[slot]) {
-                    mailbox_full[slot] = 1;
-                    mailbox_value[slot] = va;
+                if (!streamed_queue_full(&queues[slot])) {
+                    streamed_queue_push(&queues[slot], va);
                     {
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
@@ -1053,9 +1149,10 @@ static int run_streamed_image(const struct image *img, int trace,
 done:
     if (show_stats)
         fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+    for (i = 0; i < queue_count; i++)
+        streamed_queue_destroy(&queues[i]);
     free(streams);
-    free(mailbox_full);
-    free(mailbox_value);
+    free(queues);
     free_streamed_image(&streamed);
     return rc;
 }
@@ -2079,6 +2176,8 @@ static struct image assemble_streamed_file(const char *path)
     struct symbols syms = {0};
     struct streamed_patch *patches = NULL;
     size_t patch_count = 0, patch_capacity = 0;
+    struct streamed_queue_config *queues = NULL;
+    size_t queue_count = 0, queue_capacity = 0;
     char **stream_exprs = NULL;
     size_t stream_count = 0, stream_capacity = 0;
     int is_streamed = 0;
@@ -2210,6 +2309,27 @@ static struct image assemble_streamed_file(const char *path)
             banks[bank].perms_set = 1;
             if (bank > max_bank)
                 max_bank = bank;
+        } else if (strncmp(s, ".queue", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
+            unsigned source, target, capacity;
+            char extra;
+            if (!is_streamed)
+                die(".model streamed must precede .queue");
+            if (sscanf(s + 6, "%u %u %u %c",
+                       &source, &target, &capacity, &extra) != 3)
+                die("bad streamed .queue directive");
+            if (source > 63 || target > 63 ||
+                capacity == 0 || capacity > 65536)
+                die("bad streamed .queue configuration");
+            if (queue_count == queue_capacity) {
+                queue_capacity = queue_capacity ? queue_capacity * 2 : 8;
+                queues = xrealloc(queues,
+                                  queue_capacity * sizeof(queues[0]));
+            }
+            queues[queue_count].source = source;
+            queues[queue_count].target = target;
+            queues[queue_count].capacity = capacity;
+            queue_count++;
         } else if (strncmp(s, "subleq", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
                     s[6] == ',')) {
@@ -2369,12 +2489,25 @@ static struct image assemble_streamed_file(const char *path)
             die("invalid streamed %u entry pc=%02" PRIx32 ":%06" PRIx32,
                 i, bank, offset);
     }
+    for (i = 0; i < queue_count; i++) {
+        size_t j;
+        if (queues[i].source >= stream_count ||
+            queues[i].target >= stream_count)
+            die("streamed queue refers to an unknown stream");
+        for (j = 0; j < i; j++)
+            if (queues[i].source == queues[j].source &&
+                queues[i].target == queues[j].target)
+                die("duplicate streamed queue");
+    }
 
     payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) +
                    4u * ((uint64_t)stream_count) +
                    4u * ((uint64_t)max_bank + 1u);
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
+    if (queue_count) {
+        payload_size += 12u + 12u * (uint64_t)queue_count;
+    }
     if (payload_size > UINT32_MAX)
         die("streamed image is too large");
     payload = xmalloc((size_t)payload_size);
@@ -2400,10 +2533,25 @@ static struct image assemble_streamed_file(const char *path)
             memcpy(payload + pos, banks[i].data, banks[i].size);
         pos += streamed_padded_size((uint32_t)banks[i].declared);
     }
+    if (queue_count) {
+        sq_write32(payload + pos, (uint32_t)(8u + 12u * queue_count));
+        pos += 4;
+        sq_write32(payload + pos, 0);
+        pos += 4;
+        sq_write32(payload + pos, (uint32_t)queue_count);
+        pos += 4;
+        for (i = 0; i < queue_count; i++) {
+            sq_write32(payload + pos, queues[i].source);
+            sq_write32(payload + pos + 4, queues[i].target);
+            sq_write32(payload + pos + 8, queues[i].capacity);
+            pos += 12;
+        }
+    }
 
     for (i = 0; i <= max_bank; i++)
         free(banks[i].data);
     free(stream_pcs);
+    free(queues);
     for (i = 0; i < syms.count; i++)
         free(syms.items[i].name);
     free(syms.items);
@@ -2575,6 +2723,10 @@ static void disasm_streamed(const struct image *img)
         printf("stream %" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                i, SQ_BANK(streamed.stream_pcs[i]),
                SQ_OFFSET(streamed.stream_pcs[i]));
+    for (i = 0; i < streamed.queue_count; i++)
+        printf("queue %" PRIu32 "->%" PRIu32 " capacity=%" PRIu32 "\n",
+               streamed.queues[i].source, streamed.queues[i].target,
+               streamed.queues[i].capacity);
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;

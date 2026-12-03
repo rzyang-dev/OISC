@@ -23,22 +23,26 @@ def make_image(mode):
     bank_count = 1
     stream_count = 1
     bank_size = 64
-    stream_pc = 0
+    stream_pcs = [0]
     permissions = 7
 
     if mode == "zero-streams":
         stream_count = 0
+        stream_pcs = []
     elif mode == "bad-entry":
-        stream_pc = 60
+        stream_pcs = [60]
     elif mode == "bad-perms":
         permissions = 1
+    elif mode == "bad-queue":
+        stream_count = 2
+        stream_pcs = [0, 0]
     elif mode not in {"truncated-bank", "trailing-bytes"}:
         raise ValueError(mode)
 
     payload = struct.pack("<II", bank_count, stream_count)
     payload += struct.pack("<I", bank_size)
     payload += b"".join(
-        struct.pack("<I", stream_pc) for _ in range(stream_count)
+        struct.pack("<I", stream_pc) for stream_pc in stream_pcs
     )
     payload += struct.pack("<I", permissions)
     payload += b"\0" * bank_size
@@ -47,6 +51,11 @@ def make_image(mode):
         payload = payload[:-4]
     elif mode == "trailing-bytes":
         payload += b"\0\0\0\0"
+    elif mode == "bad-queue":
+        body = struct.pack("<III", 0, 1, 2)
+        body += struct.pack("<I", 0)
+        body += struct.pack("<I", 1)
+        payload += struct.pack("<I", len(body)) + body
     return wrap(payload)
 
 

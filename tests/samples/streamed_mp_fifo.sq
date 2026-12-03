@@ -1,0 +1,41 @@
+; A capacity-2 FIFO lets the producer queue values ahead of the consumer.
+.model streamed
+.stream main
+.stream worker
+.queue 1 0 2
+
+.bank 0 128
+main:
+    subleq ZERO, ZERO, delay
+delay:
+    subleq ZERO, ZERO, recv1
+recv1:
+    subleq 0xff000001, GOT1, fail
+recv2:
+    subleq 0xff000001, GOT2, fail
+recv3:
+    subleq 0xff000001, GOT3, fail
+    subleq GOT3, -2
+fail:
+    subleq ZERO, -2
+ZERO:
+    .word 0
+GOT1:
+    .word 0
+GOT2:
+    .word 0
+GOT3:
+    .word 0
+FIRST:
+    .word 11
+SECOND:
+    .word 22
+THIRD:
+    .word 42
+
+.bank 1 64
+worker:
+    subleq FIRST, 0xff000000
+    subleq SECOND, 0xff000000
+    subleq THIRD, 0xff000000
+    subleq ZERO, ZERO, -1
