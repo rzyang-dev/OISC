@@ -57,6 +57,15 @@
 #define SQ_TMP9        0x00c10024u
 #define SQ_TMP10       0x00c10028u
 #define SQ_TMP11       0x00c1002cu
+#define SQ_TMP12       0x00c10030u
+#define SQ_TMP13       0x00c10034u
+#define SQ_TMP14       0x00c10038u
+#define SQ_TMP15       0x00c1003cu
+#define SQ_TMP16       0x00c10040u
+#define SQ_TMP17       0x00c10044u
+#define SQ_TMP18       0x00c10048u
+#define SQ_TMP19       0x00c1004cu
+#define SQ_TMP20       0x00c10050u
 #define SQ_REG(r)      (SQ_REG_BASE + (uint32_t)(r) * SQ_WORD_SIZE)
 
 ST_DATA const char * const target_machine_defs =
@@ -103,6 +112,29 @@ static int sq_pow_indices[32];
 static Section *sq_pow_symtab;
 
 static int sq_define_if_undefined(const char *name, int offset);
+
+enum {
+    SQ_NAMED_MASK8,
+    SQ_NAMED_MASK16,
+    SQ_NAMED_MASK8_HI,
+    SQ_NAMED_MASK16_HI,
+    SQ_NAMED_COUNT
+};
+
+struct SqNamedConst {
+    const char *name;
+    uint32_t value;
+    int index;
+    Sym sym;
+};
+
+static struct SqNamedConst sq_named_consts[SQ_NAMED_COUNT] = {
+    { "__sq_mask8", 0x000000ffu, 0, {0} },
+    { "__sq_mask16", 0x0000ffffu, 0, {0} },
+    { "__sq_mask8_hi", 0xffffff00u, 0, {0} },
+    { "__sq_mask16_hi", 0xffff0000u, 0, {0} },
+};
+static Section *sq_named_symtab;
 
 static struct SqRef sq_imm(uint32_t value)
 {
@@ -331,6 +363,31 @@ static Sym *sq_get_pow(int bit)
     return &sq_pow_syms[bit];
 }
 
+static Sym *sq_get_named_const(int which)
+{
+    struct SqNamedConst *c;
+
+    if (which < 0 || which >= SQ_NAMED_COUNT)
+        tcc_error("SUBLEQ: invalid named constant");
+    if (sq_named_symtab != symtab_section) {
+        int i;
+        sq_named_symtab = symtab_section;
+        for (i = 0; i < SQ_NAMED_COUNT; i++)
+            sq_named_consts[i].index = 0;
+    }
+    c = &sq_named_consts[which];
+    if (!c->index) {
+        unsigned long off = data_section->data_offset;
+        uint8_t *p = section_ptr_add(data_section, SQ_WORD_SIZE);
+        write32le(p, c->value);
+        c->index = set_global_sym(tcc_state, c->name, data_section, off);
+    }
+    memset(&c->sym, 0, sizeof(c->sym));
+    c->sym.c = c->index;
+    c->sym.type.t = VT_INT;
+    return &c->sym;
+}
+
 static void sq_load_imm(int reg, uint32_t value)
 {
     if (value == 0) {
@@ -521,7 +578,7 @@ static void sq_emit_eq(int left, int right)
     sq_copy_raw(SQ_TMP0, SQ_REG(left));
     sq_copy_raw(SQ_TMP1, SQ_REG(right));
     sq_sub(SQ_TMP1, SQ_TMP0);
-    le = sq_branch_le_cell(SQ_TMP0, 0);
+    le = sq_branch_le_cell(SQ_TMP1, 0);
     done = sq_jmp_chain(done);
 
     gsym(le);
@@ -645,13 +702,10 @@ static void sq_emit_add_pow_if_cmp(int result_reg, int bit)
     gsym(skip);
 }
 
-static void sq_emit_bitwise_helper(const char *name, int op)
+static void sq_emit_bitwise_body(int op)
 {
-    int start = ind;
     int bit;
 
-    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
-    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
     sq_zero(SQ_REG(4));
     sq_zero(SQ_REG(7));
 
@@ -674,6 +728,15 @@ static void sq_emit_bitwise_helper(const char *name, int op)
     }
 
     sq_copy_raw(SQ_REG(0), SQ_REG(7));
+}
+
+static void sq_emit_bitwise_helper(const char *name, int op)
+{
+    int start = ind;
+
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_emit_bitwise_body(op);
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined(name, start);
 }
@@ -727,6 +790,80 @@ static void sq_emit_shift_helper(const char *name, int op)
     sq_jmp_chain(loop);
     gsym(done);
 
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_save_regs(void)
+{
+    int r;
+    for (r = 0; r < NB_REGS; r++)
+        sq_copy_raw(SQ_TMP12 + (uint32_t)r * SQ_WORD_SIZE, SQ_REG(r));
+}
+
+static void sq_emit_restore_regs(void)
+{
+    int r;
+    for (r = 0; r < NB_REGS; r++)
+        sq_copy_raw(SQ_REG(r), SQ_TMP12 + (uint32_t)r * SQ_WORD_SIZE);
+}
+
+static void sq_emit_narrow_load_body(int bits, int is_signed)
+{
+    Sym *mask = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8
+                                             : SQ_NAMED_MASK16);
+
+    sq_copy_raw(SQ_TMP11, SQ_ARG_BASE);
+    sq_load_indirect_to(SQ_REG(0), SQ_TMP11);
+    sq_copy_sym(SQ_REG(1), mask, 0);
+    sq_emit_bitwise_body('&');
+
+    if (is_signed) {
+        int skip;
+        sq_copy_sym(SQ_REG(1), sq_get_pow(bits - 1), 0);
+        sq_emit_compare(TOK_GT, 0, 1);
+        skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+        sq_ins(sq_sym(sq_get_pow(bits), 0), sq_imm(SQ_REG(0)),
+               sq_imm(ind + SQ_INSN_SIZE));
+        gsym(skip);
+    }
+    sq_copy_raw(SQ_TMP20, SQ_REG(0));
+}
+
+static void sq_emit_narrow_load_helper(const char *name, int bits, int is_signed)
+{
+    int start = ind;
+    sq_emit_save_regs();
+    sq_emit_narrow_load_body(bits, is_signed);
+    sq_emit_restore_regs();
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_narrow_store_helper(const char *name, int bits)
+{
+    int start = ind;
+    Sym *mask_lo = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8
+                                                : SQ_NAMED_MASK16);
+    Sym *mask_hi = sq_get_named_const(bits == 8 ? SQ_NAMED_MASK8_HI
+                                                : SQ_NAMED_MASK16_HI);
+
+    sq_emit_save_regs();
+    sq_copy_raw(SQ_TMP11, SQ_ARG_BASE);
+    sq_load_indirect_to(SQ_REG(0), SQ_TMP11);
+    sq_copy_sym(SQ_REG(1), mask_hi, 0);
+    sq_emit_bitwise_body('&');
+    sq_copy_raw(SQ_TMP20, SQ_REG(0));
+
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_copy_sym(SQ_REG(1), mask_lo, 0);
+    sq_emit_bitwise_body('&');
+    sq_copy_raw(SQ_REG(1), SQ_REG(0));
+    sq_copy_raw(SQ_REG(0), SQ_TMP20);
+    sq_emit_bitwise_body('|');
+    sq_store_indirect_from(SQ_TMP11, SQ_REG(0));
+
+    sq_emit_restore_regs();
     sq_jump_dynamic(SQ_RET_SLOT);
     sq_define_if_undefined(name, start);
 }
@@ -787,11 +924,72 @@ ST_FUNC int gjmp_cond(int op, int t)
     return t;
 }
 
-ST_FUNC void load(int r, SValue *sv)
+static const char *sq_narrow_load_name(CType *type)
+{
+    int bt = type->t & VT_BTYPE;
+
+    if (bt == VT_BYTE || bt == VT_BOOL)
+        return (type->t & VT_UNSIGNED) || bt == VT_BOOL
+             ? "__sq_ld8u" : "__sq_ld8s";
+    return type->t & VT_UNSIGNED ? "__sq_ld16u" : "__sq_ld16s";
+}
+
+static void sq_narrow_address(SValue *sv)
 {
     int v = sv->r & VT_VALMASK;
     int fc = sv->c.i;
+
+    if (v == VT_LLOCAL) {
+        sq_frame_address(fc, SQ_TMP10);
+        sq_load_indirect_to(SQ_TMP11, SQ_TMP10);
+    } else if (v == VT_LOCAL) {
+        sq_frame_address(fc, SQ_TMP11);
+    } else if (v == VT_CONST && (sv->r & VT_SYM)) {
+        sq_load_sym(SQ_TMP11, sv->sym, fc);
+    } else if (v < VT_CONST) {
+        sq_copy_raw(SQ_TMP11, SQ_REG(v));
+    } else if (v == VT_CONST) {
+        sq_copy_sym(SQ_TMP11, sq_make_const((uint32_t)fc), 0);
+    } else {
+        tcc_error("SUBLEQ: unsupported narrow-memory address");
+    }
+}
+
+static void sq_narrow_call(const char *name)
+{
+    Sym *helper = external_global_sym(tok_alloc_const(name), &func_old_type);
+    sq_emit_call_sym(helper, 0);
+}
+
+static void sq_emit_narrow_load(int r, SValue *sv)
+{
+    sq_narrow_address(sv);
+    sq_store_raw(SQ_ARG_BASE, SQ_TMP11);
+    sq_narrow_call(sq_narrow_load_name(&sv->type));
+    sq_copy_raw(SQ_REG(r), SQ_TMP20);
+}
+
+static void sq_emit_narrow_store(int r, SValue *v)
+{
+    sq_narrow_address(v);
+    sq_store_raw(SQ_ARG_BASE, SQ_TMP11);
+    sq_store_raw(SQ_ARG_BASE + SQ_WORD_SIZE, SQ_REG(r));
+    sq_narrow_call((v->type.t & VT_BTYPE) == VT_SHORT
+                   ? "__sq_st16" : "__sq_st8");
+}
+
+ST_FUNC void load(int r, SValue *sv)
+{
+    int v = sv->r & VT_VALMASK;
+    int bt = sv->type.t & VT_BTYPE;
+    int fc = sv->c.i;
     uint32_t dst = SQ_REG(r);
+
+    if ((sv->r & VT_LVAL) &&
+        (bt == VT_BYTE || bt == VT_BOOL || bt == VT_SHORT)) {
+        sq_emit_narrow_load(r, sv);
+        return;
+    }
 
     if (sv->r & VT_LVAL) {
         if (v == VT_LLOCAL) {
@@ -866,6 +1064,12 @@ ST_FUNC void store(int r, SValue *v)
     int loc = v->r & VT_VALMASK;
     int fc = v->c.i;
     int bt = v->type.t & VT_BTYPE;
+
+    if ((v->r & VT_LVAL) &&
+        (bt == VT_BYTE || bt == VT_SHORT || bt == VT_BOOL)) {
+        sq_emit_narrow_store(r, v);
+        return;
+    }
 
     if (bt != VT_INT && bt != VT_PTR && bt != VT_BOOL &&
         bt != VT_FUNC)
@@ -1170,6 +1374,8 @@ static int sq_define_if_undefined(const char *name, int offset)
     int index = sq_find_symbol(name);
     ElfW(Sym) *sym;
 
+    if (getenv("SUBLEQ_DEBUG"))
+        fprintf(stderr, "subleq: define %s at %d\n", name, offset);
     if (!index)
         return set_global_sym(tcc_state, name, text_section, offset);
     sym = (ElfW(Sym) *)symtab_section->data + index;
@@ -1350,6 +1556,13 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_shift_helper("__sq_shr", TOK_SHR);
     sq_emit_shift_helper("__sq_sar", TOK_SAR);
     sq_debug("shift helpers emitted");
+    sq_emit_narrow_load_helper("__sq_ld8u", 8, 0);
+    sq_emit_narrow_load_helper("__sq_ld8s", 8, 1);
+    sq_emit_narrow_load_helper("__sq_ld16u", 16, 0);
+    sq_emit_narrow_load_helper("__sq_ld16s", 16, 1);
+    sq_emit_narrow_store_helper("__sq_st8", 8);
+    sq_emit_narrow_store_helper("__sq_st16", 16);
+    sq_debug("narrow-memory helpers emitted");
     memset(&main_sym, 0, sizeof(main_sym));
     main_sym.c = main_index;
     main_sym.type.t = VT_FUNC;
