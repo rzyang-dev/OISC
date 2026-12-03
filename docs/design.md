@@ -396,6 +396,10 @@ b = 0xff000000 | target_core    send value at a to target
 `ZBRANCH/BRANCH` 执行。两段控制流程序分别得到 `42` 和 `7`，验证目标侧编译器
 不仅能生成线性代码，也能维护控制栈并修正前向分支地址。
 
+`tests/forth/selfhost_loop.fs` 编译 `begin/until` 后向分支。目标程序在 VM 中循环
+计算并得到 `16`，说明 Forth 编译器已经同时覆盖前向 patch 和后向回跳。当前 VM
+仍使用固定 opcode 集合和单循环控制栈，但编译、代码生成和执行都在目标上完成。
+
 ## 差分表达式测试
 
 `tests/fuzz_expr.py` 用固定随机种子生成合法 32 位表达式，操作数通过 `volatile`
