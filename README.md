@@ -156,6 +156,7 @@ virtual register r -> REG_BASE + 4*r
 - `puts`、`putint`
 - `oisc_strlen`、`oisc_strcmp`、`oisc_strcpy`
 - `oisc_memcpy`、`oisc_memset`
+- `malloc`、`calloc`、`free`（4 MiB bump heap）
 
 这些函数由 SUBLEQ 后端自己编译，不依赖宿主 libc。
 
@@ -175,6 +176,7 @@ virtual register r -> REG_BASE + 4*r
 
 - `int`、指针、函数返回
 - `char`、`unsigned char`、`short`、`unsigned short`、`_Bool`
+- 基本位域读写
 - 全局变量、局部变量、数组
 - `if`、`while`、`for`
 - `+`、`-`
@@ -195,7 +197,7 @@ virtual register r -> REG_BASE + 4*r
 
 - 不支持浮点、`long long`、结构体按值传递、变参函数和 VLA。
 - 单函数帧上限为 4096 字节，栈向下增长到 `0x00d00000` 后停机。
-- 位域、复杂聚合初始化和非 32 位原子操作尚未实现。
+- 复杂聚合初始化、跨字大位域和非 32 位原子操作尚未完整验证。
 - 当前阶段明确不实现 QEMU 自定义前端。选择理由和重启条件见
   [docs/qemu.md](docs/qemu.md)；现阶段 `sqvm` 更适合验证自修改代码、
   比较标志和 bank 跳转。
@@ -218,13 +220,14 @@ virtual register r -> REG_BASE + 4*r
 - 多 C 源文件
 - 单对象和跨两个对象的 `.o` 链接
 - freestanding 运行时自动链接与字符串/数字输出
+- 运行时堆分配和动态数组访问
 - flat 汇编程序
 - banked 多代码流、多数据流程序
 
 ## 后续方向
 
 1. 支持可变参数，并加入寄存器/参数区的栈回溯信息。
-2. 完成位域、复杂聚合初始化和更完整的调用 ABI。
+2. 完成复杂聚合初始化和更完整的调用 ABI。
 3. 把比较和算术辅助例程做成可链接的 SUBLEQ 标准库。
 4. 在机器语义稳定后，再决定 QEMU 前端是否值得实现。
 

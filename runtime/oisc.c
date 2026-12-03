@@ -1,5 +1,8 @@
 #include "oisc.h"
 
+static unsigned heap_next = 0x00400000u;
+static unsigned heap_limit = 0x00800000u;
+
 unsigned oisc_strlen(const char *s)
 {
     unsigned n = 0;
@@ -80,4 +83,32 @@ int putint(int value)
     while (n > 0)
         putchar(digits[--n]);
     return 0;
+}
+
+void *malloc(unsigned size)
+{
+    unsigned result;
+
+    if (size == 0)
+        size = 1;
+    size = (size + 3u) & ~3u;
+    if (size > heap_limit - heap_next)
+        return 0;
+    result = heap_next;
+    heap_next = heap_next + size;
+    return (void *)result;
+}
+
+void free(void *ptr)
+{
+    (void)ptr;
+}
+
+void *calloc(unsigned count, unsigned size)
+{
+    unsigned total = count * size;
+    void *ptr = malloc(total);
+    if (ptr)
+        oisc_memset(ptr, 0, total);
+    return ptr;
 }

@@ -66,6 +66,7 @@ check_rc signed_char 42 "$ROOT/tests/cases/signed_char.c"
 check_rc short_memory 172 "$ROOT/tests/cases/short_memory.c"
 check_rc byte_alias 102 "$ROOT/tests/cases/byte_alias.c"
 check_rc bool_memory 42 "$ROOT/tests/cases/bool_memory.c"
+check_rc bitfield 22 "$ROOT/tests/cases/bitfield.c"
 check_output io "55" "$ROOT/tests/cases/io.c"
 check_output char_array "AB" "$ROOT/tests/cases/char_array.c"
 check_output string "Hi" "$ROOT/tests/cases/string.c"
@@ -124,6 +125,18 @@ if [ "$runtime" != "runtime
     exit 1
 fi
 echo "ok   runtime"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/runtime_heap.c" -o "$tmp/runtime_heap.slexe"
+set +e
+"$SQVM" run "$tmp/runtime_heap.slexe"
+runtime_heap_rc=$?
+set -e
+if [ "$runtime_heap_rc" -ne 42 ]; then
+    echo "FAIL runtime-heap: expected exit 42, got $runtime_heap_rc" >&2
+    exit 1
+fi
+echo "ok   runtime-heap"
 
 "$SQVM" asm "$ROOT/tests/samples/hello.sq" -o "$tmp/hello.slexe"
 "$SQVM" run "$tmp/hello.slexe" >"$tmp/hello.out"

@@ -13,5 +13,8 @@ char *oisc_strcpy(char *dst, const char *src);
 
 int puts(const char *s);
 int putint(int value);
+void *malloc(unsigned size);
+void free(void *ptr);
+void *calloc(unsigned count, unsigned size);
 
 #endif
