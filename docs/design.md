@@ -547,8 +547,8 @@ token 数组，正数编译为 LIT，负 execution token 编译为 primitive 调
 | bitwise-high | 126004 | 15398 |
 | sort-heap | 635400 | 40335 |
 | qsort | 628596 | 1146230 |
-| Forth smoke | 1201400 | 28320389 |
-| Forth advanced | 1201400 | 39199899 |
+| Forth smoke | 1202040 | 28319985 |
+| Forth advanced | 1202040 | 39194660 |
 
 这些数字是机器无关的 OISC 步数，不用于比较宿主 wall-clock。后续优化至少应保持
 所有行为测试通过，并用该表说明镜像大小或执行步数的变化。
