@@ -1282,8 +1282,7 @@ ST_FUNC void load(int r, SValue *sv)
             sq_frame_address(fc, SQ_TMP4);
             sq_load_indirect(r, SQ_TMP4);
         } else if (v == VT_CONST && (sv->r & VT_SYM)) {
-            if (sv->type.t & VT_ARRAY ||
-                (sv->type.t & VT_BTYPE) == VT_FUNC)
+            if (sv->type.t & VT_ARRAY)
                 sq_load_sym(dst, sv->sym, fc);
             else
                 sq_copy_sym(dst, sv->sym, fc);

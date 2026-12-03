@@ -139,6 +139,32 @@ if [ "$object_multi_rc" -ne 30 ]; then
 fi
 echo "ok   object-multi"
 
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    -c "$ROOT/tests/cases/object_data_def.c" -o "$tmp/object_data_def.o"
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    -c "$ROOT/tests/cases/object_data_use.c" -o "$tmp/object_data_use.o"
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -nostdlib \
+    -c "$ROOT/tests/cases/object_data_main.c" -o "$tmp/object_data_main.o"
+compile "$tmp/object_data_a.slexe" \
+    "$tmp/object_data_main.o" \
+    "$tmp/object_data_use.o" \
+    "$tmp/object_data_def.o"
+compile "$tmp/object_data_b.slexe" \
+    "$tmp/object_data_main.o" \
+    "$tmp/object_data_def.o" \
+    "$tmp/object_data_use.o"
+for object_data_image in "$tmp/object_data_a.slexe" "$tmp/object_data_b.slexe"; do
+    set +e
+    "$SQVM" run "$object_data_image"
+    object_data_rc=$?
+    set -e
+    if [ "$object_data_rc" -ne 30 ]; then
+        echo "FAIL object-data-reloc: expected exit 30, got $object_data_rc" >&2
+        exit 1
+    fi
+done
+echo "ok   object-data-reloc"
+
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/runtime.c" -o "$tmp/runtime.slexe"
 "$SQVM" run "$tmp/runtime.slexe" >"$tmp/runtime.out"
