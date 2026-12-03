@@ -132,6 +132,22 @@ def reference_run(ops, capacities):
     stdout = []
     steps = 0
     alive = stream_count
+    send_waits = [0] * stream_count
+    recv_waits = [0] * stream_count
+    wakeups = [0] * stream_count
+    max_queue_depth = 0
+
+    def result(deadlock, rc):
+        return {
+            "deadlock": deadlock,
+            "rc": rc,
+            "stdout": bytes(stdout),
+            "steps": steps,
+            "send_waits": send_waits,
+            "recv_waits": recv_waits,
+            "wakeups": wakeups,
+            "max_queue_depth": max_queue_depth,
+        }
 
     while alive > 0:
         progress = False
@@ -144,10 +160,13 @@ def reference_run(ops, capacities):
                 if len(queue) < capacities[(op["channel"], stream,
                                             op["target"])]:
                     queue.append(op["value"])
+                    if len(queue) > max_queue_depth:
+                        max_queue_depth = len(queue)
                     states[stream] = "runnable"
                     pcs[stream] += 1
                     waiting[stream] = None
                     steps += 1
+                    wakeups[stream] += 1
                     progress = True
                 continue
             if states[stream] == "waiting_recv":
@@ -159,6 +178,7 @@ def reference_run(ops, capacities):
                     pcs[stream] += 1
                     waiting[stream] = None
                     steps += 1
+                    wakeups[stream] += 1
                     progress = True
                 continue
 
@@ -169,11 +189,14 @@ def reference_run(ops, capacities):
                 if len(queue) < capacities[(op["channel"], stream,
                                             op["target"])]:
                     queue.append(op["value"])
+                    if len(queue) > max_queue_depth:
+                        max_queue_depth = len(queue)
                     pcs[stream] += 1
                     steps += 1
                 else:
                     states[stream] = "waiting_send"
                     waiting[stream] = op
+                    send_waits[stream] += 1
                 progress = True
             elif kind == "recv":
                 queue = queues[(op["channel"], op["source"], stream)]
@@ -184,6 +207,7 @@ def reference_run(ops, capacities):
                 else:
                     states[stream] = "waiting_recv"
                     waiting[stream] = op
+                    recv_waits[stream] += 1
                 progress = True
             elif kind == "out":
                 stdout.append(received_values[stream] & 0xFF)
@@ -198,27 +222,12 @@ def reference_run(ops, capacities):
                 progress = True
             else:
                 steps += 1
-                return {
-                    "deadlock": False,
-                    "rc": 42,
-                    "stdout": bytes(stdout),
-                    "steps": steps,
-                }
+                return result(False, 42)
 
         if not progress:
-            return {
-                "deadlock": True,
-                "rc": 1,
-                "stdout": bytes(stdout),
-                "steps": steps,
-            }
+            return result(True, 1)
 
-    return {
-        "deadlock": False,
-        "rc": 0,
-        "stdout": bytes(stdout),
-        "steps": steps,
-    }
+    return result(False, 0)
 
 
 def expand_ops(ops):
@@ -303,6 +312,47 @@ def main():
                     f"scheduler fuzz step mismatch: case={case} "
                     f"expected={expected['steps']} "
                     f"actual={match.group(1) if match else 'missing'}"
+                )
+                print(source.read_text())
+                print(stats)
+                return 1
+            for stream in range(len(ops)):
+                match = re.search(
+                    rf"^stream={stream} send-waits=(\d+) "
+                    rf"recv-waits=(\d+) wakeups=(\d+)$",
+                    stats,
+                    re.MULTILINE,
+                )
+                actual_waits = (
+                    int(match.group(1)),
+                    int(match.group(2)),
+                    int(match.group(3)),
+                ) if match else None
+                expected_waits = (
+                    expected["send_waits"][stream],
+                    expected["recv_waits"][stream],
+                    expected["wakeups"][stream],
+                )
+                if actual_waits != expected_waits:
+                    print(
+                        f"scheduler fuzz wait mismatch: case={case} "
+                        f"stream={stream} expected={expected_waits} "
+                        f"actual={actual_waits}"
+                    )
+                    print(source.read_text())
+                    print(stats)
+                    return 1
+            match = re.search(
+                r"^ipc-queue-high-water=(\d+)$",
+                stats,
+                re.MULTILINE,
+            )
+            actual_depth = int(match.group(1)) if match else None
+            if actual_depth != expected["max_queue_depth"]:
+                print(
+                    f"scheduler fuzz depth mismatch: case={case} "
+                    f"expected={expected['max_queue_depth']} "
+                    f"actual={actual_depth}"
                 )
                 print(source.read_text())
                 print(stats)
