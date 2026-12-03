@@ -1,0 +1,20 @@
+; Read and write through the unified byte-addressed bank space.
+; Bank 0 executes code; bank 1 holds both operands and the result.
+.model streamed
+.stream start
+
+.bank 0 64
+start:
+    subleq DELTA, RESULT, fail
+    subleq RESULT, -2
+fail:
+    subleq EMPTY, -2
+
+.bank 1 64
+.space 1
+RESULT:
+    .word 100
+DELTA:
+    .word 58
+EMPTY:
+    .word 0

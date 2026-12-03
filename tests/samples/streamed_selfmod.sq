@@ -1,0 +1,22 @@
+; Patch the b operand of the following instruction before executing it.
+; NEG_RESULT is -(address of RESULT), so 0 - NEG_RESULT installs RESULT.
+.model streamed
+.stream start
+
+.bank 0 128
+start:
+    subleq NEG_RESULT, read+4, patched
+patched:
+read:
+    subleq ONE, 0
+done:
+    subleq RESULT, -2
+
+EMPTY:
+    .word 0
+ONE:
+    .word 1
+NEG_RESULT:
+    .word 0-RESULT
+RESULT:
+    .word 43

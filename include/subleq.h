@@ -10,6 +10,7 @@
 #define SQ_MODEL_FLAT 0u
 #define SQ_MODEL_BANKED 1u
 #define SQ_MODEL_BANKED_MP 2u
+#define SQ_MODEL_STREAMED 3u
 
 #define SQ_IO_INPUT  UINT32_C(0xffffffff)
 #define SQ_IO_OUTPUT UINT32_C(0xffffffff)

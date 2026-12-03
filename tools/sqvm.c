@@ -43,6 +43,27 @@ struct banked_patch {
     char *expr;
 };
 
+struct stream_bank {
+    uint8_t *data;
+    size_t size;
+    size_t capacity;
+    size_t declared;
+    int declared_set;
+    uint32_t perms;
+};
+
+struct streamed_patch {
+    unsigned bank;
+    size_t offset;
+    char *expr;
+};
+
+struct streamed_image {
+    uint32_t bank_count;
+    uint32_t stream_pc;
+    struct stream_bank *banks;
+};
+
 enum {
     MP_RUNNABLE,
     MP_WAITING_SEND,
@@ -150,7 +171,8 @@ static struct image read_image(const char *path)
         die("unsupported image version %" PRIu32, img.header.version);
     if (img.header.model != SQ_MODEL_FLAT &&
         img.header.model != SQ_MODEL_BANKED &&
-        img.header.model != SQ_MODEL_BANKED_MP)
+        img.header.model != SQ_MODEL_BANKED_MP &&
+        img.header.model != SQ_MODEL_STREAMED)
         die("unsupported image model %" PRIu32, img.header.model);
     if (img.header.model == SQ_MODEL_FLAT &&
         img.header.image_size > img.header.memory_size)
@@ -230,6 +252,155 @@ static size_t banked_bytes(uint32_t words)
     if (bytes > SIZE_MAX)
         die("bank too large");
     return (size_t)bytes;
+}
+
+static uint32_t streamed_u32(const uint8_t **pp, const uint8_t *end,
+                             const char *what)
+{
+    uint32_t v;
+    if (*pp > end || (size_t)(end - *pp) < 4)
+        die("truncated streamed %s", what);
+    v = sq_read32(*pp);
+    *pp += 4;
+    return v;
+}
+
+static size_t streamed_padded_size(uint32_t size)
+{
+    return ((size_t)size + 3u) & ~(size_t)3u;
+}
+
+static void free_streamed_image(struct streamed_image *img)
+{
+    uint32_t i;
+    if (!img)
+        return;
+    for (i = 0; i < img->bank_count; i++)
+        free(img->banks[i].data);
+    free(img->banks);
+    memset(img, 0, sizeof(*img));
+}
+
+static struct streamed_image load_streamed_image(const struct image *img)
+{
+    const uint8_t *p = img->data;
+    const uint8_t *end = img->data + img->header.image_size;
+    struct streamed_image out;
+    uint32_t bank_count;
+    uint32_t stream_count;
+    uint32_t *sizes = NULL;
+    uint32_t *perms = NULL;
+    uint32_t i;
+
+    memset(&out, 0, sizeof(out));
+    if (img->header.entry != 0 || img->header.memory_size != 0 ||
+        img->header.flags != 0 || img->header.reserved[0] != 0 ||
+        img->header.reserved[1] != 0)
+        die("invalid streamed image header fields");
+
+    bank_count = streamed_u32(&p, end, "bank count");
+    stream_count = streamed_u32(&p, end, "stream count");
+    if (bank_count == 0 || bank_count > 255)
+        die("unsupported streamed bank count %" PRIu32, bank_count);
+    if (stream_count != 1)
+        die("streamed prototype requires exactly one stream");
+
+    sizes = xmalloc(bank_count * sizeof(*sizes));
+    perms = xmalloc(bank_count * sizeof(*perms));
+    for (i = 0; i < bank_count; i++) {
+        sizes[i] = streamed_u32(&p, end, "bank size");
+        if (sizes[i] > UINT32_C(0x01000000))
+            die("streamed bank %" PRIu32 " exceeds 24-bit address space", i);
+    }
+    out.stream_pc = streamed_u32(&p, end, "stream pc");
+    for (i = 0; i < bank_count; i++) {
+        perms[i] = streamed_u32(&p, end, "bank permissions");
+        if ((perms[i] & ~(SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC)) != 0)
+            die("invalid permissions for streamed bank %" PRIu32, i);
+    }
+
+    out.bank_count = bank_count;
+    out.banks = xmalloc(bank_count * sizeof(*out.banks));
+    memset(out.banks, 0, bank_count * sizeof(*out.banks));
+    for (i = 0; i < bank_count; i++) {
+        size_t size = sizes[i];
+        size_t padded = streamed_padded_size(sizes[i]);
+        if (p > end || (size_t)(end - p) < padded)
+            die("truncated streamed bank %" PRIu32 " data", i);
+        out.banks[i].data = xmalloc(size ? size : 1);
+        if (size)
+            memcpy(out.banks[i].data, p, size);
+        out.banks[i].size = size;
+        out.banks[i].capacity = size;
+        out.banks[i].perms = perms[i];
+        p += padded;
+    }
+    free(sizes);
+    free(perms);
+    if (p != end)
+        die("trailing bytes in streamed image");
+
+    {
+        uint32_t bank = SQ_BANK(out.stream_pc);
+        uint32_t offset = SQ_OFFSET(out.stream_pc);
+        if (bank >= out.bank_count || (offset & 3u) != 0 ||
+            (uint64_t)offset + 12u > out.banks[bank].size)
+            die("invalid streamed entry pc=%02" PRIx32 ":%06" PRIx32,
+                bank, offset);
+        if ((out.banks[bank].perms & SQ_PERM_EXEC) == 0)
+            die("streamed entry pc=%02" PRIx32 ":%06" PRIx32
+                " is not executable", bank, offset);
+    }
+    return out;
+}
+
+static void streamed_pc_error(uint32_t pc, const char *fmt, ...)
+{
+    va_list ap;
+    fprintf(stderr, "sqvm: stream 0 pc=%02" PRIx32 ":%06" PRIx32 ": ",
+            SQ_BANK(pc), SQ_OFFSET(pc));
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
+    exit(1);
+}
+
+static void streamed_require(const struct streamed_image *img, uint32_t addr,
+                             uint32_t permission, uint32_t pc,
+                             const char *operation)
+{
+    uint32_t bank = SQ_BANK(addr);
+    uint32_t offset = SQ_OFFSET(addr);
+
+    if (bank >= img->bank_count || (uint64_t)offset + 4u >
+                                   img->banks[bank].size)
+        streamed_pc_error(pc, "%s address out of range: %08" PRIx32,
+                          operation, addr);
+    if ((img->banks[bank].perms & permission) != permission)
+        streamed_pc_error(pc, "%s denied for bank %" PRIu32
+                          " permissions=%" PRIx32,
+                          operation, bank, img->banks[bank].perms);
+}
+
+static uint32_t streamed_read32(const struct streamed_image *img,
+                                uint32_t addr, uint32_t permission,
+                                uint32_t pc, const char *operation)
+{
+    uint32_t bank = SQ_BANK(addr);
+    uint32_t offset = SQ_OFFSET(addr);
+    streamed_require(img, addr, permission, pc, operation);
+    return sq_read32(img->banks[bank].data + offset);
+}
+
+static void streamed_write32(const struct streamed_image *img, uint32_t addr,
+                             uint32_t value, uint32_t permission, uint32_t pc,
+                             const char *operation)
+{
+    uint32_t bank = SQ_BANK(addr);
+    uint32_t offset = SQ_OFFSET(addr);
+    streamed_require(img, addr, permission, pc, operation);
+    sq_write32(img->banks[bank].data + offset, value);
 }
 
 static void mp_require_data(uint32_t data_count, const uint32_t *data_sizes,
@@ -645,6 +816,92 @@ done:
     return rc;
 }
 
+static int run_streamed_image(const struct image *img, int trace)
+{
+    struct streamed_image streamed = load_streamed_image(img);
+    uint32_t pc = streamed.stream_pc;
+    uint64_t steps = 0;
+    int rc = 0;
+
+    for (;;) {
+        uint32_t bank = SQ_BANK(pc);
+        uint32_t offset = SQ_OFFSET(pc);
+        uint32_t next_pc;
+        uint32_t a;
+        uint32_t b;
+        uint32_t c;
+        uint32_t va;
+        uint32_t vb;
+        uint32_t result;
+
+        if (bank >= streamed.bank_count || (offset & 3u) != 0 ||
+            (uint64_t)offset + 12u > streamed.banks[bank].size)
+            streamed_pc_error(pc, "instruction fetch out of range");
+        if ((streamed.banks[bank].perms & SQ_PERM_EXEC) == 0)
+            streamed_pc_error(pc, "instruction fetch denied for bank %"
+                              PRIu32 " permissions=%" PRIx32,
+                              bank, streamed.banks[bank].perms);
+        a = sq_read32(streamed.banks[bank].data + offset);
+        b = sq_read32(streamed.banks[bank].data + offset + 4);
+        c = sq_read32(streamed.banks[bank].data + offset + 8);
+        if (trace)
+            fprintf(stderr, "%10" PRIu64
+                    " stream=0 pc=%02" PRIx32 ":%06" PRIx32
+                    " a=%08" PRIx32 " b=%08" PRIx32
+                    " c=%08" PRIx32 "\n",
+                    steps, bank, offset, a, b, c);
+        next_pc = SQ_ADDR(bank, offset + 12);
+
+        if (a == SQ_IO_INPUT) {
+            int ch = getchar();
+            if (ch == EOF)
+                ch = 0;
+            streamed_write32(&streamed, b, (uint32_t)ch, SQ_PERM_WRITE,
+                             pc, "input");
+            pc = next_pc;
+        } else if (b == SQ_IO_OUTPUT) {
+            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "output");
+            fputc((int)(va & 0xff), stdout);
+            pc = next_pc;
+        } else if (b == SQ_IO_EXIT) {
+            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "exit");
+            steps++;
+            if (steps > instruction_limit)
+                streamed_pc_error(pc, "instruction limit reached");
+            rc = (int)(va & 0xff);
+            goto done;
+        } else {
+            va = streamed_read32(&streamed, a, SQ_PERM_READ, pc, "read");
+            vb = streamed_read32(&streamed, b,
+                                 SQ_PERM_READ | SQ_PERM_WRITE,
+                                 pc, "read-modify-write");
+            result = vb - va;
+            streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
+                             pc, "write");
+            if ((int32_t)result <= 0) {
+                if (c == SQ_IO_INPUT) {
+                    steps++;
+                    if (steps > instruction_limit)
+                        streamed_pc_error(pc, "instruction limit reached");
+                    goto done;
+                }
+                pc = c;
+            } else {
+                pc = next_pc;
+            }
+        }
+        steps++;
+        if (steps > instruction_limit)
+            streamed_pc_error(SQ_ADDR(bank, offset), "instruction limit reached");
+    }
+
+done:
+    if (show_stats)
+        fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+    free_streamed_image(&streamed);
+    return rc;
+}
+
 static int run_image(const struct image *img, int trace, uint32_t memory_size,
                      int argc, char **argv)
 {
@@ -655,6 +912,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
     if (img->header.model == SQ_MODEL_BANKED ||
         img->header.model == SQ_MODEL_BANKED_MP)
         return run_banked_image(img, trace);
+    if (img->header.model == SQ_MODEL_STREAMED)
+        return run_streamed_image(img, trace);
     if (memory_size < img->header.memory_size)
         memory_size = img->header.memory_size;
     if (memory_size < img->header.image_size)
@@ -1219,6 +1478,46 @@ static void banked_emit_word(struct bank *banks, int data, unsigned bank,
     b->words[b->count++] = value;
 }
 
+static void stream_bank_reserve(struct stream_bank *bank, size_t need)
+{
+    if (need <= bank->capacity)
+        return;
+    while (bank->capacity < need)
+        bank->capacity = bank->capacity ? bank->capacity * 2 : 64;
+    bank->data = xrealloc(bank->data, bank->capacity);
+}
+
+static void streamed_emit_word(struct stream_bank *bank, uint32_t value)
+{
+    stream_bank_reserve(bank, bank->size + 4);
+    sq_write32(bank->data + bank->size, value);
+    bank->size += 4;
+}
+
+static void streamed_emit_zeroes(struct stream_bank *bank, size_t count)
+{
+    if (count == 0)
+        return;
+    stream_bank_reserve(bank, bank->size + count);
+    memset(bank->data + bank->size, 0, count);
+    bank->size += count;
+}
+
+static void streamed_add_patch(struct streamed_patch **patches, size_t *count,
+                               size_t *capacity, unsigned bank, size_t offset,
+                               const char *expr)
+{
+    if (*count == *capacity) {
+        *capacity = *capacity ? *capacity * 2 : 32;
+        *patches = xrealloc(*patches,
+                            *capacity * sizeof((*patches)[0]));
+    }
+    (*patches)[*count].bank = bank;
+    (*patches)[*count].offset = offset;
+    (*patches)[*count].expr = xstrdup(expr);
+    (*count)++;
+}
+
 static struct image assemble_banked_file(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -1591,6 +1890,318 @@ static struct image assemble_banked_file(const char *path)
     return img;
 }
 
+static struct image assemble_streamed_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t line_cap = 0;
+    ssize_t line_len;
+    struct stream_bank banks[255] = {{0}};
+    struct symbols syms = {0};
+    struct streamed_patch *patches = NULL;
+    size_t patch_count = 0, patch_capacity = 0;
+    char **stream_exprs = NULL;
+    size_t stream_count = 0, stream_capacity = 0;
+    int is_streamed = 0;
+    int have_bank = 0;
+    unsigned current_bank = 0;
+    unsigned max_bank = 0;
+    uint32_t stream_pc = 0;
+    struct image img;
+    uint64_t payload_size;
+    uint8_t *payload;
+    size_t pos = 0;
+    unsigned i;
+
+    if (!f)
+        die("cannot open '%s': %s", path, strerror(errno));
+    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        char *colon;
+        (void)line_len;
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (!*s)
+            continue;
+
+        colon = strchr(s, ':');
+        {
+            char *space = strpbrk(s, " \t");
+            if (colon && (!space || colon < space)) {
+                char *name_end = colon;
+                char *name_start = s;
+                char saved;
+                if (!have_bank)
+                    die("label '%s' outside a bank", name_start);
+                while (name_end > name_start &&
+                       (name_end[-1] == ' ' || name_end[-1] == '\t'))
+                    name_end--;
+                saved = *name_end;
+                *name_end = 0;
+                if (!is_ident_start((unsigned char)*name_start))
+                    die("bad label '%s'", name_start);
+                syms_add(&syms, name_start,
+                         SQ_ADDR(current_bank,
+                                 (uint32_t)banks[current_bank].size));
+                *name_end = saved;
+                s = trim(colon + 1);
+                if (!*s)
+                    continue;
+            }
+        }
+
+        if (strncmp(s, ".model", 6) == 0) {
+            const char *model = trim(s + 6);
+            if (strcmp(model, "streamed") != 0)
+                die("streamed file must use .model streamed");
+            is_streamed = 1;
+        } else if (strncmp(s, ".bank", 5) == 0 &&
+                   (s[5] == 0 || s[5] == ' ' || s[5] == '\t')) {
+            const char *p = s + 5;
+            char *end;
+            unsigned long bank;
+            unsigned long long declared;
+            if (!is_streamed)
+                die(".model streamed must precede .bank");
+            skip_space(&p);
+            errno = 0;
+            bank = strtoul(p, &end, 0);
+            if (errno || end == p || bank > 254)
+                die("bad streamed bank number");
+            p = end;
+            skip_space(&p);
+            if (!*p)
+                die("streamed .bank needs a byte size");
+            errno = 0;
+            declared = strtoull(p, &end, 0);
+            if (errno || end == p || declared > UINT32_C(0x01000000))
+                die("bad streamed bank size");
+            while (*end == ' ' || *end == '\t')
+                end++;
+            if (*end)
+                die("extra text after streamed .bank");
+            if (banks[bank].declared_set &&
+                banks[bank].declared != (size_t)declared)
+                die("conflicting sizes for streamed bank %lu", bank);
+            banks[bank].declared = (size_t)declared;
+            banks[bank].declared_set = 1;
+            current_bank = (unsigned)bank;
+            have_bank = 1;
+            if (current_bank > max_bank)
+                max_bank = current_bank;
+        } else if (strncmp(s, ".stream", 7) == 0 &&
+                   (s[7] == 0 || s[7] == ' ' || s[7] == '\t')) {
+            const char *p = s + 7;
+            if (!is_streamed)
+                die(".model streamed must precede .stream");
+            skip_space(&p);
+            if (!*p)
+                die("missing stream entry");
+            stream_add(&stream_exprs, &stream_count, &stream_capacity,
+                       trim((char *)p));
+        } else if (strncmp(s, "subleq", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
+                    s[6] == ',')) {
+            char operands[3][128];
+            const char *p = s + 6;
+            int count = 0;
+            if (!have_bank)
+                die("streamed subleq outside a bank");
+            while (count < 3) {
+                const char *q;
+                size_t n;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    skip_space(&p);
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',' && *q != ' ' && *q != '\t')
+                    q++;
+                n = (size_t)(q - p);
+                if (n == 0 || n >= sizeof(operands[0]))
+                    die("bad streamed operand");
+                memcpy(operands[count], p, n);
+                operands[count][n] = 0;
+                count++;
+                p = q;
+            }
+            skip_space(&p);
+            if (*p && *p != ';')
+                die("extra text after streamed instruction");
+            if (count < 2)
+                die("streamed subleq needs at least two operands");
+            if (count == 2)
+                snprintf(operands[2], sizeof(operands[2]), "%u:%zu",
+                         current_bank, banks[current_bank].size + 12);
+            for (i = 0; i < 3; i++) {
+                char *end;
+                int64_t v;
+                errno = 0;
+                v = strtoll(operands[i], &end, 0);
+                if (!errno && *end == 0) {
+                    streamed_emit_word(&banks[current_bank], (uint32_t)v);
+                } else {
+                    size_t off = banks[current_bank].size;
+                    streamed_emit_word(&banks[current_bank], 0);
+                    streamed_add_patch(&patches, &patch_count,
+                                       &patch_capacity, current_bank, off,
+                                       operands[i]);
+                }
+            }
+        } else if (strncmp(s, ".word", 5) == 0 &&
+                   (s[5] == 0 || s[5] == ' ' || s[5] == '\t')) {
+            const char *p = s + 5;
+            if (!have_bank)
+                die(".word outside a streamed bank");
+            for (;;) {
+                char expr[128];
+                const char *q;
+                size_t n;
+                char *end;
+                int64_t v;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    continue;
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',')
+                    q++;
+                n = (size_t)(q - p);
+                while (n && (p[n - 1] == ' ' || p[n - 1] == '\t'))
+                    n--;
+                if (n == 0 || n >= sizeof(expr))
+                    die("bad streamed .word expression");
+                memcpy(expr, p, n);
+                expr[n] = 0;
+                errno = 0;
+                v = strtoll(expr, &end, 0);
+                if (!errno && *end == 0) {
+                    streamed_emit_word(&banks[current_bank], (uint32_t)v);
+                } else {
+                    size_t off = banks[current_bank].size;
+                    streamed_emit_word(&banks[current_bank], 0);
+                    streamed_add_patch(&patches, &patch_count,
+                                       &patch_capacity, current_bank, off,
+                                       expr);
+                }
+                p = q;
+            }
+        } else if (strncmp(s, ".align", 6) == 0) {
+            char expr[128];
+            uint32_t align;
+            const char *p = s + 6;
+            if (!have_bank)
+                die(".align outside a streamed bank");
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            align = (uint32_t)eval_expr(&syms, trim(expr));
+            if (align == 0 || (align & (align - 1)))
+                die(".align needs a power of two");
+            while (banks[current_bank].size & (align - 1))
+                streamed_emit_zeroes(&banks[current_bank], 1);
+        } else if (strncmp(s, ".space", 6) == 0) {
+            char expr[128];
+            uint32_t count;
+            const char *p = s + 6;
+            if (!have_bank)
+                die(".space outside a streamed bank");
+            skip_space(&p);
+            snprintf(expr, sizeof(expr), "%s", p);
+            count = (uint32_t)eval_expr(&syms, trim(expr));
+            streamed_emit_zeroes(&banks[current_bank], count);
+        } else {
+            die("unknown streamed directive: %s", s);
+        }
+    }
+    fclose(f);
+    free(line);
+
+    for (i = 0; i < patch_count; i++) {
+        struct stream_bank *bank = &banks[patches[i].bank];
+        uint32_t value = (uint32_t)eval_expr(&syms, patches[i].expr);
+        sq_write32(bank->data + patches[i].offset, value);
+        free(patches[i].expr);
+    }
+    free(patches);
+    if (!is_streamed)
+        die("missing .model streamed");
+    if (!have_bank)
+        die("streamed image needs at least one .bank");
+    if (stream_count != 1)
+        die("streamed prototype requires exactly one .stream");
+    stream_pc = (uint32_t)eval_expr(&syms, stream_exprs[0]);
+    free(stream_exprs[0]);
+    free(stream_exprs);
+
+    for (i = 0; i <= max_bank; i++) {
+        if (!banks[i].declared_set)
+            banks[i].declared = 0;
+        if (banks[i].size > banks[i].declared)
+            die("streamed bank %u exceeds its declared byte size", i);
+    }
+    {
+        uint32_t bank = SQ_BANK(stream_pc);
+        uint32_t offset = SQ_OFFSET(stream_pc);
+        if (bank > max_bank || (offset & 3u) != 0 ||
+            (uint64_t)offset + 12u > banks[bank].declared)
+            die("invalid streamed entry pc=%02" PRIx32 ":%06" PRIx32,
+                bank, offset);
+    }
+
+    payload_size = 8u + 4u * ((uint64_t)max_bank + 1u) + 4u +
+                   4u * ((uint64_t)max_bank + 1u);
+    for (i = 0; i <= max_bank; i++)
+        payload_size += streamed_padded_size((uint32_t)banks[i].declared);
+    if (payload_size > UINT32_MAX)
+        die("streamed image is too large");
+    payload = xmalloc((size_t)payload_size);
+    memset(payload, 0, (size_t)payload_size);
+    sq_write32(payload + pos, max_bank + 1);
+    pos += 4;
+    sq_write32(payload + pos, 1);
+    pos += 4;
+    for (i = 0; i <= max_bank; i++) {
+        sq_write32(payload + pos, (uint32_t)banks[i].declared);
+        pos += 4;
+    }
+    sq_write32(payload + pos, stream_pc);
+    pos += 4;
+    for (i = 0; i <= max_bank; i++) {
+        sq_write32(payload + pos,
+                   SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
+        pos += 4;
+    }
+    for (i = 0; i <= max_bank; i++) {
+        if (banks[i].size)
+            memcpy(payload + pos, banks[i].data, banks[i].size);
+        pos += streamed_padded_size((uint32_t)banks[i].declared);
+    }
+
+    for (i = 0; i <= max_bank; i++)
+        free(banks[i].data);
+    for (i = 0; i < syms.count; i++)
+        free(syms.items[i].name);
+    free(syms.items);
+
+    memset(&img, 0, sizeof(img));
+    memcpy(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
+    img.header.version = SQ_VERSION;
+    img.header.model = SQ_MODEL_STREAMED;
+    img.header.entry = 0;
+    img.header.image_size = (uint32_t)payload_size;
+    img.header.memory_size = 0;
+    img.data = payload;
+    return img;
+}
+
 static int source_is_banked(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -1617,8 +2228,35 @@ static int source_is_banked(const char *path)
     return banked;
 }
 
+static int source_is_streamed(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t cap = 0;
+    int streamed = 0;
+    if (!f)
+        return 0;
+    while (getline(&line, &cap, f) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (strncmp(s, ".model", 6) == 0) {
+            const char *model = trim(s + 6);
+            streamed = strcmp(model, "streamed") == 0;
+            break;
+        }
+    }
+    free(line);
+    fclose(f);
+    return streamed;
+}
+
 static struct image assemble_source(const char *path)
 {
+    if (source_is_streamed(path))
+        return assemble_streamed_file(path);
     return source_is_banked(path) ? assemble_banked_file(path)
                                   : assemble_file(path);
 }
@@ -1702,6 +2340,39 @@ static void disasm_banked(const struct image *img)
                    i, banked_u32(&p, extension_end));
     }
     free(sizes);
+}
+
+static void print_streamed_perms(uint32_t perms)
+{
+    putchar((perms & SQ_PERM_READ) ? 'r' : '-');
+    putchar((perms & SQ_PERM_WRITE) ? 'w' : '-');
+    putchar((perms & SQ_PERM_EXEC) ? 'x' : '-');
+}
+
+static void disasm_streamed(const struct image *img)
+{
+    struct streamed_image streamed = load_streamed_image(img);
+    uint32_t i;
+
+    printf("stream 0 pc=%02" PRIx32 ":%06" PRIx32 "\n",
+           SQ_BANK(streamed.stream_pc), SQ_OFFSET(streamed.stream_pc));
+    for (i = 0; i < streamed.bank_count; i++) {
+        const struct stream_bank *bank = &streamed.banks[i];
+        size_t offset;
+        printf("bank %02" PRIx32 " size=%zu perms=", i, bank->size);
+        print_streamed_perms(bank->perms);
+        putchar('\n');
+        for (offset = 0; offset + 12 <= bank->size; offset += 12) {
+            uint32_t a = sq_read32(bank->data + offset);
+            uint32_t b = sq_read32(bank->data + offset + 4);
+            uint32_t c = sq_read32(bank->data + offset + 8);
+            printf("  %02" PRIx32 ":%06" PRIx32
+                   ": subleq %08" PRIx32 " %08" PRIx32
+                   " %08" PRIx32 "\n",
+                   i, (uint32_t)offset, a, b, c);
+        }
+    }
+    free_streamed_image(&streamed);
 }
 
 int main(int argc, char **argv)
@@ -1806,7 +2477,9 @@ int main(int argc, char **argv)
             return 2;
         }
         img = read_image(argv[2]);
-        if (img.header.model == SQ_MODEL_BANKED ||
+        if (img.header.model == SQ_MODEL_STREAMED)
+            disasm_streamed(&img);
+        else if (img.header.model == SQ_MODEL_BANKED ||
             img.header.model == SQ_MODEL_BANKED_MP)
             disasm_banked(&img);
         else
