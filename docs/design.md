@@ -357,6 +357,8 @@ b = 0xff000000 | target_core    send value at a to target
 没有可执行进展时报告 deadlock。`c = -1` 与其他 SUBLEQ 分支完全相同，只有减法
 结果小于等于零时才 halt 当前 core；`b = -2` 退出整机。
 数据 bank 权限按 `R/W` 检查，code bank 权限按 `X` 检查；model 1 行为不变。
+加载测试还覆盖截断 bank、core_count=0、非法入口、非法 code 权限和 trailer
+尾随字节，run 与 disasm 使用相同的边界检查。
 
 ## 小型 Forth 工作负载
 

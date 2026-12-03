@@ -494,9 +494,31 @@ check_fail banked-mp-deadlock 1 "scheduler deadlock" \
 check_fail banked-mp-ro 1 "write denied" \
     "$SQVM" run "$tmp/banked_mp_ro.slexe"
 
-python3 "$ROOT/tests/make_bad_banked.py" "$tmp/banked_bad_disasm.slexe"
+python3 "$ROOT/tests/make_bad_banked.py" huge-code-size \
+    "$tmp/banked_bad_disasm.slexe"
 check_fail banked-bad-disasm 1 "truncated code bank" \
     "$SQVM" disasm "$tmp/banked_bad_disasm.slexe"
+
+for bad_mode in core-count-zero bad-entry bad-code-perms trailing-bytes; do
+    python3 "$ROOT/tests/make_bad_banked.py" "$bad_mode" \
+        "$tmp/banked_bad_$bad_mode.slexe"
+    case "$bad_mode" in
+    core-count-zero)
+        bad_message="unsupported core count"
+        ;;
+    bad-entry)
+        bad_message="invalid core 0 entry"
+        ;;
+    bad-code-perms)
+        bad_message="invalid code permissions"
+        ;;
+    trailing-bytes)
+        bad_message="trailing bytes in banked-mp image"
+        ;;
+    esac
+    check_fail "banked-$bad_mode" 1 "$bad_message" \
+        "$SQVM" run "$tmp/banked_bad_$bad_mode.slexe"
+done
 
 "$SQVM" asm "$ROOT/tests/samples/infinite.sq" -o "$tmp/infinite.slexe"
 check_fail step-limit 1 "instruction limit reached" \
