@@ -33,6 +33,173 @@ fi
 grep -E '^(steps=|stream=)' "$tmp/err"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox.c" -o "$tmp/stream_mailbox.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox.slexe" \
+    -o "$tmp/stream_mailbox2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox2.slexe" --max-steps 1000000 --stats \
+    >"$tmp/stream_mailbox.out" 2>"$tmp/stream_mailbox.err"
+stream_mailbox_rc=$?
+set -e
+if [ "$stream_mailbox_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/stream_mailbox.out")" != "01" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox.err"; then
+    echo "FAIL streamed-tcc-mailbox" >&2
+    cat "$tmp/stream_mailbox.out" >&2
+    cat "$tmp/stream_mailbox.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_sequence.c" \
+    -o "$tmp/stream_mailbox_sequence.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_sequence.slexe" \
+    -o "$tmp/stream_mailbox_sequence2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_sequence2.slexe" --max-steps 1000000 \
+    --stats >"$tmp/stream_mailbox_sequence.out" \
+    2>"$tmp/stream_mailbox_sequence.err"
+stream_mailbox_sequence_rc=$?
+set -e
+if [ "$stream_mailbox_sequence_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_mailbox_sequence.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_sequence.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_sequence.err"; then
+    echo "FAIL streamed-tcc-mailbox-sequence" >&2
+    cat "$tmp/stream_mailbox_sequence.out" >&2
+    cat "$tmp/stream_mailbox_sequence.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-sequence"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_bad_target.c" \
+    -o "$tmp/stream_mailbox_bad_target.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_bad_target.slexe" \
+    -o "$tmp/stream_mailbox_bad_target2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_bad_target2.slexe" --max-steps 100000 \
+    >"$tmp/stream_mailbox_bad_target.out" \
+    2>"$tmp/stream_mailbox_bad_target.err"
+stream_mailbox_bad_target_rc=$?
+set -e
+if [ "$stream_mailbox_bad_target_rc" -eq 0 ] ||
+   ! grep -F -q "send target stream 2 out of range" \
+       "$tmp/stream_mailbox_bad_target.err"; then
+    echo "FAIL streamed-tcc-mailbox-bad-target" >&2
+    cat "$tmp/stream_mailbox_bad_target.out" >&2
+    cat "$tmp/stream_mailbox_bad_target.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-bad-target"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_bad_port.c" \
+    -o "$tmp/stream_mailbox_bad_port.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_bad_port.slexe" \
+    -o "$tmp/stream_mailbox_bad_port2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_bad_port2.slexe" --max-steps 100000 \
+    >"$tmp/stream_mailbox_bad_port.out" \
+    2>"$tmp/stream_mailbox_bad_port.err"
+stream_mailbox_bad_port_rc=$?
+set -e
+if [ "$stream_mailbox_bad_port_rc" -eq 0 ] ||
+   ! grep -F -q "invalid stream control address" \
+       "$tmp/stream_mailbox_bad_port.err"; then
+    echo "FAIL streamed-tcc-mailbox-bad-port" >&2
+    cat "$tmp/stream_mailbox_bad_port.out" >&2
+    cat "$tmp/stream_mailbox_bad_port.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-bad-port"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" -DTEST_RECV -DBAD_PORT=-1 \
+    "$ROOT/tests/cases/stream_mailbox_bad_port.c" \
+    -o "$tmp/stream_mailbox_bad_port_recv.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_bad_port_recv.slexe" \
+    -o "$tmp/stream_mailbox_bad_port_recv2.slexe" --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_bad_port_recv2.slexe" --max-steps 100000 \
+    >"$tmp/stream_mailbox_bad_port_recv.out" \
+    2>"$tmp/stream_mailbox_bad_port_recv.err"
+stream_mailbox_bad_port_recv_rc=$?
+set -e
+if [ "$stream_mailbox_bad_port_recv_rc" -eq 0 ] ||
+   ! grep -F -q "invalid stream control address" \
+       "$tmp/stream_mailbox_bad_port_recv.err"; then
+    echo "FAIL streamed-tcc-mailbox-bad-port-recv" >&2
+    cat "$tmp/stream_mailbox_bad_port_recv.out" >&2
+    cat "$tmp/stream_mailbox_bad_port_recv.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-bad-port-recv"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_fifo.c" \
+    -o "$tmp/stream_mailbox_fifo.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_fifo.slexe" \
+    -o "$tmp/stream_mailbox_fifo2.slexe" --streams 2 --context 0 \
+    --queue 1:0:3
+"$SQVM" disasm "$tmp/stream_mailbox_fifo2.slexe" \
+    >"$tmp/stream_mailbox_fifo.dis"
+if ! grep -F -q "queue 1->0 capacity=3" \
+       "$tmp/stream_mailbox_fifo.dis"; then
+    echo "FAIL streamed-tcc-mailbox-fifo: missing queue configuration" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_mailbox_fifo2.slexe" --max-steps 1000000 \
+    --stats >"$tmp/stream_mailbox_fifo.out" \
+    2>"$tmp/stream_mailbox_fifo.err"
+stream_mailbox_fifo_rc=$?
+set -e
+if [ "$stream_mailbox_fifo_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_mailbox_fifo.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_fifo.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_fifo.err"; then
+    echo "FAIL streamed-tcc-mailbox-fifo" >&2
+    cat "$tmp/stream_mailbox_fifo.out" >&2
+    cat "$tmp/stream_mailbox_fifo.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-fifo"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_mailbox_three.c" \
+    -o "$tmp/stream_mailbox_three.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_mailbox_three.slexe" \
+    -o "$tmp/stream_mailbox_three2.slexe" --streams 3 --context 0
+set +e
+"$SQVM" run "$tmp/stream_mailbox_three2.slexe" --max-steps 1000000 \
+    --stats >"$tmp/stream_mailbox_three.out" \
+    2>"$tmp/stream_mailbox_three.err"
+stream_mailbox_three_rc=$?
+set -e
+if [ "$stream_mailbox_three_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_mailbox_three.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_three.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_three.err" ||
+   ! grep -E -q '^stream=2 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_mailbox_three.err"; then
+    echo "FAIL streamed-tcc-mailbox-three" >&2
+    cat "$tmp/stream_mailbox_three.out" >&2
+    cat "$tmp/stream_mailbox_three.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-mailbox-three"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 "$SQVM" wrap-streamed "$tmp/argv_sum.slexe" -o "$tmp/argv_sum2.slexe" \
     --streams 2 --context 0
@@ -137,4 +304,5 @@ if [ "$stream_id_worker_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   streamed-tcc-stream-worker"
+
 echo "ok   streamed-tcc"

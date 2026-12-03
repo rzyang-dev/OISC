@@ -418,6 +418,34 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 TinyCC 后端在引用 `oisc_stream_id()` 时生成一个最小 helper，通过该端口返回
 当前 stream id。`stream_id_roles.c` 的两个 context 副本分别输出 `0` 和 `1`，
 并让 id=1 的流先返回 42。
+`oisc_send(value,target)` / `oisc_recv(source)` 也在输出阶段生成 helper。
+它们把 `0xff000000 | stream_id` 写入发送指令的 `b` 或接收指令的 `a`，
+再执行真实 mailbox 操作；发送成功返回原值，接收成功返回收到的值。
+多 stream TCC 程序必须使用 `--context 0` 的整映像复制模式，否则共享代码
+里的自修改 channel 操作数会被不同 stream 互相覆盖。
+`oisc_halt()` 生成 `c=0xffffffff` 的零减法，只停止调用它的 stream。
+`stream_mailbox.c` 的发送方投递后立即 halt，最终退出码只能来自接收方
+实际收到的 `42`，避免发送 helper 的返回值掩盖消息丢失。
+helper 在计算 channel 地址前检查端口是否落在无符号 `0..63`。检查使用
+`port+1 <= 0` 和 `64-port <= 0` 两组 SUBLEQ 分支，覆盖负数、`INT_MAX`
+及高位回绕值；非法端口被改写为 `0xff000040`，由 model 3 报
+`invalid stream control address`。
+`fuzz_mailbox.py` 用随机消息和容量驱动 producer/consumer 双流程序，直接
+比较 stdout 字节序列、退出码和两边 retired steps，补上调度与 FIFO 的随机
+差分覆盖。
+`stream_mailbox.c` 让 stream 1 发送 42、stream 0 接收并返回 42。helper 常量
+使用静态 local-data symbol，而不是在输出阶段重新创建 token 常量，避免
+preprocessor 已销毁 token string 后出现 use-after-free。
+helper 的补丁路径、成功返回和 channel 指令按这个顺序分开布局：补丁后跳到
+最后的 channel 指令，channel 成功退休后再跳到返回块。这样空槽/满槽唤醒
+不会重新执行补丁块。`stream_mailbox_sequence.c` 用双向四轮交换覆盖重复
+调用、`0`、负值和最终同步；`stream_mailbox_bad_target.c` 验证越界 target
+不会被低位截断成另一个 stream。
+`sqvm wrap-streamed --queue SOURCE:TARGET:CAPACITY` 会在包装后的映像中写入
+同一套 queue trailer。`stream_mailbox_fifo.c` 用容量 3 的 `1->0` 通道发送
+`10/20/30`，接收端按序验证后双方都退出 42。
+`stream_mailbox_three.c` 把同一 ABI 扩到三个 stream 的 `0->1->2->0`
+环，验证不同有向流对不会共用消息槽。
 
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`

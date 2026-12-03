@@ -5,6 +5,9 @@ int putchar(int c);
 int getchar(void);
 void exit(int status);
 int oisc_stream_id(void);
+int oisc_send(int value, int target);
+int oisc_recv(int source);
+void oisc_halt(void);
 
 unsigned oisc_strlen(const char *s);
 void *oisc_memcpy(void *dst, const void *src, unsigned n);

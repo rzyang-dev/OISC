@@ -207,8 +207,26 @@ FIFO，`streamed_mp_fifo.sq` 验证容量 2 时的保序和超前发送。
 对应 local bank，而取指仍共享物理代码；这为未来隔离 TCC ABI/栈区提供基础。
 保留地址 `0xfffffff0` 读取当前 stream id；`streamed_mp_id.sq` 让 worker
 读取自身编号并发送 42。
+调试自修改补丁时，可设置 `SQVM_TRACE_WRITES=1` 让 `--trace` 同时打印每次
+写回的物理 bank、offset 和值。
 TinyCC 侧提供 `int oisc_stream_id(void)`，`make streamed-tcc-test` 用同一
 份 C 代码让两个 stream 分别打印 `0`/`1` 并按角色退出。
+`oisc_send(value,target)` 和 `oisc_recv(source)` 把动态 mailbox 地址通过
+自修改补丁写入指令；普通 C 程序因此可以在流之间传值。
+这两个 helper 的补丁必须落在各自的代码副本中，所以多 stream TCC 程序要
+使用 `wrap-streamed --streams N --context 0`。
+`oisc_halt()` 只停止当前 stream，用于让生产者发送后退出而不抢先结束整机；
+`stream_mailbox.c` 的退出码因此由接收方拿到的真实消息决定。
+send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`；高位、
+负数和 `>=64` 的值会落到保留控制地址并触发明确错误，不会回绕成普通内存读写。
+`tests/fuzz_mailbox.py` 随机生成 1..12 条消息、容量 1..6 的 FIFO，逐字节
+比对消费者输出，并检查两个 stream 都真正推进；`make fuzz` 默认跑 24 个 seed。
+`stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
+调用，也会验证越界 target 在 VM 中确定性报错。
+`wrap-streamed --queue SOURCE:TARGET:CAPACITY` 可把 C mailbox 升级为固定
+容量 FIFO；`stream_mailbox_fifo.c` 通过容量 3 的 `1->0` 通道验证保序接收。
+`stream_mailbox_three.c` 让三个 stream 组成 `0->1->2->0` 环，每条边都有
+独立的有向队列。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。

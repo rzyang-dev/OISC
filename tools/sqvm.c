@@ -149,7 +149,8 @@ static void usage(FILE *out)
     fputs(
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
         "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe"
-        " [--streams N] [--context BASE]\n"
+        " [--streams N] [--context BASE]"
+        " [--queue SOURCE:TARGET:CAPACITY]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
@@ -573,6 +574,13 @@ static void streamed_write32(const struct streamed_image *img, uint32_t addr,
     offset = SQ_OFFSET(addr);
     streamed_require(img, addr, permission, stream, pc, operation);
     sq_write32(img->banks[bank].data + offset, value);
+    if (getenv("SQVM_TRACE_WRITES"))
+        fprintf(stderr,
+                "write stream=%" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32
+                " addr=%02" PRIx32 ":%06" PRIx32
+                " value=%08" PRIx32 " op=%s\n",
+                stream, SQ_BANK(pc), SQ_OFFSET(pc), bank, offset, value,
+                operation);
 }
 
 static void streamed_require_next(const struct streamed_image *img,
@@ -1223,6 +1231,11 @@ static int run_streamed_image(const struct image *img, int trace,
                 streamed_step(stream, i, stream->pc, &steps);
                 rc = (int)(va & 0xff);
                 goto done;
+            } else if (SQ_BANK(a) == 0xff || SQ_BANK(b) == 0xff) {
+                streamed_pc_error(i, stream->pc,
+                                  "invalid stream control address"
+                                  " a=%08" PRIx32 " b=%08" PRIx32,
+                                  a, b);
             } else {
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "read");
@@ -2941,7 +2954,10 @@ static void disasm_streamed(const struct image *img)
 static struct image wrap_flat_as_streamed(const struct image *flat,
                                           uint32_t stream_count,
                                           int use_context,
-                                          uint32_t context_base)
+                                          uint32_t context_base,
+                                          const struct streamed_queue_config
+                                              *queues,
+                                          uint32_t queue_count)
 {
     struct image out;
     uint64_t wrapped_size;
@@ -2963,13 +2979,19 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         die("flat image does not fit the unified zero bank");
     if ((flat->header.entry & 3u) != 0)
         die("flat entry PC must be 4-byte aligned for streamed wrapping");
+    for (i = 0; i < queue_count; i++)
+        if (queues[i].source >= stream_count ||
+            queues[i].target >= stream_count)
+            die("wrapped queue endpoint exceeds stream count");
     bank_count = use_context ? stream_count + 1 : 1;
     bank_size = flat->header.memory_size;
     padded_size = streamed_padded_size(bank_size);
     wrapped_size = 8u + 4u * bank_count + 4u * stream_count +
                    4u * bank_count + (uint64_t)bank_count * padded_size;
-    if (use_context)
-        wrapped_size += 16u + 4u * stream_count;
+    if (use_context || queue_count)
+        wrapped_size += 12u + 12u * (uint64_t)queue_count +
+                        4u * (use_context ? stream_count : 0) +
+                        (use_context ? 4u : 0);
     if (wrapped_size > UINT32_MAX)
         die("wrapped image is too large");
     p = xmalloc((size_t)wrapped_size);
@@ -2995,19 +3017,30 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         memcpy(p + pos, flat->data, flat->header.image_size);
         pos += padded_size;
     }
-    if (use_context) {
-        sq_write32(p + pos, 12u + 4u * stream_count);
+    if (use_context || queue_count) {
+        sq_write32(p + pos,
+                   8u + 12u * queue_count +
+                       4u * (use_context ? stream_count : 0) +
+                       (use_context ? 4u : 0));
         pos += 4;
-        sq_write32(p + pos, 3);
+        sq_write32(p + pos, use_context ? 3u : 0u);
         pos += 4;
-        sq_write32(p + pos, 0);
+        sq_write32(p + pos, queue_count);
         pos += 4;
-        for (i = 0; i < stream_count; i++) {
-            sq_write32(p + pos, i + 1);
+        for (i = 0; i < queue_count; i++) {
+            sq_write32(p + pos, queues[i].source);
+            sq_write32(p + pos + 4, queues[i].target);
+            sq_write32(p + pos + 8, queues[i].capacity);
+            pos += 12;
+        }
+        if (use_context) {
+            for (i = 0; i < stream_count; i++) {
+                sq_write32(p + pos, i + 1);
+                pos += 4;
+            }
+            sq_write32(p + pos, context_base);
             pos += 4;
         }
-        sq_write32(p + pos, context_base);
-        pos += 4;
     }
     if (pos != wrapped_size)
         die("internal wrapped image size mismatch");
@@ -3054,6 +3087,9 @@ int main(int argc, char **argv)
         const char *output = NULL;
         uint32_t stream_count = 1;
         uint32_t context_base = 0;
+        struct streamed_queue_config *queues = NULL;
+        size_t queue_count = 0;
+        size_t queue_capacity = 0;
         int use_context = 0;
         struct image flat;
         struct image wrapped;
@@ -3074,6 +3110,28 @@ int main(int argc, char **argv)
                     die("context base exceeds 24-bit offset");
                 context_base = (uint32_t)value;
                 use_context = 1;
+            } else if (strcmp(argv[i], "--queue") == 0 && i + 1 < argc) {
+                unsigned source, target, capacity;
+                char extra;
+                size_t j;
+                if (sscanf(argv[++i], "%u:%u:%u%c",
+                           &source, &target, &capacity, &extra) != 3 ||
+                    source > 63 || target > 63 ||
+                    capacity == 0 || capacity > 65536)
+                    die("bad wrapped queue '%s'", argv[i]);
+                for (j = 0; j < queue_count; j++)
+                    if (queues[j].source == source &&
+                        queues[j].target == target)
+                        die("duplicate wrapped queue");
+                if (queue_count == queue_capacity) {
+                    queue_capacity = queue_capacity ? queue_capacity * 2 : 8;
+                    queues = xrealloc(queues,
+                                      queue_capacity * sizeof(queues[0]));
+                }
+                queues[queue_count].source = source;
+                queues[queue_count].target = target;
+                queues[queue_count].capacity = capacity;
+                queue_count++;
             }
             else
                 die("unknown option '%s'", argv[i]);
@@ -3082,10 +3140,12 @@ int main(int argc, char **argv)
             die("wrap-streamed needs -o OUTPUT");
         flat = read_image(input);
         wrapped = wrap_flat_as_streamed(&flat, stream_count, use_context,
-                                        context_base);
+                                        context_base, queues,
+                                        (uint32_t)queue_count);
         write_image(output, &wrapped);
         free(flat.data);
         free(wrapped.data);
+        free(queues);
         return 0;
     }
     if (strcmp(argv[1], "run") == 0) {
