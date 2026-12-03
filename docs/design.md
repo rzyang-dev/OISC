@@ -405,6 +405,8 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 `streamed_mp_selfmod.sq` 让 bank 1 的 worker 修改 bank 0 中 main 后续读取的
 退出值，再通过 mailbox 通知 main；main 最终退出 42，固定为 5 步。这条用例把
 共享内存可见性和单槽 mailbox 的同步顺序放在同一个测试里。
+`streamed_mp_three.sq` 用三个独立代码 bank 组成 producer/transform/consumer
+流水线，验证编号轮转和连续 mailbox 传递，固定为 8 步。
 
 汇编器 `.perm BANK ACCESS` 接受 `r/w/x` 的子集和 `ro` 简写。入口检查要求
 对应 bank 有 `X`；普通 SUBLEQ 对 `a` 要求 `R`，对 `b` 要求 `R/W`。

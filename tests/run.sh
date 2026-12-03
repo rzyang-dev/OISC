@@ -628,6 +628,21 @@ if [ "$streamed_mp_selfmod_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-mp-selfmod"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_three.sq" \
+    -o "$tmp/streamed_mp_three.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_three.slexe" --stats \
+    >"$tmp/streamed_mp_three.out" 2>"$tmp/streamed_mp_three.err"
+streamed_mp_three_rc=$?
+set -e
+if [ "$streamed_mp_three_rc" -ne 42 ] ||
+   ! grep -F -q "steps=8" "$tmp/streamed_mp_three.err"; then
+    echo "FAIL streamed-mp-three: expected exit 42 and steps=8" >&2
+    cat "$tmp/streamed_mp_three.err" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-three"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
     -o "$tmp/streamed_mp_deadlock.slexe"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \

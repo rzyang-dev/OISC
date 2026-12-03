@@ -1,0 +1,37 @@
+; Three streams form a deterministic pipeline across three code banks.
+.model streamed
+.stream producer
+.stream transform
+.stream consumer
+
+.bank 0 128
+producer:
+    subleq FIVE, 0xff000001
+    subleq ZERO, ZERO, -1
+FIVE:
+    .word 5
+
+.bank 1 128
+transform:
+    subleq 0xff000000, VALUE, transform_fail
+    subleq NEG_THIRTY_SEVEN, VALUE, send
+send:
+    subleq VALUE, 0xff000002
+    subleq ZERO, ZERO, -1
+transform_fail:
+    subleq ZERO, -2
+VALUE:
+    .word 0
+NEG_THIRTY_SEVEN:
+    .word -37
+
+.bank 2 128
+consumer:
+    subleq 0xff000001, FINAL, consumer_fail
+    subleq FINAL, -2
+consumer_fail:
+    subleq ZERO, -2
+ZERO:
+    .word 0
+FINAL:
+    .word 0
