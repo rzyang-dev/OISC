@@ -465,6 +465,9 @@ TinyCC helper 暴露 `oisc_shared_base()` 与 `oisc_shared_size()`。
 `stream_shared.c` 的 writer 写两个 32 位字后发送 barrier 令牌，reader
 收到令牌后读取共享数组并返回 42。共享 bank 是普通地址空间的一部分，
 因此 TCC 的现有指针、非对齐字访问和间接读写路径都可直接使用。
+`stream_shared_sequence.c` 连续四轮复用共享槽，覆盖 `0`、全 1、
+`INT_MAX` 和 `INT_MIN` 位模式；每轮 reader 验证值后才发送 ack，writer
+收到 ack 后才覆盖下一轮数据。
 
 `streamed_mp_mailbox.sq` 让 bank 0 的 main 先等待，bank 1 的 worker 发送 42
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`

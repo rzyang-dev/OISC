@@ -238,6 +238,8 @@ send/recv helper 在构造通道地址前会把端口限制为无符号 `0..63`�
 `oisc_shared_base()` / `oisc_shared_size()` 让 C 程序取得普通指针和长度。
 `stream_shared.c` 让 writer 写两个 32 位字，经 mailbox barrier 后由 reader
 验证，而两边的代码、栈和本地数据仍保持私有。
+`stream_shared_sequence.c` 进一步连续四轮传递 `0`、`-1`、`INT_MAX`、
+`INT_MIN` 位模式，每轮都用双向 mailbox handshake 隔开共享写和共享读。
 
 `sqvm wrap-streamed` 可以把 TinyCC 生成的 flat 映像放进 model 3 的 bank 0，
 用于逐步验证现有 C ABI、栈和自修改代码能否原样运行在统一字节 bank 中。
