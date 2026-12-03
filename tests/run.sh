@@ -74,6 +74,14 @@ check_rc static_state 30 "$ROOT/tests/cases/static_state.c"
 check_output io "55" "$ROOT/tests/cases/io.c"
 check_output char_array "AB" "$ROOT/tests/cases/char_array.c"
 check_output string "Hi" "$ROOT/tests/cases/string.c"
+compile "$tmp/input_echo.slexe" "$ROOT/tests/cases/input_echo.c"
+printf 'OISC\n' | "$SQVM" run "$tmp/input_echo.slexe" >"$tmp/input_echo.out"
+input_echo=$(cat "$tmp/input_echo.out")
+if [ "$input_echo" != "OISC" ]; then
+    echo "FAIL input-echo: unexpected output '$input_echo'" >&2
+    exit 1
+fi
+echo "ok   input-echo"
 
 compile "$tmp/multi.slexe" \
     "$ROOT/tests/cases/multi_main.c" \
