@@ -92,7 +92,8 @@ C 解释器 c4；源码不进入仓库，也可以继续用 `C4_SOURCE=/path/to/
 `make c4-self` 进一步让目标上的 c4 编译原始 `c4.c` 自身，当前约
 75 亿步。`make c4-bootstrap` 更让 c4 编译自身、再由编译出的 c4 处理第二个
 `return 42` 程序，当前约 130 亿步。`make c4-streamed-smoke` 在 model 3
-单 stream 下运行同一 C4，step 数与 flat 一致，当前主机约需 1 分钟。
+单 stream 下运行同一 C4，step 数与 flat 一致，当前主机约需 1 分钟；
+`c4-streamed-self` 和 `c4-streamed-bootstrap` 分别约需 1.5 和 2.5 分钟。
 细节和许可证说明见
 [docs/c4.md](docs/c4.md)。
 
