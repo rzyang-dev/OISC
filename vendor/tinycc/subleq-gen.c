@@ -98,6 +98,11 @@ static Sym *sq_frame_half_sym;
 static unsigned long sq_frame_size_offset;
 static unsigned long sq_frame_half_offset;
 static uint32_t sq_frame_param_end;
+static Sym sq_pow_syms[32];
+static int sq_pow_indices[32];
+static Section *sq_pow_symtab;
+
+static int sq_define_if_undefined(const char *name, int offset);
 
 static struct SqRef sq_imm(uint32_t value)
 {
@@ -300,6 +305,30 @@ static Sym *sq_get_stack_top(void)
     top_sym.c = top_index;
     top_sym.type.t = VT_INT;
     return &top_sym;
+}
+
+static Sym *sq_get_pow(int bit)
+{
+    char name[32];
+
+    if (bit < 0 || bit >= 32)
+        tcc_error("SUBLEQ: invalid bit index");
+    if (sq_pow_symtab != symtab_section) {
+        sq_pow_symtab = symtab_section;
+        memset(sq_pow_indices, 0, sizeof(sq_pow_indices));
+    }
+    if (!sq_pow_indices[bit]) {
+        unsigned long off = data_section->data_offset;
+        uint8_t *p = section_ptr_add(data_section, SQ_WORD_SIZE);
+        snprintf(name, sizeof(name), "__sq_pow2_%d", bit);
+        write32le(p, (uint32_t)1u << bit);
+        sq_pow_indices[bit] =
+            set_global_sym(tcc_state, name, data_section, off);
+    }
+    memset(&sq_pow_syms[bit], 0, sizeof(sq_pow_syms[bit]));
+    sq_pow_syms[bit].c = sq_pow_indices[bit];
+    sq_pow_syms[bit].type.t = VT_INT;
+    return &sq_pow_syms[bit];
 }
 
 static void sq_load_imm(int reg, uint32_t value)
@@ -545,6 +574,161 @@ static void sq_emit_compare(int op, int left, int right)
     default:
         tcc_error("SUBLEQ: unsupported comparison");
     }
+}
+
+static void sq_emit_bit_from_cmp(int reg)
+{
+    int skip;
+
+    sq_zero(SQ_REG(reg));
+    skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+    sq_copy_sym(SQ_REG(reg), sq_get_one(), 0);
+    gsym(skip);
+}
+
+static void sq_emit_extract_bit(int reg, int bit, int bit_reg)
+{
+    Sym *pow = sq_get_pow(bit);
+    int present;
+    int skip;
+
+    sq_zero(SQ_REG(bit_reg));
+    sq_copy_sym(SQ_TMP0, pow, 0);
+    sq_sub(SQ_TMP0, SQ_REG(reg));
+    present = sq_branch_le_cell(SQ_TMP0, 0);
+    skip = sq_jmp_chain(0);
+
+    gsym(present);
+    sq_copy_sym(SQ_REG(bit_reg), sq_get_one(), 0);
+    sq_ins(sq_sym(pow, 0), sq_imm(SQ_REG(reg)),
+           sq_imm(ind + SQ_INSN_SIZE));
+    gsym(skip);
+}
+
+static void sq_emit_sub_pow_if_reg(int bit_reg, int value_reg, int bit,
+                                   int zero_reg)
+{
+    Sym *pow = sq_get_pow(bit);
+    int skip;
+
+    sq_emit_compare(TOK_NE, bit_reg, zero_reg);
+    skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+    sq_ins(sq_sym(pow, 0), sq_imm(SQ_REG(value_reg)),
+           sq_imm(ind + SQ_INSN_SIZE));
+    gsym(skip);
+}
+
+static void sq_emit_logic_predicate(int op)
+{
+    sq_copy_raw(SQ_REG(5), SQ_REG(2));
+    sq_add_raw(SQ_REG(5), SQ_REG(3));
+
+    if (op == '&') {
+        sq_copy_sym(SQ_REG(6), sq_get_pow(1), 0);
+        sq_emit_compare(TOK_EQ, 5, 6);
+    } else if (op == '|') {
+        sq_emit_compare(TOK_NE, 5, 4);
+    } else {
+        sq_emit_compare(TOK_NE, 2, 3);
+    }
+}
+
+static void sq_emit_add_pow_if_cmp(int result_reg, int bit)
+{
+    Sym *pow = sq_get_pow(bit);
+    int skip = sq_branch_le_cell(SQ_CMP_VALUE, 0);
+
+    sq_zero(SQ_TMP0);
+    sq_ins(sq_sym(pow, 0), sq_imm(SQ_TMP0),
+           sq_imm(ind + SQ_INSN_SIZE));
+    sq_sub(SQ_REG(result_reg), SQ_TMP0);
+    gsym(skip);
+}
+
+static void sq_emit_bitwise_helper(const char *name, int op)
+{
+    int start = ind;
+    int bit;
+
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(1), SQ_ARG_BASE + SQ_WORD_SIZE);
+    sq_zero(SQ_REG(4));
+    sq_zero(SQ_REG(7));
+
+    sq_emit_compare(TOK_LT, 0, 4);
+    sq_emit_bit_from_cmp(2);
+    sq_emit_compare(TOK_LT, 1, 4);
+    sq_emit_bit_from_cmp(3);
+
+    sq_emit_logic_predicate(op);
+    sq_emit_add_pow_if_cmp(7, 31);
+
+    sq_emit_sub_pow_if_reg(2, 0, 31, 4);
+    sq_emit_sub_pow_if_reg(3, 1, 31, 4);
+
+    for (bit = 30; bit >= 0; bit--) {
+        sq_emit_extract_bit(0, bit, 2);
+        sq_emit_extract_bit(1, bit, 3);
+        sq_emit_logic_predicate(op);
+        sq_emit_add_pow_if_cmp(7, bit);
+    }
+
+    sq_copy_raw(SQ_REG(0), SQ_REG(7));
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
+}
+
+static void sq_emit_add_pow_if_reg(int bit_reg, int result_reg, int bit,
+                                   int zero_reg)
+{
+    sq_emit_compare(TOK_NE, bit_reg, zero_reg);
+    sq_emit_add_pow_if_cmp(result_reg, bit);
+}
+
+static void sq_emit_shift_right_step(int arithmetic)
+{
+    int bit;
+
+    sq_zero(SQ_REG(1));
+    sq_zero(SQ_REG(4));
+    sq_emit_compare(TOK_LT, 0, 4);
+    sq_emit_bit_from_cmp(2);
+
+    if (arithmetic)
+        sq_emit_add_pow_if_reg(2, 1, 31, 4);
+    sq_emit_add_pow_if_reg(2, 1, 30, 4);
+    sq_emit_sub_pow_if_reg(2, 0, 31, 4);
+
+    for (bit = 30; bit >= 1; bit--) {
+        sq_emit_extract_bit(0, bit, 2);
+        sq_emit_add_pow_if_reg(2, 1, bit - 1, 4);
+    }
+    sq_copy_raw(SQ_REG(0), SQ_REG(1));
+}
+
+static void sq_emit_shift_helper(const char *name, int op)
+{
+    int start = ind;
+    int loop;
+    int done;
+
+    sq_copy_raw(SQ_REG(0), SQ_ARG_BASE);
+    sq_copy_raw(SQ_REG(5), SQ_ARG_BASE + SQ_WORD_SIZE);
+
+    loop = ind;
+    done = sq_branch_le_cell(SQ_REG(5), 0);
+    if (op == TOK_SHL) {
+        sq_add_raw(SQ_REG(0), SQ_REG(0));
+    } else {
+        sq_emit_shift_right_step(op == TOK_SAR);
+    }
+    sq_copy_sym(SQ_TMP0, sq_get_one(), 0);
+    sq_sub(SQ_REG(5), SQ_TMP0);
+    sq_jmp_chain(loop);
+    gsym(done);
+
+    sq_jump_dynamic(SQ_RET_SLOT);
+    sq_define_if_undefined(name, start);
 }
 
 ST_FUNC void gsym_addr(int t, int a)
@@ -880,11 +1064,14 @@ ST_FUNC void gen_opi(int op)
         sq_last_cmp = op;
         return;
     case '&':
+        sq_call_binary_helper("__sq_and");
+        return;
     case '|':
+        sq_call_binary_helper("__sq_or");
+        return;
     case '^':
-        tcc_error("SUBLEQ: bitwise '%s' is not implemented",
-                  get_tok_str(op, NULL));
-        break;
+        sq_call_binary_helper("__sq_xor");
+        return;
     case '*':
         sq_call_binary_helper("__sq_mul");
         return;
@@ -904,8 +1091,14 @@ ST_FUNC void gen_opi(int op)
         sq_call_binary_helper("__sq_div");
         return;
     case TOK_SHL:
+        sq_call_binary_helper("__sq_shl");
+        return;
     case TOK_SHR:
+        sq_call_binary_helper("__sq_shr");
+        return;
     case TOK_SAR:
+        sq_call_binary_helper("__sq_sar");
+        return;
     case TOK_ADDC1:
     case TOK_ADDC2:
     case TOK_SUBC1:
@@ -1149,6 +1342,14 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
     sq_emit_div_helper("__sq_mod", 1);
     sq_emit_div_helper("__sq_umod", 1);
     sq_debug("division helpers emitted");
+    sq_emit_bitwise_helper("__sq_and", '&');
+    sq_emit_bitwise_helper("__sq_or", '|');
+    sq_emit_bitwise_helper("__sq_xor", '^');
+    sq_debug("bitwise helpers emitted");
+    sq_emit_shift_helper("__sq_shl", TOK_SHL);
+    sq_emit_shift_helper("__sq_shr", TOK_SHR);
+    sq_emit_shift_helper("__sq_sar", TOK_SAR);
+    sq_debug("shift helpers emitted");
     memset(&main_sym, 0, sizeof(main_sym));
     main_sym.c = main_index;
     main_sym.type.t = VT_FUNC;
