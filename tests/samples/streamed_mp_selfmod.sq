@@ -1,0 +1,27 @@
+; A worker patches a word used by main, then uses the mailbox as a barrier.
+.model streamed
+.stream main
+.stream worker
+
+.bank 0 128
+main:
+    subleq 0xff000001, GOT, fail
+    subleq RESULT, -2
+fail:
+    subleq ZERO, -2
+
+ZERO:
+    .word 0
+GOT:
+    .word 0
+NEG_DELTA:
+    .word -41
+RESULT:
+    .word 1
+
+.bank 1 64
+worker:
+    subleq NEG_DELTA, RESULT, patch_done
+patch_done:
+    subleq ZERO, 0xff000000
+    subleq ZERO, ZERO, -1

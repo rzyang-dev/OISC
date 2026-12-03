@@ -595,6 +595,21 @@ if [ "$streamed_mp_backpressure_rc" -ne 42 ] ||
 fi
 echo "ok   streamed-mp-backpressure"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_selfmod.sq" \
+    -o "$tmp/streamed_mp_selfmod.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_mp_selfmod.slexe" --stats \
+    >"$tmp/streamed_mp_selfmod.out" 2>"$tmp/streamed_mp_selfmod.err"
+streamed_mp_selfmod_rc=$?
+set -e
+if [ "$streamed_mp_selfmod_rc" -ne 42 ] ||
+   ! grep -F -q "steps=5" "$tmp/streamed_mp_selfmod.err"; then
+    echo "FAIL streamed-mp-selfmod: expected exit 42 and steps=5" >&2
+    cat "$tmp/streamed_mp_selfmod.err" >&2
+    exit 1
+fi
+echo "ok   streamed-mp-selfmod"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
     -o "$tmp/streamed_mp_deadlock.slexe"
 check_fail streamed-mp-deadlock 1 "streamed scheduler deadlock" \

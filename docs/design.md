@@ -400,6 +400,9 @@ model 3 的多个 stream 按编号严格 round-robin，每个 runnable stream �
 后停机，main 被唤醒并退出 42，固定为 4 步。`streamed_mp_backpressure.sq`
 让 worker 在 main 消费第一个值前尝试第二次发送，验证槽满阻塞和确定性唤醒，
 共 8 步。`streamed_mp_deadlock.sq` 让两个 stream 互相等待并验证统一错误文本。
+`streamed_mp_selfmod.sq` 让 bank 1 的 worker 修改 bank 0 中 main 后续读取的
+退出值，再通过 mailbox 通知 main；main 最终退出 42，固定为 5 步。这条用例把
+共享内存可见性和单槽 mailbox 的同步顺序放在同一个测试里。
 
 ## 小型 Forth 工作负载
 
