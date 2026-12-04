@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1110">
+  <title>OISC Lab / Model 3 Stream Trace</title>
+  <meta name="description" content="Replay deterministic Model 3 multi-stream traces and inspect channels, queues, waits, and deadlocks.">
+  <meta property="og:title" content="OISC Lab / Model 3 Stream Trace">
+  <meta property="og:description" content="Replay deterministic multi-stream scheduling, FIFO backpressure, channel topology, errors, and deadlocks.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://rzyang-dev.github.io/OISC/streams-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="streams.css">
+</head>
+<body>
+  <noscript>OISC Lab needs JavaScript to replay stream traces.</noscript>
+  <div class="app-shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-lamp" aria-hidden="true"></span>
+        <div class="brand-copy">
+          <h1>OISC LAB</h1>
+          <p>SUBLEQ / MODEL 3 TRACE</p>
+        </div>
+      </div>
+      <dl class="spec-strip" aria-label="Trace specification">
+        <div><dt>MACHINE</dt><dd>MODEL 3</dd></div>
+        <div><dt>SCHEDULE</dt><dd>ROUND ROBIN</dd></div>
+        <div><dt>IPC</dt><dd>BLOCKING FIFO</dd></div>
+        <div><dt>TRACE</dt><dd>NDJSON V1</dd></div>
+      </dl>
+      <div class="power" id="powerState" data-state="ready">
+        <span class="power-dot" aria-hidden="true"></span>
+        <span id="powerText">READY</span>
+      </div>
+    </header>
+
+    <section class="transport-panel" aria-label="Trace transport">
+      <div class="trace-selector">
+        <label for="traceSelect">TRACE</label>
+        <select id="traceSelect"></select>
+        <input id="fileInput" type="file" accept=".ndjson,.json,.txt,application/x-ndjson,text/plain" hidden>
+        <button class="button button-small" id="importButton" type="button" title="Import an NDJSON trace">IMPORT</button>
+        <button class="button button-small" id="editButton" type="button" aria-expanded="false" aria-controls="ndjsonPanel" title="Open the NDJSON editor">NDJSON</button>
+      </div>
+
+      <div class="transport-main">
+        <div class="transport-buttons" aria-label="Event playback">
+          <button class="icon-button" id="previousButton" type="button" title="Previous event" aria-label="Previous event">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 8 12l10 6V6Z"></path><path d="M6 5v14"></path></svg>
+          </button>
+          <button class="button button-run" id="playButton" type="button" aria-pressed="false" title="Play or pause trace">
+            <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"></path></svg>
+            <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>
+            <span id="playText">PLAY</span>
+          </button>
+          <button class="icon-button" id="nextButton" type="button" title="Next event" aria-label="Next event">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 10 6-10 6V6Z"></path><path d="M18 5v14"></path></svg>
+          </button>
+        </div>
+
+        <div class="scrubber">
+          <input id="timelineRange" type="range" min="0" max="0" value="0" step="1" aria-label="Trace event">
+          <div class="scrubber-meta">
+            <span id="tracePosition">SEQ -- / --</span>
+            <span id="traceClock">EVENT -- / --</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rate-block">
+        <span class="micro-label">RATE</span>
+        <div class="segmented" id="rateControl" role="group" aria-label="Playback rate">
+          <button type="button" data-rate="0.5">0.5X</button>
+          <button type="button" data-rate="1" class="active">1X</button>
+          <button type="button" data-rate="2">2X</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ndjson-panel" id="ndjsonPanel" hidden aria-labelledby="ndjsonTitle">
+      <div class="ndjson-heading">
+        <span class="micro-label" id="ndjsonTitle">NDJSON TEXT</span>
+        <span class="ndjson-status" id="ndjsonStatus">PASTE OR IMPORT A TRACE</span>
+        <button class="text-button" id="closeEditorButton" type="button">CLOSE</button>
+      </div>
+      <textarea id="ndjsonEditor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="NDJSON trace text"></textarea>
+      <div class="ndjson-actions">
+        <span id="ndjsonError" role="alert"></span>
+        <button class="button button-primary" id="loadTraceButton" type="button">LOAD TRACE</button>
+      </div>
+    </section>
+
+    <main class="trace-grid">
+      <section class="panel fabric-panel" aria-labelledby="fabricTitle">
+        <header class="panel-header">
+          <div class="panel-title">
+            <span class="panel-index">01</span>
+            <h2 id="fabricTitle">STREAM FABRIC</h2>
+          </div>
+          <div class="fabric-header-state">
+            <span class="header-code" id="traceFormat">MODEL 3 / TRACE V1</span>
+            <span class="machine-chip" id="machineChip" data-tone="ready">READY</span>
+          </div>
+        </header>
+
+        <div class="fabric-summary">
+          <div class="machine-state-block">
+            <span class="micro-label">SCHEDULER</span>
+            <strong id="machineState">READY</strong>
+            <span id="machineReason">TRACE LOADED</span>
+          </div>
+          <dl class="fabric-counters">
+            <div><dt>STREAMS</dt><dd id="streamCount">--</dd></div>
+            <div><dt>CHANNELS</dt><dd id="channelCount">--</dd></div>
+            <div><dt>EVENTS</dt><dd id="eventCount">--</dd></div>
+            <div><dt>RETIRED</dt><dd id="retiredCount">0</dd></div>
+          </dl>
+        </div>
+
+        <div class="fabric-stage" id="fabricStage">
+          <svg class="channel-layer" id="channelLayer" aria-hidden="true"></svg>
+          <div class="stream-layer" id="streamLayer"></div>
+          <div class="channel-label-layer" id="channelLabelLayer"></div>
+          <div class="deadlock-overlay" id="deadlockOverlay" hidden>
+            <span>SCHEDULER</span>
+            <strong>DEADLOCK</strong>
+            <small>NO RUNNABLE STREAM</small>
+          </div>
+        </div>
+
+        <div class="channel-manifest">
+          <div class="section-label">
+            <span>CHANNEL MANIFEST</span>
+            <span id="channelManifestMeta">DIRECTED QUEUES</span>
+          </div>
+          <div class="channel-manifest-list" id="channelManifest"></div>
+        </div>
+      </section>
+
+      <aside class="side-stack">
+        <section class="panel event-panel" aria-labelledby="eventTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">02</span>
+              <h2 id="eventTitle">EVENT LENS</h2>
+            </div>
+            <span class="header-code" id="eventSequence">SEQ --</span>
+          </header>
+
+          <div class="event-hero" id="eventHero" data-tone="ready">
+            <div>
+              <span class="micro-label">CURRENT EVENT</span>
+              <strong id="eventType">READY</strong>
+            </div>
+            <span class="event-index" id="eventIndex">-- / --</span>
+          </div>
+
+          <dl class="event-readout">
+            <div><dt>STREAM</dt><dd id="eventStream">--</dd></div>
+            <div><dt>PC</dt><dd id="eventPc">--</dd></div>
+            <div><dt>RETIRED</dt><dd id="eventRetired">0</dd></div>
+            <div><dt>CHANNEL</dt><dd id="eventChannel">--</dd></div>
+            <div><dt>FLOW</dt><dd id="eventFlow">--</dd></div>
+            <div><dt>QUEUE</dt><dd id="eventQueue">--</dd></div>
+          </dl>
+
+          <div class="event-detail" id="eventDetail">
+            <span class="event-detail-empty">SELECT AN EVENT</span>
+          </div>
+        </section>
+
+        <section class="panel log-panel" aria-labelledby="logTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">03</span>
+              <h2 id="logTitle">EVENT LOG</h2>
+            </div>
+            <span class="header-code" id="logCount">000 EVENTS</span>
+          </header>
+          <ol class="event-log" id="eventLog" aria-label="Trace events"></ol>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-spec">
+        <span>STEP / WAIT / WAKE / TRANSFER</span>
+        <span>HALT / EXIT / DEADLOCK</span>
+        <span>FILE-SAFE / ZERO DEPENDENCIES</span>
+      </div>
+      <div class="footer-actions">
+        <a class="footer-link" href="index.html">MACHINE LAB</a>
+        <a class="footer-link" href="https://github.com/rzyang-dev/OISC/blob/main/docs/trace.md">TRACE PROTOCOL</a>
+        <span id="loadStatus">TRACE READY</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="trace-examples.js"></script>
+  <script src="streams.js"></script>
+</body>
+</html>

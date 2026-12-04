@@ -1,0 +1,8 @@
+{"format":"oisc-stream-trace-v1","type":"meta","model":3,"streams":2,"strict_channels":false,"links":[]}
+{"seq":1,"type":"step","stream":0,"retired":0,"pc":"00:000000","a":4278190081,"b":24,"c":4294967295}
+{"seq":2,"type":"wait","direction":"recv","stream":0,"peer":1,"channel":0,"value":0,"queue_depth":0,"capacity":1,"retired":0,"pc":"00:000000"}
+{"seq":3,"type":"step","stream":1,"retired":0,"pc":"00:00000c","a":4278190080,"b":24,"c":4294967295}
+{"seq":4,"type":"wait","direction":"recv","stream":1,"peer":0,"channel":0,"value":0,"queue_depth":0,"capacity":1,"retired":0,"pc":"00:00000c"}
+{"seq":5,"type":"deadlock-wait","direction":"recv","stream":0,"peer":1,"channel":0,"pc":"00:000000"}
+{"seq":6,"type":"deadlock-wait","direction":"recv","stream":1,"peer":0,"channel":0,"pc":"00:00000c"}
+{"seq":7,"type":"deadlock"}

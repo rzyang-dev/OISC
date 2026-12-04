@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use OISC Lab in teaching, research, or another project, cite this repository."
+title: "OISC Lab"
+abstract: >-
+  A TinyCC backend and deterministic runtime laboratory for self-modifying
+  SUBLEQ programs, including multi-stream scheduling, IPC, shared memory,
+  target-side Forth, and browser-observable execution traces.
+authors:
+  - name: "OISC Lab contributors"
+type: software
+repository-code: "https://github.com/rzyang-dev/OISC"
+url: "https://rzyang-dev.github.io/OISC/"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-04"
+keywords:
+  - OISC
+  - SUBLEQ
+  - TinyCC
+  - compiler backend
+  - deterministic scheduling
+  - Forth

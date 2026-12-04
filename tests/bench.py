@@ -11,6 +11,7 @@ CASES = [
     ("bitwise-high", "tests/cases/bitwise_high.c", None),
     ("sort-heap", "tests/cases/sort_heap.c", None),
     ("qsort", "tests/cases/qsort.c", None),
+    ("bitnet-ternary-dot", "examples/bitnet/ternary_dot.c", None),
     ("forth-smoke", "apps/forth/oisc-forth.c", "tests/forth/smoke.fs"),
     ("forth-advanced", "apps/forth/oisc-forth.c", "tests/forth/advanced.fs"),
 ]

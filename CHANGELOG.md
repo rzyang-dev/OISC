@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.1.0 - 2026-12-04
+
+Initial public research snapshot.
+
+- TinyCC backend for byte-addressed, self-modifying SUBLEQ on model 0.
+- Flat, banked, banked-MP and streamed model 3 runtimes.
+- Deterministic multi-stream scheduling, blocking FIFO channels, strict channel
+  topology, deadlock diagnostics, local/context banks and shared data banks.
+- Machine-readable NDJSON stream traces and browser trace replay.
+- Browser SUBLEQ assembler, debugger and semantic self-tests.
+- Target-side Forth and C4 smoke/self/bootstrap validation.
+- Independent RISC-V QEMU flat cross-execution backend.
+- 2-bit packed ternary BitNet-style scalar and MIMD row-parallel kernels.
+- Linux, macOS and Windows build/test tooling; manual cross-platform CI.
+- MIT licensing for original code and explicit TinyCC third-party notices.

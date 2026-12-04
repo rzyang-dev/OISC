@@ -76,8 +76,8 @@ check_fail() {
         cat "$tmp/$name.err" >&2
         exit 1
     fi
-    if ! grep -F -q "$needle" "$tmp/$name.err" &&
-       ! grep -F -q "$needle" "$tmp/$name.out"; then
+    if ! grep -F -q -- "$needle" "$tmp/$name.err" &&
+       ! grep -F -q -- "$needle" "$tmp/$name.out"; then
         echo "FAIL $name: expected output containing '$needle'" >&2
         cat "$tmp/$name.err" >&2
         cat "$tmp/$name.out" >&2
@@ -243,6 +243,63 @@ check_rc unsigned_division_boundary 42 "$ROOT/tests/cases/unsigned_division_boun
 check_output_runtime codeopt "okay
 okay
 okay: 42 1" "$ROOT/vendor/tinycc/tests/tests2/88_codeopt.c"
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/examples/bitnet/ternary_dot.c" -o "$tmp/bitnet_ternary.slexe"
+set +e
+"$SQVM" run "$tmp/bitnet_ternary.slexe" --stats \
+    >"$tmp/bitnet_ternary.out" 2>"$tmp/bitnet_ternary.err"
+bitnet_ternary_rc=$?
+set -e
+if [ "$bitnet_ternary_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/bitnet_ternary.out")" != \
+       "bitnet ternary dot: -21 0 -8 9" ] ||
+   ! grep -E -q '^steps=[0-9]+$' "$tmp/bitnet_ternary.err"; then
+    echo "FAIL bitnet-ternary-dot" >&2
+    cat "$tmp/bitnet_ternary.out" >&2
+    cat "$tmp/bitnet_ternary.err" >&2
+    exit 1
+fi
+"$SQVM" wrap-streamed "$tmp/bitnet_ternary.slexe" \
+    -o "$tmp/bitnet_ternary_streamed.slexe" --context 0
+set +e
+"$SQVM" run "$tmp/bitnet_ternary_streamed.slexe" --stats \
+    >"$tmp/bitnet_ternary_streamed.out" \
+    2>"$tmp/bitnet_ternary_streamed.err"
+bitnet_ternary_streamed_rc=$?
+set -e
+if [ "$bitnet_ternary_streamed_rc" -ne 42 ] ||
+   ! diff -u "$tmp/bitnet_ternary.out" \
+       "$tmp/bitnet_ternary_streamed.out" >/dev/null; then
+    echo "FAIL bitnet-ternary-dot-streamed" >&2
+    cat "$tmp/bitnet_ternary_streamed.out" >&2
+    cat "$tmp/bitnet_ternary_streamed.err" >&2
+    exit 1
+fi
+echo "ok   bitnet-ternary-dot"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/examples/bitnet/ternary_rows_mimd.c" \
+    -o "$tmp/bitnet_rows_mimd.slexe"
+"$SQVM" wrap-streamed "$tmp/bitnet_rows_mimd.slexe" \
+    -o "$tmp/bitnet_rows_mimd.sl3" \
+    --streams 4 --context 0 --strict-channels \
+    --queue 1:0:1:0 --queue 2:0:1:0 --queue 3:0:1:0
+set +e
+"$SQVM" run "$tmp/bitnet_rows_mimd.sl3" --stats \
+    >"$tmp/bitnet_rows_mimd.out" 2>"$tmp/bitnet_rows_mimd.err"
+bitnet_rows_mimd_rc=$?
+set -e
+if [ "$bitnet_rows_mimd_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/bitnet_rows_mimd.out")" != \
+       "bitnet mimd rows: -21 0 -8 9" ] ||
+   ! grep -F -q "stream=3 stream-steps=" \
+       "$tmp/bitnet_rows_mimd.err"; then
+    echo "FAIL bitnet-ternary-rows-mimd" >&2
+    cat "$tmp/bitnet_rows_mimd.out" >&2
+    cat "$tmp/bitnet_rows_mimd.err" >&2
+    exit 1
+fi
+echo "ok   bitnet-ternary-rows-mimd"
 check_rc signed_arithmetic 42 "$ROOT/tests/cases/signed_arithmetic.c"
 check_rc signed_division_boundary 42 "$ROOT/tests/cases/signed_division_boundary.c"
 check_rc bitwise 180 "$ROOT/tests/cases/bitwise.c"
@@ -1016,6 +1073,64 @@ if ! grep -F -q "queue 1->0 capacity=3 channel=3" \
     exit 1
 fi
 echo "ok   streamed-mp-fifo-channel"
+
+set +e
+"$SQVM" run "$tmp/streamed_mp_fifo_channel.slexe" --trace-json \
+    >"$tmp/streamed_trace_json.out" 2>"$tmp/streamed_trace_json.err"
+streamed_trace_json_rc=$?
+set -e
+if [ "$streamed_trace_json_rc" -ne 42 ] ||
+   [ -s "$tmp/streamed_trace_json.out" ]; then
+    echo "FAIL streamed-trace-json: expected exit 42" >&2
+    cat "$tmp/streamed_trace_json.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_trace_json.py" \
+    "$tmp/streamed_trace_json.err" \
+    --require step --require wait --require wake --require transfer \
+    --require halt --require exit
+echo "ok   streamed-trace-json"
+
+check_fail streamed-trace-json-options 1 \
+    "--trace-json cannot be combined with --stats" \
+    "$SQVM" run "$tmp/streamed_mp_fifo_channel.slexe" \
+    --trace-json --stats
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_mp_deadlock.sq" \
+    -o "$tmp/streamed_trace_deadlock.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_trace_deadlock.slexe" --trace-json \
+    >"$tmp/streamed_trace_deadlock.out" \
+    2>"$tmp/streamed_trace_deadlock.err"
+streamed_trace_deadlock_rc=$?
+set -e
+if [ "$streamed_trace_deadlock_rc" -ne 1 ] ||
+   [ -s "$tmp/streamed_trace_deadlock.out" ]; then
+    echo "FAIL streamed-trace-json-deadlock: expected exit 1" >&2
+    cat "$tmp/streamed_trace_deadlock.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_trace_json.py" \
+    "$tmp/streamed_trace_deadlock.err" \
+    --require step --require wait --require deadlock-wait \
+    --require deadlock
+echo "ok   streamed-trace-json-deadlock"
+
+set +e
+"$SQVM" run-source "$ROOT/tests/samples/streamed_strict_undeclared.sq" \
+    --trace-json >"$tmp/streamed_trace_error.out" \
+    2>"$tmp/streamed_trace_error.err"
+streamed_trace_error_rc=$?
+set -e
+if [ "$streamed_trace_error_rc" -ne 1 ] ||
+   [ -s "$tmp/streamed_trace_error.out" ]; then
+    echo "FAIL streamed-trace-json-error: expected exit 1" >&2
+    cat "$tmp/streamed_trace_error.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_trace_json.py" \
+    "$tmp/streamed_trace_error.err" --require step --require error
+echo "ok   streamed-trace-json-error"
 
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_selfmod.sq" \
     -o "$tmp/streamed_mp_selfmod.slexe"

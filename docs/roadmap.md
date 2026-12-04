@@ -145,3 +145,8 @@ target，只是一个独立执行后端。
 3. 独立 Python 调度参考模型，固定 500..1000 个 seed。
 4. 评估把自修改 scratch 放入 per-stream bank，削减整映像复制。
 5. 保留 QEMU flat 交叉后端，自定义 TCG target 继续延后。
+
+面向低精度 SIMD/MIMD 的更长期路线单独记录在
+[bitnet.md](bitnet.md)：先做三值 dot-product 参考内核，再定义锁步 lane
+模型，最后评估 RTL 或 QEMU 后端。当前 model 3 是多 PC 的 MIMD 雏形，
+不能直接等同于 SIMD。

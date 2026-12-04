@@ -142,6 +142,16 @@ build/sqvm run-source tests/samples/streamed_mp_deadlock.sq --trace
 deadlock 报告会列出每个等待 stream 的方向、peer、channel 和 PC。它不依赖
 宿主线程超时，也不需要随机猜测哪个线程卡住了。
 
+同一事件流也可以保存为 NDJSON 并拖入 `web/streams.html`：
+
+```sh
+build/sqvm run-source tests/samples/streamed_mp_fifo_channel.sq \
+    --trace-json >program.out 2>trace.ndjson
+```
+
+浏览器会按事件回放 stream 的 runnable/waiting/exit 状态、queue depth、
+wakeup、严格拓扑错误和 deadlock。
+
 ## 浏览器实验台
 
 打开 `web/index.html`。它不需要安装、构建或后端服务。

@@ -16,6 +16,7 @@
 | Unified streamed model 3 | 当前多流主线 | `.model streamed` |
 | 静态多 stream | 支持，最多 64 | `.stream` |
 | 确定性 round-robin | 支持 | `--trace`、`--stats` |
+| 机器可读调度 trace | 支持 | `--trace-json`、[trace.md](trace.md) |
 | 每流 4 个 channel | 支持 | `oisc_send_channel`、`oisc_recv_channel` |
 | 阻塞 FIFO | 容量 1..65536 | `.queue` |
 | 严格 channel 拓扑 | 支持，opt-in | `.strict-channels`、`--strict-channels` |
@@ -23,6 +24,8 @@
 | 共享数据 bank | 1 或 2 个 | `--shared`、`--shared2` |
 | 每流 local/context bank | 支持 | `.local`、`.context` |
 | 浏览器实验台 | 原型，已差分验证 | `web/index.html` |
+| Model 3 trace 可视化 | 原型，已差分验证 | `web/streams.html` |
+| 三值 BitNet 参考内核 | 标量与 MIMD 版本 | [examples/bitnet](../examples/bitnet/)、[bitnet.md](bitnet.md) |
 | QEMU RISC-V flat 后端 | 独立交叉检查 | `make qemu-flat-smoke` |
 | QEMU model 3 前端 | 未实现 | 暂缓 |
 

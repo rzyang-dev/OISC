@@ -126,6 +126,8 @@ struct mp_core {
 static uint64_t instruction_limit = UINT64_C(1000000000);
 static int show_stats;
 static int streamed_trace_writes;
+static int streamed_trace_json;
+static uint64_t streamed_trace_seq;
 
 static void die(const char *fmt, ...)
 {
@@ -199,8 +201,9 @@ static void usage(FILE *out)
         " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]"
         " [--strict-channels]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
-        " [--max-steps N] [--] [ARG...]\n"
-        "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
+        " [--trace-json] [--max-steps N] [--] [ARG...]\n"
+        "       sqvm run-source INPUT.sq [--trace] [--trace-json]"
+        " [--stats] [--max-steps N]\n"
         "       sqvm disasm INPUT.slexe\n"
         "\n"
         "SUBLEQ programs are byte-addressed. Instructions and data are\n"
@@ -558,23 +561,162 @@ static struct streamed_image load_streamed_image(const struct image *img)
     return out;
 }
 
+static void trace_json_error(const char *kind, uint32_t stream,
+                             uint32_t pc, const char *message);
+
 static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...)
 {
     va_list ap;
+    char message[1024];
+
+    va_start(ap, fmt);
+    vsnprintf(message, sizeof(message), fmt, ap);
+    va_end(ap);
+    if (streamed_trace_json) {
+        trace_json_error("runtime", stream, pc, message);
+        exit(1);
+    }
     fprintf(stderr, "sqvm: stream %" PRIu32
             " pc=%02" PRIx32 ":%06" PRIx32 ": ",
             stream, SQ_BANK(pc), SQ_OFFSET(pc));
-    va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
+    fputs(message, stderr);
     fputc('\n', stderr);
-    va_end(ap);
     exit(1);
+}
+
+static void trace_json_begin(const char *type)
+{
+    fprintf(stderr,
+            "{\"seq\":%" PRIu64 ",\"type\":\"%s\"",
+            ++streamed_trace_seq, type);
+}
+
+static void trace_json_end(void)
+{
+    fputs("}\n", stderr);
+}
+
+static void trace_json_pc(uint32_t pc)
+{
+    fprintf(stderr, "\"pc\":\"%02" PRIx32 ":%06" PRIx32 "\"",
+            SQ_BANK(pc), SQ_OFFSET(pc));
+}
+
+static void trace_json_string(const char *value)
+{
+    const unsigned char *p = (const unsigned char *)value;
+
+    fputc('"', stderr);
+    while (*p) {
+        if (*p == '"' || *p == '\\') {
+            fputc('\\', stderr);
+            fputc(*p, stderr);
+        } else if (*p < 0x20) {
+            fprintf(stderr, "\\u%04x", *p);
+        } else {
+            fputc(*p, stderr);
+        }
+        p++;
+    }
+    fputc('"', stderr);
+}
+
+static void trace_json_meta(const struct streamed_image *img)
+{
+    uint32_t i;
+
+    fprintf(stderr,
+            "{\"format\":\"oisc-stream-trace-v1\",\"type\":\"meta\""
+            ",\"model\":3,\"streams\":%" PRIu32
+            ",\"strict_channels\":%s,\"links\":[",
+            img->stream_count, img->strict_channels ? "true" : "false");
+    for (i = 0; i < img->queue_count; i++) {
+        if (i)
+            fputc(',', stderr);
+        fprintf(stderr,
+                "{\"source\":%" PRIu32 ",\"target\":%" PRIu32
+                ",\"channel\":%" PRIu32 ",\"capacity\":%" PRIu32 "}",
+                img->queues[i].source, img->queues[i].target,
+                img->queues[i].channel, img->queues[i].capacity);
+    }
+    fputs("]}\n", stderr);
+}
+
+static void trace_json_step(uint32_t stream, uint32_t pc, uint32_t a,
+                            uint32_t b, uint32_t c, uint64_t retired)
+{
+    trace_json_begin("step");
+    fprintf(stderr, ",\"stream\":%" PRIu32 ",\"retired\":%" PRIu64 ",",
+            stream, retired);
+    trace_json_pc(pc);
+    fprintf(stderr, ",\"a\":%" PRIu32 ",\"b\":%" PRIu32
+            ",\"c\":%" PRIu32, a, b, c);
+    trace_json_end();
+}
+
+static void trace_json_queue_event(const char *type, const char *direction,
+                                   uint32_t stream, uint32_t peer,
+                                   uint32_t channel, uint32_t value,
+                                   const struct streamed_queue *queue,
+                                   uint32_t pc, uint64_t retired)
+{
+    trace_json_begin(type);
+    fprintf(stderr,
+            ",\"direction\":\"%s\",\"stream\":%" PRIu32
+            ",\"peer\":%" PRIu32 ",\"channel\":%" PRIu32
+            ",\"value\":%" PRIu32 ",\"queue_depth\":%" PRIu32
+            ",\"capacity\":%" PRIu32 ",\"retired\":%" PRIu64 ",",
+            direction, stream, peer, channel, value, queue->count,
+            queue->capacity, retired);
+    trace_json_pc(pc);
+    trace_json_end();
+}
+
+static void trace_json_simple_event(const char *type, uint32_t stream,
+                                    uint32_t pc, uint64_t retired)
+{
+    trace_json_begin(type);
+    fprintf(stderr, ",\"stream\":%" PRIu32 ",\"retired\":%" PRIu64 ",",
+            stream, retired);
+    trace_json_pc(pc);
+    trace_json_end();
+}
+
+static void trace_json_exit(uint32_t stream, int code, uint64_t retired)
+{
+    trace_json_begin("exit");
+    fprintf(stderr,
+            ",\"stream\":%" PRIu32 ",\"code\":%d,\"retired\":%" PRIu64,
+            stream, code, retired);
+    trace_json_end();
+}
+
+static void trace_json_error(const char *kind, uint32_t stream,
+                             uint32_t pc, const char *message)
+{
+    trace_json_begin("error");
+    fputs(",\"kind\":", stderr);
+    trace_json_string(kind);
+    fprintf(stderr, ",\"stream\":%" PRIu32 ",", stream);
+    trace_json_pc(pc);
+    fputs(",\"message\":", stderr);
+    trace_json_string(message);
+    trace_json_end();
 }
 
 static void streamed_strict_channel_error(uint32_t stream, uint32_t peer,
                                           uint32_t channel, uint32_t pc,
                                           const char *direction)
 {
+    if (streamed_trace_json) {
+        char message[160];
+        snprintf(message, sizeof(message),
+                 "strict channels: undeclared %s stream=%" PRIu32
+                 " peer=%" PRIu32 " channel=%" PRIu32,
+                 direction, stream, peer, channel);
+        trace_json_error("undeclared-channel", stream, pc, message);
+        exit(1);
+    }
     fprintf(stderr,
             "sqvm: strict channels: undeclared %s stream=%" PRIu32
             " peer=%" PRIu32 " channel=%" PRIu32
@@ -588,8 +730,9 @@ static void streamed_deadlock(const struct mp_core *streams,
 {
     uint32_t i;
 
-    fputs("sqvm: streamed scheduler deadlock:"
-          " all remaining streams are waiting\n", stderr);
+    if (!streamed_trace_json)
+        fputs("sqvm: streamed scheduler deadlock:"
+              " all remaining streams are waiting\n", stderr);
     for (i = 0; i < stream_count; i++) {
         const char *direction;
         if (streams[i].state == MP_WAITING_SEND)
@@ -598,13 +741,27 @@ static void streamed_deadlock(const struct mp_core *streams,
             direction = "recv";
         else
             continue;
-        fprintf(stderr,
-                "  wait stream=%" PRIu32
-                " direction=%s peer=%" PRIu32
-                " channel=%" PRIu32
-                " pc=%02" PRIx32 ":%06" PRIx32 "\n",
-                i, direction, streams[i].peer, streams[i].channel,
-                SQ_BANK(streams[i].pc), SQ_OFFSET(streams[i].pc));
+        if (streamed_trace_json) {
+            trace_json_begin("deadlock-wait");
+            fprintf(stderr,
+                    ",\"direction\":\"%s\",\"stream\":%" PRIu32
+                    ",\"peer\":%" PRIu32 ",\"channel\":%" PRIu32 ",",
+                    direction, i, streams[i].peer, streams[i].channel);
+            trace_json_pc(streams[i].pc);
+            trace_json_end();
+        }
+        if (!streamed_trace_json)
+            fprintf(stderr,
+                    "  wait stream=%" PRIu32
+                    " direction=%s peer=%" PRIu32
+                    " channel=%" PRIu32
+                    " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+                    i, direction, streams[i].peer, streams[i].channel,
+                    SQ_BANK(streams[i].pc), SQ_OFFSET(streams[i].pc));
+    }
+    if (streamed_trace_json) {
+        trace_json_begin("deadlock");
+        trace_json_end();
     }
     exit(1);
 }
@@ -1235,6 +1392,8 @@ static int run_streamed_image(const struct image *img, int trace,
         init_flat_args(streamed.banks[0].data,
                        (uint32_t)streamed.banks[0].size, argc, argv);
     }
+    if (streamed_trace_json)
+        trace_json_meta(&streamed);
 
     while (alive > 0) {
         int progress = 0;
@@ -1277,6 +1436,16 @@ static int run_streamed_image(const struct image *img, int trace,
                                 SQ_OFFSET(retired_pc));
                     progress = 1;
                     streamed_step(stream, i, retired_pc, &steps);
+                    if (streamed_trace_json) {
+                        trace_json_queue_event(
+                            "wake", "send", i, stream->peer,
+                            stream->channel, stream->value, queue,
+                            retired_pc, steps);
+                        trace_json_queue_event(
+                            "transfer", "send", i, stream->peer,
+                            stream->channel, stream->value, queue,
+                            retired_pc, steps);
+                    }
                 }
                 continue;
             }
@@ -1302,6 +1471,16 @@ static int run_streamed_image(const struct image *img, int trace,
                                     SQ_OFFSET(retired_pc));
                         progress = 1;
                         streamed_step(stream, i, retired_pc, &steps);
+                        if (streamed_trace_json) {
+                            trace_json_queue_event(
+                                "wake", "recv", i, stream->peer,
+                                stream->channel, value, queue,
+                                retired_pc, steps);
+                            trace_json_queue_event(
+                                "transfer", "recv", i, stream->peer,
+                                stream->channel, value, queue,
+                                retired_pc, steps);
+                        }
                     }
                 }
                 continue;
@@ -1334,6 +1513,8 @@ static int run_streamed_image(const struct image *img, int trace,
                         " a=%08" PRIx32 " b=%08" PRIx32
                         " c=%08" PRIx32 "\n",
                         steps, i, bank, offset, a, b, c);
+            if (streamed_trace_json)
+                trace_json_step(i, stream->pc, a, b, c, steps);
             next_pc = SQ_ADDR(bank, offset + 12);
 
             if (SQ_IS_STREAM_CHANNEL(a)) {
@@ -1361,6 +1542,10 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
                         streamed_step(stream, i, retired_pc, &steps);
+                        if (streamed_trace_json)
+                            trace_json_queue_event(
+                                "transfer", "recv", i, source, channel,
+                                value, &queues[slot], retired_pc, steps);
                     }
                 } else {
                     stream->state = MP_WAITING_RECV;
@@ -1375,6 +1560,10 @@ static int run_streamed_image(const struct image *img, int trace,
                                 " channel=%" PRIu32
                                 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                                 i, channel, bank, offset);
+                    if (streamed_trace_json)
+                        trace_json_queue_event(
+                            "wait", "recv", i, source, channel, 0,
+                            &queues[slot], stream->pc, steps);
                 }
                 progress = 1;
                 continue;
@@ -1403,6 +1592,10 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
                         streamed_step(stream, i, retired_pc, &steps);
+                        if (streamed_trace_json)
+                            trace_json_queue_event(
+                                "transfer", "send", i, target, channel,
+                                va, &queues[slot], retired_pc, steps);
                     }
                 } else {
                     stream->state = MP_WAITING_SEND;
@@ -1417,6 +1610,10 @@ static int run_streamed_image(const struct image *img, int trace,
                                 " channel=%" PRIu32
                                 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                                 i, channel, bank, offset);
+                    if (streamed_trace_json)
+                        trace_json_queue_event(
+                            "wait", "send", i, target, channel, va,
+                            &queues[slot], stream->pc, steps);
                 }
                 progress = 1;
                 continue;
@@ -1458,8 +1655,13 @@ static int run_streamed_image(const struct image *img, int trace,
             } else if (b == SQ_IO_EXIT) {
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "exit");
-                streamed_step(stream, i, stream->pc, &steps);
-                rc = (int)(va & 0xff);
+                {
+                    uint32_t retired_pc = stream->pc;
+                    streamed_step(stream, i, retired_pc, &steps);
+                    rc = (int)(va & 0xff);
+                    if (streamed_trace_json)
+                        trace_json_exit(i, rc, steps);
+                }
                 goto done;
             } else if (SQ_BANK(a) == 0xff || SQ_BANK(b) == 0xff) {
                 streamed_pc_error(i, stream->pc,
@@ -1533,6 +1735,9 @@ static int run_streamed_image(const struct image *img, int trace,
             }
             progress = 1;
             streamed_step(stream, i, SQ_ADDR(bank, offset), &steps);
+            if (streamed_trace_json && stream->state == MP_HALTED)
+                trace_json_simple_event("halt", i,
+                                        SQ_ADDR(bank, offset), steps);
         }
         if (!progress)
             streamed_deadlock(streams, stream_count);
@@ -1574,6 +1779,14 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
     uint32_t pc = img->header.entry;
     uint64_t steps = 0;
 
+    if (streamed_trace_json) {
+        if (trace)
+            die("--trace and --trace-json cannot be combined");
+        if (show_stats)
+            die("--trace-json cannot be combined with --stats");
+        if (img->header.model != SQ_MODEL_STREAMED)
+            die("--trace-json requires a streamed model 3 image");
+    }
     if (img->header.model == SQ_MODEL_BANKED ||
         img->header.model == SQ_MODEL_BANKED_MP)
         return run_banked_image(img, trace);
@@ -3595,6 +3808,7 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "run") == 0) {
         const char *input;
         int trace = 0;
+        int trace_json = 0;
         uint32_t memory_size = 0;
         uint64_t limit = 0;
         struct image img;
@@ -3611,6 +3825,8 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (options && strcmp(argv[i], "--trace") == 0) {
                 trace = 1;
+            } else if (options && strcmp(argv[i], "--trace-json") == 0) {
+                trace_json = 1;
             } else if (options && strcmp(argv[i], "--stats") == 0) {
                 show_stats = 1;
             } else if (options && strcmp(argv[i], "--memory") == 0 &&
@@ -3627,6 +3843,7 @@ int main(int argc, char **argv)
             }
         }
         img = read_image(input);
+        streamed_trace_json = trace_json;
         int rc = run_image(&img, trace, memory_size, program_argc,
                            program_argv);
         free(program_argv);
@@ -3636,6 +3853,7 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "run-source") == 0) {
         const char *input;
         int trace = 0;
+        int trace_json = 0;
         struct image img;
         if (argc < 3) {
             usage(stderr);
@@ -3645,6 +3863,8 @@ int main(int argc, char **argv)
         for (int i = 3; i < argc; i++) {
             if (strcmp(argv[i], "--trace") == 0)
                 trace = 1;
+            else if (strcmp(argv[i], "--trace-json") == 0)
+                trace_json = 1;
             else if (strcmp(argv[i], "--stats") == 0)
                 show_stats = 1;
             else if (strcmp(argv[i], "--max-steps") == 0 &&
@@ -3654,6 +3874,7 @@ int main(int argc, char **argv)
                 die("unknown option '%s'", argv[i]);
         }
         img = assemble_source(input);
+        streamed_trace_json = trace_json;
         char *program_argv[] = { (char *)input };
         int rc = run_image(&img, trace, 0, 1, program_argv);
         free(img.data);

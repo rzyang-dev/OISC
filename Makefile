@@ -20,7 +20,7 @@ PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test demo web-test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
+.PHONY: all test demo web-test trace-examples fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
 	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
@@ -66,8 +66,13 @@ demo: all
 
 web-test: all
 	$(NODE) $(ROOT)/web/selftest.js
+	$(NODE) $(ROOT)/web/streams_selftest.js
 	$(PYTHON_CMD) $(ROOT)/tools/web_conformance.py --node "$(NODE)" \
 		--sqvm $(SQVM) --root $(ROOT)
+
+trace-examples: vm
+	$(PYTHON_CMD) $(ROOT)/tools/make_trace_examples.py --sqvm $(SQVM) \
+		--root $(ROOT)
 
 fuzz: all
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \

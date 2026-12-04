@@ -16,6 +16,7 @@ SUBLEQ 映像的生成。
 - 在浏览器里改汇编、单步执行、观察 PC、内存和输出，不需要安装任何东西。
 - 用 TinyCC 编译 C，再运行、反汇编和比较 retired steps。
 - 启动多个静态 stream，使用阻塞 FIFO、严格 channel 拓扑和共享数据 bank。
+- 运行 2-bit 三值权重 / 8-bit 激活的无乘法 low-bit dot-product 内核。
 - 在 SUBLEQ 目标上运行目标侧 Forth，甚至跑 C4 自编译与嵌套 bootstrap。
 
 ## 先看效果
@@ -56,14 +57,19 @@ start web/index.html      # Windows
 内置诊断。浏览器 VM 与 `sqvm` 的汇编字节、输出、退出码和步数由
 `make web-test` 逐项差分。
 
+多流 trace 可视化器可直接回放 FIFO、唤醒、严格拓扑错误和 deadlock：
+<https://rzyang-dev.github.io/OISC/streams.html>
+
 ## 从哪里开始
 
 - 想亲手试：`make demo` 或打开 [web/index.html](web/index.html)
 - 想学习原理：从 [docs/learn.md](docs/learn.md) 开始，再看
   [docs/design.md](docs/design.md)
 - 想研究多流：[docs/multi-stream.md](docs/multi-stream.md)
+- 想看低精度并行路线：[docs/bitnet.md](docs/bitnet.md)
 - 想验证实现：`make test`、`make fuzz`、`make sanitize-streamed-tcc-test`
 - 想看已知边界：[docs/status.md](docs/status.md) 的“限制”一节
+- 想参与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 当前重点是教学、编译器和机器语义实验，不是通用生产运行时。它适合编译器
 与系统课程、OISC 爱好者、确定性调度和 IPC 实验；不应被理解为完整 C
@@ -307,6 +313,10 @@ SUBLEQ body 会运行 1..3 轮；每个 IPC op 前还有一个条件分支，`0`
 `1` 时执行。参考模型同时计入 loop check、branch 和 back-edge。
 deadlock 时 VM 会逐流打印 `send/recv direction`、peer、channel 和 PC，
 参考模型也会核对等待方向，不再是只有一行“全部等待”。
+`sqvm run --trace-json` 把同一调度过程输出为 NDJSON，包含 meta、step、
+wait、wake、transfer、halt、exit 和 deadlock 事件，可直接驱动时间线、
+调试器或论文图表；协议见 [docs/trace.md](docs/trace.md)。
+![Model 3 stream trace viewer](docs/assets/stream-traces.png)
 `stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
 调用，也会验证越界 target 在 VM 中确定性报错。
 `wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 可把 C mailbox
