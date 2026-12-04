@@ -93,6 +93,23 @@ if [ "$return42_size" -ge 65536 ]; then
     exit 1
 fi
 echo "ok   lazy-runtime"
+set +e
+"$SQVM" run "$tmp/return42.slexe" --profile-json \
+    >"$tmp/return42_profile.out" 2>"$tmp/return42_profile.err"
+return42_profile_rc=$?
+set -e
+if [ "$return42_profile_rc" -ne 42 ] ||
+   [ -s "$tmp/return42_profile.out" ]; then
+    echo "FAIL profile-json-return42" >&2
+    cat "$tmp/return42_profile.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_profile_json.py" \
+    "$tmp/return42_profile.err" --model 0 --instructions 160 --lanes 1
+echo "ok   profile-json-return42"
+check_fail profile-json-options 1 \
+    "--profile-json cannot be combined with trace or stats" \
+    "$SQVM" run "$tmp/return42.slexe" --profile-json --stats
 "$SQVM" wrap-streamed "$tmp/return42.slexe" \
     -o "$tmp/return42_streamed.slexe"
 set +e
@@ -300,6 +317,22 @@ if [ "$bitnet_rows_mimd_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   bitnet-ternary-rows-mimd"
+set +e
+"$SQVM" run "$tmp/bitnet_rows_mimd.sl3" --profile-json \
+    >"$tmp/bitnet_rows_profile.out" 2>"$tmp/bitnet_rows_profile.err"
+bitnet_rows_profile_rc=$?
+set -e
+if [ "$bitnet_rows_profile_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/bitnet_rows_profile.out")" != \
+       "bitnet mimd rows: -21 0 -8 9" ]; then
+    echo "FAIL profile-json-mimd" >&2
+    cat "$tmp/bitnet_rows_profile.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_profile_json.py" \
+    "$tmp/bitnet_rows_profile.err" --model 3 --lanes 4 \
+    --instructions 1051910
+echo "ok   profile-json-mimd"
 check_rc signed_arithmetic 42 "$ROOT/tests/cases/signed_arithmetic.c"
 check_rc signed_division_boundary 42 "$ROOT/tests/cases/signed_division_boundary.c"
 check_rc bitwise 180 "$ROOT/tests/cases/bitwise.c"
@@ -829,6 +862,21 @@ if [ "$simd_bitnet_dot_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   simd-bitnet-dot"
+
+set +e
+"$SQVM" run "$tmp/simd_bitnet_dot.slexe" --profile-json \
+    >"$tmp/simd_bitnet_profile.out" 2>"$tmp/simd_bitnet_profile.err"
+simd_bitnet_profile_rc=$?
+set -e
+if [ "$simd_bitnet_profile_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_bitnet_profile.out")" != "-21 0 -8 9" ]; then
+    echo "FAIL profile-json-simd" >&2
+    cat "$tmp/simd_bitnet_profile.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_profile_json.py" \
+    "$tmp/simd_bitnet_profile.err" --model 4 --instructions 10 --lanes 4
+echo "ok   profile-json-simd"
 
 "$SQVM" asm "$ROOT/tests/samples/simd_mask.sq" \
     -o "$tmp/simd_mask.slexe"

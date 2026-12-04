@@ -140,9 +140,52 @@ struct mp_core {
 
 static uint64_t instruction_limit = UINT64_C(1000000000);
 static int show_stats;
+static int profile_json;
 static int streamed_trace_writes;
 static int streamed_trace_json;
 static uint64_t streamed_trace_seq;
+
+struct profile_counts {
+    uint64_t word_reads;
+    uint64_t word_writes;
+    uint64_t code_writes;
+    uint64_t branch_taken;
+    uint64_t branch_not_taken;
+    uint64_t pc_redirects;
+    uint64_t control_ops;
+    uint64_t input_ops;
+    uint64_t output_ops;
+    uint64_t lane_ops;
+};
+
+static struct profile_counts profile;
+
+static void print_profile_json(uint32_t model, uint32_t lanes,
+                               uint64_t instructions, uint64_t code_bytes,
+                               uint64_t memory_bytes, uint64_t steps)
+{
+    if (!profile_json)
+        return;
+    fprintf(stderr,
+            "{\"model\":%" PRIu32 ",\"instructions\":%" PRIu64
+            ",\"steps\":%" PRIu64 ",\"lanes\":%" PRIu32
+            ",\"code_bytes\":%" PRIu64 ",\"memory_bytes\":%" PRIu64
+            ",\"word_reads\":%" PRIu64 ",\"word_writes\":%" PRIu64
+            ",\"code_writes\":%" PRIu64
+            ",\"branch_taken\":%" PRIu64
+            ",\"branch_not_taken\":%" PRIu64
+            ",\"pc_redirects\":%" PRIu64
+            ",\"control_ops\":%" PRIu64
+            ",\"input_ops\":%" PRIu64
+            ",\"output_ops\":%" PRIu64
+            ",\"lane_ops\":%" PRIu64 "}\n",
+            model, instructions, steps, lanes, code_bytes, memory_bytes,
+            profile.word_reads, profile.word_writes, profile.code_writes,
+            profile.branch_taken, profile.branch_not_taken,
+            profile.pc_redirects,
+            profile.control_ops, profile.input_ops, profile.output_ops,
+            profile.lane_ops);
+}
 
 static void die(const char *fmt, ...)
 {
@@ -216,9 +259,9 @@ static void usage(FILE *out)
         " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]"
         " [--strict-channels]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
-        " [--trace-json] [--max-steps N] [--] [ARG...]\n"
+        " [--trace-json] [--profile-json] [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--trace-json]"
-        " [--stats] [--max-steps N]\n"
+        " [--profile-json] [--stats] [--max-steps N]\n"
         "       sqvm disasm INPUT.slexe\n"
         "\n"
         "SUBLEQ programs are byte-addressed. Instructions and data are\n"
@@ -787,6 +830,7 @@ static void streamed_step(struct mp_core *core, uint32_t stream, uint32_t pc,
 {
     core->steps++;
     *steps = *steps + 1;
+    profile.lane_ops++;
     if (*steps > instruction_limit)
         streamed_pc_error(stream, pc, "instruction limit reached");
 }
@@ -847,6 +891,17 @@ static uint32_t streamed_resolve_data_addr(const struct streamed_image *img,
         addr = SQ_ADDR(img->local_banks[stream], SQ_OFFSET(addr));
     }
     return addr;
+}
+
+static uint32_t streamed_resolve_pc_bank(const struct streamed_image *img,
+                                         uint32_t stream, uint32_t pc)
+{
+    uint32_t bank = SQ_BANK(pc);
+
+    if (img->has_context && bank == 0 &&
+        SQ_OFFSET(pc) >= img->context_base && img->local_banks)
+        bank = img->local_banks[stream];
+    return bank;
 }
 
 static void streamed_queue_push(struct streamed_queue *queue, uint32_t value)
@@ -1447,6 +1502,8 @@ static int run_simd_image(const struct image *img, int trace)
                                       (size_t)lane * simd.data_stride;
                 masks[lane] = sq_read32(data + a) != 0;
             }
+            profile.word_reads += simd.lane_count;
+            profile.control_ops++;
             pc += 12;
             steps++;
             if (steps > instruction_limit)
@@ -1460,6 +1517,8 @@ static int run_simd_image(const struct image *img, int trace)
                                 (size_t)lane * simd.data_stride;
                 sq_write32(data + b, masks[lane]);
             }
+            profile.word_writes += simd.lane_count;
+            profile.control_ops++;
             pc += 12;
             steps++;
             if (steps > instruction_limit)
@@ -1477,6 +1536,9 @@ static int run_simd_image(const struct image *img, int trace)
                         (int32_t)sq_read32(data + a));
             }
             fputc('\n', stdout);
+            profile.word_reads += simd.lane_count;
+            profile.control_ops++;
+            profile.output_ops++;
             pc += 12;
             steps++;
             if (steps > instruction_limit)
@@ -1487,6 +1549,8 @@ static int run_simd_image(const struct image *img, int trace)
             if ((uint64_t)a + 4u > simd.data_size)
                 simd_pc_error(pc, "exit source out of range");
             rc = (int)(sq_read32(lane0 + a) & 0xff);
+            profile.word_reads++;
+            profile.control_ops++;
             steps++;
             if (steps > instruction_limit)
                 simd_pc_error(pc, "instruction limit reached");
@@ -1503,6 +1567,9 @@ static int run_simd_image(const struct image *img, int trace)
                     simd_pc_error(pc, "input destination out of range");
                 sq_write32(data + b, (uint32_t)ch);
             }
+            profile.word_writes += simd.lane_count;
+            profile.control_ops++;
+            profile.input_ops++;
             pc += 12;
         } else if (b == SQ_IO_OUTPUT) {
             if ((uint64_t)a + 4u > simd.data_size)
@@ -1512,6 +1579,9 @@ static int run_simd_image(const struct image *img, int trace)
                                       (size_t)lane * simd.data_stride;
                 fputc((int)(sq_read32(data + a) & 0xff), stdout);
             }
+            profile.word_reads += simd.lane_count;
+            profile.control_ops++;
+            profile.output_ops++;
             pc += 12;
         } else if (SQ_BANK(a) == 0xff || SQ_BANK(b) == 0xff) {
             simd_pc_error(pc, "invalid simd control address"
@@ -1535,6 +1605,9 @@ static int run_simd_image(const struct image *img, int trace)
                 vb = sq_read32(data + b);
                 result = vb - va;
                 sq_write32(data + b, result);
+                profile.word_reads += 2;
+                profile.word_writes++;
+                profile.lane_ops++;
                 if ((int32_t)result > 0)
                     all_le = 0;
                 else
@@ -1551,8 +1624,17 @@ static int run_simd_image(const struct image *img, int trace)
                     simd_pc_error(pc, "no active SIMD lanes");
             }
             if (all_le) {
+                profile.branch_taken++;
+                if (c != next_pc && c != SQ_IO_INPUT)
+                    profile.pc_redirects++;
                 pc = c;
             } else if (all_gt || c == next_pc) {
+                if (all_gt)
+                    profile.branch_not_taken++;
+                else {
+                    profile.branch_taken++;
+                    profile.branch_not_taken++;
+                }
                 pc = next_pc;
             } else {
                 simd_pc_error(pc, "divergent branch across %" PRIu32
@@ -1572,6 +1654,11 @@ static int run_simd_image(const struct image *img, int trace)
         fprintf(stderr, "simd-active-lane-ops=%" PRIu64 "\n",
                 active_lane_ops);
     }
+    print_profile_json(
+        SQ_MODEL_SIMD, simd.lane_count, steps, simd.code_size,
+        (uint64_t)simd.code_size +
+            (uint64_t)simd.lane_count * simd.data_size,
+        steps);
     free(masks);
     return rc;
 }
@@ -1670,6 +1757,8 @@ static int run_streamed_image(const struct image *img, int trace,
                                 SQ_OFFSET(retired_pc));
                     progress = 1;
                     streamed_step(stream, i, retired_pc, &steps);
+                    profile.word_reads++;
+                    profile.control_ops++;
                     if (streamed_trace_json) {
                         trace_json_queue_event(
                             "wake", "send", i, stream->peer,
@@ -1705,6 +1794,8 @@ static int run_streamed_image(const struct image *img, int trace,
                                     SQ_OFFSET(retired_pc));
                         progress = 1;
                         streamed_step(stream, i, retired_pc, &steps);
+                        profile.word_writes++;
+                        profile.control_ops++;
                         if (streamed_trace_json) {
                             trace_json_queue_event(
                                 "wake", "recv", i, stream->peer,
@@ -1776,6 +1867,8 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
                         streamed_step(stream, i, retired_pc, &steps);
+                        profile.word_writes++;
+                        profile.control_ops++;
                         if (streamed_trace_json)
                             trace_json_queue_event(
                                 "transfer", "recv", i, source, channel,
@@ -1826,6 +1919,8 @@ static int run_streamed_image(const struct image *img, int trace,
                         uint32_t retired_pc = stream->pc;
                         stream->pc = next_pc;
                         streamed_step(stream, i, retired_pc, &steps);
+                        profile.word_reads++;
+                        profile.control_ops++;
                         if (streamed_trace_json)
                             trace_json_queue_event(
                                 "transfer", "send", i, target, channel,
@@ -1858,6 +1953,8 @@ static int run_streamed_image(const struct image *img, int trace,
                 streamed_write32(&streamed, b, i, SQ_PERM_WRITE,
                                  i, stream->pc, "stream id");
                 stream->pc = next_pc;
+                profile.word_writes++;
+                profile.control_ops++;
             } else if (a == SQ_SHARED_BASE || a == SQ_SHARED_SIZE) {
                 uint32_t value;
                 if (!streamed.has_shared)
@@ -1872,6 +1969,8 @@ static int run_streamed_image(const struct image *img, int trace,
                 streamed_write32(&streamed, b, value, SQ_PERM_WRITE,
                                  i, stream->pc, "shared metadata");
                 stream->pc = next_pc;
+                profile.word_writes++;
+                profile.control_ops++;
             } else if (a == SQ_IO_INPUT) {
                 int ch = getchar();
                 streamed_require_next(&streamed, bank, offset, i, stream->pc);
@@ -1880,12 +1979,18 @@ static int run_streamed_image(const struct image *img, int trace,
                 streamed_write32(&streamed, b, (uint32_t)ch, SQ_PERM_WRITE,
                                  i, stream->pc, "input");
                 stream->pc = next_pc;
+                profile.word_writes++;
+                profile.control_ops++;
+                profile.input_ops++;
             } else if (b == SQ_IO_OUTPUT) {
                 streamed_require_next(&streamed, bank, offset, i, stream->pc);
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "output");
                 fputc((int)(va & 0xff), stdout);
                 stream->pc = next_pc;
+                profile.word_reads++;
+                profile.control_ops++;
+                profile.output_ops++;
             } else if (b == SQ_IO_EXIT) {
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "exit");
@@ -1893,6 +1998,8 @@ static int run_streamed_image(const struct image *img, int trace,
                     uint32_t retired_pc = stream->pc;
                     streamed_step(stream, i, retired_pc, &steps);
                     rc = (int)(va & 0xff);
+                    profile.word_reads++;
+                    profile.control_ops++;
                     if (streamed_trace_json)
                         trace_json_exit(i, rc, steps);
                 }
@@ -1949,7 +2056,10 @@ static int run_streamed_image(const struct image *img, int trace,
                     streamed_write32(&streamed, b, result, SQ_PERM_WRITE,
                                      i, stream->pc, "write");
                 }
+                profile.word_reads += 2;
+                profile.word_writes++;
                 if ((int32_t)result <= 0) {
+                    profile.branch_taken++;
                     if (c == SQ_IO_INPUT) {
                         stream->state = MP_HALTED;
                         alive--;
@@ -1959,9 +2069,15 @@ static int run_streamed_image(const struct image *img, int trace,
                                     " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                                     i, bank, offset);
                     } else {
+                        uint32_t target_bank =
+                            streamed_resolve_pc_bank(&streamed, i, c);
+                        if (target_bank != bank ||
+                            SQ_OFFSET(c) != offset + 12)
+                            profile.pc_redirects++;
                         stream->pc = c;
                     }
                 } else {
+                    profile.branch_not_taken++;
                     streamed_require_next(&streamed, bank, offset, i,
                                           stream->pc);
                     stream->pc = next_pc;
@@ -1998,6 +2114,17 @@ done:
         fprintf(stderr, "ipc-queue-high-water=%" PRIu32 "\n",
                 max_queue_depth);
     }
+    {
+        uint64_t code_bytes = 0;
+        uint64_t memory_bytes = 0;
+        for (i = 0; i < streamed.bank_count; i++) {
+            memory_bytes += streamed.banks[i].size;
+            if (streamed.banks[i].perms & SQ_PERM_EXEC)
+                code_bytes += streamed.banks[i].size;
+        }
+        print_profile_json(SQ_MODEL_STREAMED, stream_count, steps,
+                           code_bytes, memory_bytes, steps);
+    }
     for (i = 0; i < queue_count; i++)
         streamed_queue_destroy(&queues[i]);
     free(streams);
@@ -2020,6 +2147,15 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             die("--trace-json cannot be combined with --stats");
         if (img->header.model != SQ_MODEL_STREAMED)
             die("--trace-json requires a streamed model 3 image");
+    }
+    if (profile_json) {
+        if (trace || show_stats || streamed_trace_json)
+            die("--profile-json cannot be combined with trace or stats");
+        if (img->header.model != SQ_MODEL_FLAT &&
+            img->header.model != SQ_MODEL_SIMD &&
+            img->header.model != SQ_MODEL_STREAMED)
+            die("--profile-json supports model 0, model 3 and model 4");
+        memset(&profile, 0, sizeof(profile));
     }
     if (img->header.model == SQ_MODEL_BANKED ||
         img->header.model == SQ_MODEL_BANKED_MP)
@@ -2047,6 +2183,7 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
         a = mem_read32(mem, pc);
         b = mem_read32(mem, pc + 4);
         c = mem_read32(mem, pc + 8);
+        profile.lane_ops++;
 
         if (trace) {
             fprintf(stderr, "%10" PRIu64 " pc=%08" PRIx32
@@ -2061,16 +2198,24 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             if ((uint64_t)b + 4 > memory_size)
                 die("input destination out of range at 0x%08" PRIx32, b);
             mem_write32(mem, b, (uint32_t)ch);
+            profile.word_writes++;
+            profile.control_ops++;
+            profile.input_ops++;
             pc += 12;
         } else if (b == SQ_IO_OUTPUT) {
             if ((uint64_t)a + 4 > memory_size)
                 die("output source out of range at 0x%08" PRIx32, a);
             fputc((int)(mem_read32(mem, a) & 0xff), stdout);
+            profile.word_reads++;
+            profile.control_ops++;
+            profile.output_ops++;
             pc += 12;
         } else if (b == SQ_IO_EXIT) {
             if ((uint64_t)a + 4 > memory_size)
                 die("exit source out of range at 0x%08" PRIx32, a);
             result = mem_read32(mem, a) & 0xff;
+            profile.word_reads++;
+            profile.control_ops++;
             if (trace)
                 fprintf(stderr, "exit: source=%08" PRIx32
                         " value=%" PRIu32 "\n", a, result);
@@ -2079,6 +2224,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
                 die("instruction limit reached");
             if (show_stats)
                 fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+            print_profile_json(SQ_MODEL_FLAT, 1, steps,
+                               img->header.image_size, memory_size, steps);
             free(mem);
             return (int)result;
         } else {
@@ -2089,6 +2236,10 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             vb = mem_read32(mem, b);
             result = vb - va;
             mem_write32(mem, b, result);
+            profile.word_reads += 2;
+            profile.word_writes++;
+            if (b < img->header.image_size)
+                profile.code_writes++;
             if (trace && b >= 0x00c00000u && b < 0x00c00020u)
                 fprintf(stderr, "  r%u <= %" PRIu32 "\n",
                         (b - 0x00c00000u) / 4, result);
@@ -2097,10 +2248,15 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             if (trace && b == 0x0081000cu)
                 fprintf(stderr, "  sp <= %08" PRIx32 "\n", result);
             signed_result = (int32_t)result;
-            if (signed_result <= 0)
+            if (signed_result <= 0) {
+                profile.branch_taken++;
+                if (c != pc + 12)
+                    profile.pc_redirects++;
                 pc = c;
-            else
+            } else {
+                profile.branch_not_taken++;
                 pc += 12;
+            }
         }
         steps++;
         if (steps > instruction_limit)
@@ -2108,6 +2264,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
     }
     if (show_stats)
         fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+    print_profile_json(SQ_MODEL_FLAT, 1, steps, img->header.image_size,
+                       memory_size, steps);
     free(mem);
     return 0;
 }
@@ -4402,6 +4560,7 @@ int main(int argc, char **argv)
         const char *input;
         int trace = 0;
         int trace_json = 0;
+        int profile = 0;
         uint32_t memory_size = 0;
         uint64_t limit = 0;
         struct image img;
@@ -4420,6 +4579,8 @@ int main(int argc, char **argv)
                 trace = 1;
             } else if (options && strcmp(argv[i], "--trace-json") == 0) {
                 trace_json = 1;
+            } else if (options && strcmp(argv[i], "--profile-json") == 0) {
+                profile = 1;
             } else if (options && strcmp(argv[i], "--stats") == 0) {
                 show_stats = 1;
             } else if (options && strcmp(argv[i], "--memory") == 0 &&
@@ -4437,6 +4598,7 @@ int main(int argc, char **argv)
         }
         img = read_image(input);
         streamed_trace_json = trace_json;
+        profile_json = profile;
         int rc = run_image(&img, trace, memory_size, program_argc,
                            program_argv);
         free(program_argv);
@@ -4447,6 +4609,7 @@ int main(int argc, char **argv)
         const char *input;
         int trace = 0;
         int trace_json = 0;
+        int profile = 0;
         struct image img;
         if (argc < 3) {
             usage(stderr);
@@ -4458,6 +4621,8 @@ int main(int argc, char **argv)
                 trace = 1;
             else if (strcmp(argv[i], "--trace-json") == 0)
                 trace_json = 1;
+            else if (strcmp(argv[i], "--profile-json") == 0)
+                profile = 1;
             else if (strcmp(argv[i], "--stats") == 0)
                 show_stats = 1;
             else if (strcmp(argv[i], "--max-steps") == 0 &&
@@ -4468,6 +4633,7 @@ int main(int argc, char **argv)
         }
         img = assemble_source(input);
         streamed_trace_json = trace_json;
+        profile_json = profile;
         char *program_argv[] = { (char *)input };
         int rc = run_image(&img, trace, 0, 1, program_argv);
         free(img.data);

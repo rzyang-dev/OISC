@@ -25,6 +25,7 @@ int main(void)
     static const int expected[4] = { -21, 0, -8, 9 };
     int result[4];
     int row;
+    volatile int runtime_bias = 0;
 
     for (row = 0; row < 4; row++)
     {
@@ -35,7 +36,7 @@ int main(void)
         {
             unsigned packed = packed_weights[row][column >> 2];
             int weight = ternary_weight(packed, column & 3);
-            int activation = activations[column];
+            int activation = activations[column] + runtime_bias;
 
             if (weight > 0)
                 sum += activation;

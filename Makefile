@@ -20,7 +20,7 @@ PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test demo web-test trace-examples fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
+.PHONY: all test demo web-test trace-examples fuzz bench profile-bench report sanitize-test streamed-tcc-test forth-hardening-test \
 	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
@@ -93,6 +93,18 @@ fuzz: all
 bench: all
 	$(PYTHON_CMD) $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT)
+
+profile-bench: all
+	$(PYTHON_CMD) $(ROOT)/tools/profile_bench.py --tcc $(TCC_BIN) \
+		--sqvm $(SQVM) --root $(ROOT) --cc "$(CC)"
+	$(PYTHON_CMD) $(ROOT)/tools/make_paper_data.py --root $(ROOT)
+
+report: profile-bench
+	cd $(ROOT)/paper && latexmk -xelatex -interaction=nonstopmode \
+		-halt-on-error -file-line-error main.tex
+	mkdir -p $(ROOT)/output/pdf
+	cp $(ROOT)/paper/main.pdf \
+		$(ROOT)/output/pdf/OISC_Lab_Workload_Hardware_Report.pdf
 
 sanitize-test: all $(SAN_SQVM)
 	SQVM=$(SAN_SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh

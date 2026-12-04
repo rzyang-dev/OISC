@@ -1,0 +1,492 @@
+\documentclass[11pt,a4paper]{ctexart}
+\usepackage[margin=2.35cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\pgfplotsset{compat=1.18}
+\pgfplotstableread[col sep=space]{data/workloads.dat}\workloads
+\pgfplotstableread[col sep=space]{data/bitnet.dat}\bitnet
+\sisetup{
+  group-separator={,},
+  group-minimum-digits=4,
+  detect-all
+}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!45!black,
+  urlcolor=teal!55!black,
+  citecolor=blue!45!black
+}
+\setlist[itemize]{leftmargin=1.5em,itemsep=0.15em,topsep=0.35em}
+\setlist[enumerate]{leftmargin=1.8em,itemsep=0.2em,topsep=0.35em}
+\captionsetup{font=small,labelfont=bf}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\M}{\textsf{M}}
+\newcommand{\Pmodel}{\textsf{P}}
+\newcommand{\Rmodel}{\textsf{R}}
+\newcommand{\subleq}{\texttt{subleq}}
+
+\title{\textbf{从 TinyCC 到 SUBLEQ：\\工作负载画像、低比特并行与硬件参数反推}}
+\author{OISC Lab}
+\date{2026 年 12 月 4 日\\[0.3em]
+\small 数据与代码：\url{https://github.com/rzyang-dev/OISC}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文研究一个具体问题：当 TinyCC 直接把真实 C 编译为单指令 SUBLEQ，
+并从标量执行扩展到多流 MIMD 与锁步 SIMD 后，工作负载画像能告诉我们
+什么硬件设计边界。我们把证据分成三层：\M{} 为当前软件模型实测，
+\Pmodel{} 为在明确架构假设下的参数化投影，\Rmodel{} 为未来 RTL/综合
+验证。实测包括六类 C 工负载、三值 BitNet 的 scalar/MIMD/SIMD 三条路径、
+指令与逻辑访存计数、有效控制改向、自修改率、代码足迹、lane 占用和宿主机
+运行时间。结果表明：固定 SUBLEQ 硬件的核心假设不是“指令少就更快”，
+而是双读一写存储端口、低改向代价、可接受的自修改写回，以及足够高的
+低比特 lane 利用率。当前 4-lane SIMD 三值内核只用 10 条向量指令和 512
+字节统一内存，活跃 lane 比例为 80\%；但 4 流 MIMD 版本因完整映像复制
+占用约 80 MiB，且当前结果只证明语义与参数趋势，不能证明真实芯片性能。
+\end{abstract}
+
+\section{问题与贡献}
+
+TinyCC 的 SUBLEQ 后端已经能够处理算术、比较、位运算、递归、结构体参数、
+函数指针、argv、堆、qsort 和基础格式化输出。实验平台同时提供 flat
+model 0、streamed MIMD model 3 和 SIMD model 4。本文进一步回答：
+\begin{enumerate}
+  \item 不同 C 工作负载被编译成 SUBLEQ 后，指令数、访存和代码足迹如何变化？
+  \item 哪些指标能反推硬件端口、SRAM、互连、lane 数和控制开销？
+  \item 在什么工作负载和架构条件下，OISC 可能优于传统 CPU/SIMD/GPU？
+  \item 当前实现能支持哪些结论，哪些必须等到 RTL 或周期精确模拟？
+\end{enumerate}
+
+本文的贡献不是声称 SUBLEQ 已优于现有处理器，而是建立一套可重复的测量链：
+同一 C 源码经过真实 TinyCC 后端，生成 SUBLEQ 映像，再由带机器画像的
+VM 执行；同一工具链还能生成 MIMD 和 SIMD 变体。数据、源码和生成 PDF
+都在公开仓库中，读者可以重跑并替换自己的硬件参数。
+
+\section{系统与证据等级}
+
+\subsection{三条执行路径}
+\begin{itemize}
+  \item \textbf{Flat model 0}：统一 16 MiB 字节地址空间，12 字节一条指令，
+  允许自修改。TinyCC 的寄存器、栈、指针和动态补丁都在这一模型中工作。
+  \item \textbf{Streamed MIMD model 3}：多个静态 stream 有独立 PC 和完整
+  本地映像，按 stream 编号严格 round-robin；支持阻塞 FIFO 和严格通道图。
+  \item \textbf{SIMD model 4}：多个 lane 共享一条代码流和一个 PC，每 lane
+  有私有数据 bank；mask 可以关闭部分 lane，活跃 lane 必须给出统一分支结果。
+\end{itemize}
+
+\subsection{证据分层}
+\begin{itemize}
+  \item \M{} 实测：退休指令、逻辑字读写、代码写、有效 PC 改向、控制操作、
+  lane 操作、镜像大小和 host 墙钟时间。
+  \item \Pmodel{} 投影：给定频率、端口、bank、line、SRAM/DRAM、重定向和
+  功耗系数后推算周期、带宽、容量和能效上界。
+  \item \Rmodel{} 验证：RTL、周期精确模拟或综合后才能确认周期、功耗和面积。
+\end{itemize}
+本文只把 \M{} 写成“当前实现测得”，把 \Pmodel{} 写成“在某一假设下需要”，
+不把 host VM 时间换算成芯片性能。
+
+\subsection{机器画像}
+
+\code{sqvm run --profile-json} 输出单行 JSON，包含：
+\begin{itemize}
+  \item \code{instructions}, \code{word_reads}, \code{word_writes},
+  \code{code_writes}；
+  \item \code{branch_taken}, \code{branch_not_taken}, \code{pc_redirects}；
+  \item \code{control_ops}, \code{input_ops}, \code{output_ops}；
+  \item \code{lanes}, \code{lane_ops}, \code{code_bytes}, \code{memory_bytes}。
+\end{itemize}
+其中 \code{pc_redirects} 只在条件成立且目标实际不同于顺序 PC 时增加；
+context bank 重映射会先解析到物理目标，避免把“条件成立但继续顺序执行”
+误算成控制改向。
+
+\clearpage
+\section{工作负载与编译器覆盖}
+
+本文使用六个自校验 C 工负载：
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+负载 & 主要路径 & 验证重点 \\
+\midrule
+Arithmetic & 加减乘除、模运算、循环 & 算术 helper 与循环 \\
+Branch & Collatz、数据相关分支 & 条件控制流 \\
+Bitwise & 动态旋转、移位、掩码、XOR & 位运算 helper \\
+Memory & 字节数组、索引更新、筛法 & 窄内存与间接访问 \\
+Recursion & 递归 Fibonacci & 帧、调用、返回 \\
+Sort & 插入排序、嵌套循环 & 数组载入/存储、有符号比较 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+所有负载在成功时退出 42，stdout 为空。TinyCC 后端不依赖宿主机器码，
+因而这些程序同时验证编译器单遍结构、SUBLEQ ABI、运行时和 VM 语义。
+source-level 递归、函数指针和结构体等更广泛测试仍在默认回归集中。
+
+\section{实测结果}
+
+\subsection{标量 C 工负载}
+
+\begin{table}[htbp]
+\centering
+\caption{六类 C 工负载的 SUBLEQ 画像。Host 时间只表示当前解释器实现开销，
+不是 CPU 周期或芯片性能。}
+\label{tab:workloads}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={workload,steps,vm_us,native_us,speedup,code_bytes,redirect_pct,selfmod_pct},
+  columns/workload/.style={column name=Workload,string type},
+  columns/steps/.style={column name=Steps,fixed,precision=0},
+  columns/vm_us/.style={column name={VM (\si{\micro\second})},fixed,precision=1},
+  columns/native_us/.style={column name={Native (\si{\micro\second}/iter)},fixed,precision=3},
+  columns/speedup/.style={column name=VM/Native,fixed,precision=0},
+  columns/code_bytes/.style={column name={Code (B)},fixed,precision=0},
+  columns/redirect_pct/.style={column name={Redirect (\%)},fixed,precision=2},
+  columns/selfmod_pct/.style={column name={Code writes (\%)},fixed,precision=2},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\workloads
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.82\linewidth,
+  height=0.48\linewidth,
+  xmode=log,
+  ymode=log,
+  xlabel={Retired SUBLEQ instructions},
+  ylabel={VM wall time (\si{\micro\second})},
+  grid=major,
+  tick label style={font=\small},
+  label style={font=\small},
+]
+\addplot+[only marks,mark=*,mark size=2.5pt] table[
+  col sep=space,x=steps,y=vm_us
+] {data/workloads.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{退休指令数与当前解释器墙钟时间。解释器开销随指令数近似线性，
+但 native 时间不能直接用于芯片比较。}
+\label{fig:steps-time}
+\end{figure}
+
+\subsection{控制与自修改}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.88\linewidth,
+  height=0.46\linewidth,
+  symbolic x coords={Arithmetic,Branch,Bitwise,Memory,Recursion,Sort},
+  xtick=data,
+  ymin=0,
+  ymax=8.5,
+  ylabel={Percent of retired instructions},
+  legend style={font=\small,at={(0.5,1.03)},anchor=south,legend columns=2},
+  tick label style={font=\small},
+  label style={font=\small},
+  bar width=8pt,
+]
+\addplot table[col sep=space,x=workload,y=redirect_pct] {data/workloads.dat};
+\addplot table[col sep=space,x=workload,y=selfmod_pct] {data/workloads.dat};
+\legend{Effective PC redirects,Code writes}
+\end{axis}
+\end{tikzpicture}
+\caption{有效 PC 改向和自修改写占总退休指令比例。递归负载的自修改率最高，
+约为 7.2\%。}
+\label{fig:control}
+\end{figure}
+
+所有普通 SUBLEQ 都带条件分支，因此“条件成立率”约为 77--82\%；但真正
+改变 PC 的比例只有约 2.4--6.0\%。真正的硬件控制成本应依据
+\code{pc_redirects}，而不是条件成立本身。递归负载的代码写比例约
+7.2\%，明显高于排序和位运算负载；这要求硬件明确处理代码/数据统一写回、
+指令缓存失效或 scratchpad patch 通路。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.88\linewidth,
+  height=0.44\linewidth,
+  symbolic x coords={Arithmetic,Branch,Bitwise,Memory,Recursion,Sort},
+  xtick=data,
+  ylabel={Code image (\si{KiB})},
+  ymin=0,
+  tick label style={font=\small},
+  label style={font=\small},
+  nodes near coords,
+  nodes near coords style={font=\scriptsize},
+]
+\addplot table[
+  col sep=space,x=workload,y expr=\thisrow{code_bytes}/1024
+] {data/workloads.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{编译后的代码足迹。小负载只有约 17--39 KiB，qsort 类/运行时
+程序会扩大到数百 KiB。}
+\label{fig:code-size}
+\end{figure}
+
+\subsection{三值 BitNet 路径}
+
+\begin{table}[htbp]
+\centering
+\caption{同一 4x8 三值矩阵向量乘的三条路径。SIMD 版本使用预解码贡献槽，
+scalar 与 MIMD 版本包含运行期 2-bit 权重解码。}
+\label{tab:bitnet}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={mode,model,lanes,instructions,lane_slots,active_lane_ops,utilization_pct,code_bytes,memory_bytes,vm_us},
+  columns/mode/.style={column name=Path,string type},
+  columns/model/.style={column name=Model,fixed,precision=0},
+  columns/lanes/.style={column name=Lanes,fixed,precision=0},
+  columns/instructions/.style={column name=Steps,fixed,precision=0},
+  columns/lane_slots/.style={column name=Slots,fixed,precision=0},
+  columns/active_lane_ops/.style={column name=Active ops,fixed,precision=0},
+  columns/utilization_pct/.style={column name={Util. (\%)},fixed,precision=1},
+  columns/code_bytes/.style={column name={Code (B)},fixed,precision=0},
+  columns/memory_bytes/.style={column name={Memory (B)},fixed,precision=0},
+  columns/vm_us/.style={column name={VM (\si{\micro\second})},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\bitnet
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=0.68\linewidth,
+  height=0.38\linewidth,
+  symbolic x coords={Scalar,MIMD,SIMD},
+  xtick=data,
+  ymin=0,
+  ymax=110,
+  ylabel={Active lane utilization (\%)},
+  nodes near coords,
+  nodes near coords style={font=\small},
+  tick label style={font=\small},
+  label style={font=\small},
+  bar width=18pt,
+]
+\addplot table[col sep=space,x=mode,y=utilization_pct] {data/bitnet.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{按“活跃 lane 操作 / 理论 lane slots”计算的利用率。MIMD 的 25\%
+只是把每个 stream 串行退休数除以四倍 slots，不表示真实硬件 occupancy。}
+\label{fig:utilization}
+\end{figure}
+
+SIMD 版本仅需 10 条退休向量指令、32 次活跃 lane 操作和 512 字节统一内存，
+但它采用预解码贡献槽。MIMD 版本完整复制 4 份 TCC 映像，memory footprint
+约 80 MiB，墙钟时间也显著更高。因此当前 SIMD 数据支持“共享代码 + 私有
+数据”的方向，不支持“SIMD 已优于 MIMD”的泛化结论。
+
+\section{硬件参数反推}
+
+\subsection{端口和带宽}
+
+设普通 SUBLEQ 每个周期退休一条，两个操作数各读一个 32 位字，写入一个
+32 位字，则逻辑数据端口为 2R+1W；代码取指另有 12 字节。若目标为
+\(f\) Hz 单发射，所需逻辑数据带宽和总逻辑带宽为
+\begin{align}
+B_{\text{data}} &= 12f \quad \text{B/s},\\
+B_{\text{fetch}} &= 12f \quad \text{B/s},\\
+B_{\text{total}} &= 24f \quad \text{B/s}.
+\end{align}
+这只是逻辑端口需求。cache line、bank 冲突、写回和自修改 invalidation
+会把它放大。对 1 GHz 单发射，需要 12 GB/s 的逻辑数据写读能力和
+12 GB/s 的取指能力；若使用单端口 SRAM，则不可能单周期完成。
+
+\subsection{SRAM 与代码足迹}
+
+六个 C 负载的代码映像约 17--178 KiB，BitNet scalar 约 653 KiB。若只保留
+hot code 和 working set，256 KiB--1 MiB 的私有 scratchpad 是合理起点；
+若直接缓存完整 TCC 映像和多个 stream，则会快速进入 DRAM。
+MIMD 当前约 80 MiB 的四个完整副本说明“每 stream 复制全部代码和地址空间”
+不适合作为最终硬件模型，除非目标是可重构原型而不是面积/能效设计。
+
+\subsection{lane 数与利用率}
+
+设一次向量指令活跃 lane 数为 \(a_t\)，物理 lane 宽为 \(W\)，则理想
+向量退休周期和利用率为
+\begin{align}
+C_{\text{vec}} &\ge \sum_t \left\lceil \frac{a_t}{W}\right\rceil,\\
+U &= \frac{\sum_t a_t}{W\sum_t \lceil a_t/W\rceil}.
+\end{align}
+当前 4x8 SIMD 内核 \(U=32/40=80\%\)，但规模太小且没有权重解码、归约和
+真实 scale。对 dense BitNet GEMM，若 \(U\) 能保持在 70--90\%，共享代码、
+私有累加器和权重重排可能值得；若 sparsity/不规则分支使 \(U\) 降到 20--
+40\%，传统 SIMD/SIMT 的执行资源复用通常更强。
+
+\subsection{控制、重定向和同步}
+
+周期投影至少应写成
+\begin{equation}
+C \approx S +
+C_{\text{fetch}} +
+C_{\text{mem}} +
+C_{\text{redirect}} +
+C_{\text{patch}} +
+C_{\text{control}} +
+C_{\text{sync}},
+\end{equation}
+其中 \(S\) 是退休 SUBLEQ 数，\(C_{\text{redirect}}\) 应按实际
+\code{pc_redirects} 计，而不是按条件成立数计；\(C_{\text{patch}}\) 是本
+工作负载中代码写比例乘以 invalidation 成本。CPU/GPU 可用深流水和预测器
+吸收控制；极简 OISC 若每 20 条指令就 flush 一次，则很快失去规模优势。
+
+\subsection{面积、功耗和带宽代理}
+
+在未完成 RTL 前，可定义一阶代理：
+\begin{align}
+E_{\text{proxy}} &=
+\alpha_f I + \alpha_r R + \alpha_w W
++ \alpha_{\text{lane}} V
++ \alpha_{\text{bcast}} B,\\
+P_{\text{proxy}} &= E_{\text{proxy}}/T,\\
+A_{\text{proxy}} &=
+L A_{\text{alu}} + M_{\text{SRAM}}A_{\text{bit}}
++ P_{\text{port}}A_{\text{port}}
++ A_{\text{NoC}}.
+\end{align}
+其中 \(I,R,W,V\) 是指令、读、写、活跃 lane 操作，\(B\) 是广播/归约字节。
+系数必须由工艺、电压、频率和综合结果校准。本文不给出 TOPS/W 或
+\(\si{\pico\joule}\) 的数字，因为当前实现没有物理层证据。
+
+\section{与现有架构的公平比较}
+
+\subsection{Scalar CPU}
+
+当前 host \code{-O2} 每 workload 迭代约 2--3 \(\si{\micro\second}\)，而
+SUBLEQ 解释器为 2--13 ms。这个比值主要说明解释器和 OISC 指令放大的工程
+成本，不是 CPU 与硬件 SUBLEQ 的芯片比较。公平比较必须让 SUBLEQ 直接由
+硬件执行，并使用同一算法、同一量化、同一工作集和周期精确 trace。
+
+\subsection{SIMD CPU 与 GPU}
+
+传统 SIMD/GPU 有成熟寄存器堆、数据通路、cache、warp 调度和矩阵单元。
+SUBLEQ 若要竞争，必须把低比特数据流设计成统一、无分歧的规则内核，且
+避免每条逻辑运算都产生独立取指和写回。当前 SIMD model 4 只证明共享 PC、
+mask 和私有 lane 数据语义；尚未实现 shuffle、reduce、packed decode 或
+真实 GEMM \Pmodel{}。
+
+\subsection{BitNet 专用阵列}
+
+脉动阵列/矩阵单元的强项是规则 MAC 或三元条件的空间复用、权重广播和高
+PE 利用率。OISC 的潜在优势是控制与数据路径极简、映射统一、可把调度和
+通信显式写入机器模型；潜在弱点是地址生成、控制流和自修改。因此更适合把
+SUBLEQ 当作“低复杂度、可解释、可验证的空间算子网络”研究，而不是直接
+替代成熟 GPU。
+
+\section{什么情况下可能优于现有架构}
+
+基于本次实测，可以给出可检验的条件，而不是结论：
+\begin{enumerate}
+  \item \textbf{低比特且 dense uniform}：三值/二值权重比例高，分支和
+  mask 行为规则，lane 利用率长期高于约 70\%。
+  \item \textbf{SRAM-resident}：hot code、权重、激活和累加器可放入片内
+  scratchpad；片外权重流不是主导项。
+  \item \textbf{低改向成本}：有效 PC redirect 占比低，或分支目标可提前
+  解析并避免深流水 flush。
+  \item \textbf{自修改少}：代码写比例低，或硬件对 patch 有廉价写回和
+  无效化路径。递归 C 负载中约 7.2\% 的代码写说明通用 C 不能直接假定
+  自修改免费。
+  \item \textbf{通信局部}：MIMD stream 之间以局部 FIFO/共享 bank 通信，
+  不需要大规模全局互连。
+  \item \textbf{规模可验证}：先用周期精确或 RTL 在小规模 PE 阵列中验证
+  端口冲突、广播和 reduce，再谈芯片级收益。
+\end{enumerate}
+
+相反，控制密集、动态对象、自修改频繁、跨 bank 指针和不规则稀疏工作负载
+更适合保留传统 CPU/SIMD 路径，或采用混合架构。
+
+\section{局限与后续实验}
+
+本文的六个 C 工负载仍是小规模、确定性、单线程 benchmark；BitNet 只覆盖
+4x8 玩具矩阵；SIMD 的预解码贡献槽不等同于运行期三值解码；profile 只记录
+逻辑访存，不模拟 cache line、bank conflict、写回和功耗。host 时间只用于
+说明当前 VM 实现，不进入芯片结论。
+
+下一步必须做：
+\begin{enumerate}
+  \item 扫描 64x256、256x1024、1024x4096 三值矩阵，比较 packed decode、
+  scalar、MIMD、SIMD 的指令计数和 lane 利用率。
+  \item 扫描 \(L=1,2,4,8,16,32,64\) lane，\(Q=1,2,4,8,16\) FIFO，
+  以及不同 SRAM/DRAM、line 大小和 redirect penalty。
+  \item 实现周期精确或 RTL 的最小 PE 阵列，校准端口、patch、branch
+  flush、广播和 reduce 系数。
+  \item 与同 packing 的 CPU SIMD intrinsics、GPU kernel 和 systolic
+  BitNet 模型使用同一 shape、sparsity、精度和 working-set 预算比较。
+\end{enumerate}
+
+\section{复现}
+
+本文测量环境为 Apple arm64、Darwin 27.2.0、Apple clang 21.0.0 和
+Python 3.14.5。该环境只用于记录 host 实现时间，不是目标硬件模型。
+
+\begin{verbatim}
+make test
+make profile-bench
+./benchmarks/workloads/run.sh
+\end{verbatim}
+
+\code{profile-bench} 生成：
+\begin{itemize}
+  \item \code{benchmarks/results/profile_bench.csv}
+  \item \code{benchmarks/results/profile_bench.json}
+  \item \code{paper/data/*.dat}
+\end{itemize}
+完整机器环境记录在 \code{paper/data/environment.txt}。
+
+\enlargethispage{4\baselineskip}
+\begin{thebibliography}{9}
+\footnotesize
+\setlength{\itemsep}{0.25em}
+\bibitem{tinycc}
+TinyCC contributors.
+\newblock \emph{TinyCC: A small C compiler}.
+\newblock \url{https://github.com/TinyCC/tinycc}
+
+\bibitem{oisc}
+OISC Lab contributors.
+\newblock \emph{OISC Lab: SUBLEQ on TinyCC}.
+\newblock \url{https://github.com/rzyang-dev/OISC}
+
+\bibitem{bitnet}
+Shuming Ma et al.
+\newblock \emph{The Era of 1-bit LLMs: All Large Language Models are in
+1.58 Bits}.
+\newblock arXiv:2402.17764, 2024.
+
+\bibitem{bitnet-orig}
+Hongyu Wang et al.
+\newblock \emph{BitNet: Scaling 1-bit Transformers for Large Language Models}.
+\newblock arXiv:2310.11453, 2023.
+
+\end{thebibliography}
+
+\end{document}

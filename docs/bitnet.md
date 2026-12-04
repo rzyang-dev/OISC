@@ -190,7 +190,7 @@ out[row] = sum(col) ternary_weight[row][col] * activation[col]
 - 只用比较、条件加/减和整数累加
 - 输出 `-21 0 -8 9`，退出 42
 - 同时跑 flat 和 streamed 单流，比较 stdout
-- 当前基线为 `1072117` retired steps，flat 与 streamed 单流一致
+- 当前基线为 `1072907` retired steps，flat 与 streamed 单流一致
 
 MIMD 行并行版本在
 [`examples/bitnet/ternary_rows_mimd.c`](../examples/bitnet/ternary_rows_mimd.c)：
@@ -199,8 +199,8 @@ MIMD 行并行版本在
 - stream 1..3 各计算一行
 - 三条严格声明的 channel 汇聚到 stream 0
 - 输出与 scalar 版本相同的 `-21 0 -8 9`
-- 当前基线为 `1051054` total retired steps；stream 0 为 `547390`，
-  worker 约为每流 `167900` steps
+- 当前基线为 `1051910` total retired steps；stream 0 为约 `547400`，
+  worker 约为每流 `168100` steps
 
 4-lane SIMD 版本在
 [`tests/samples/simd_bitnet_dot.sq`](../tests/samples/simd_bitnet_dot.sq)：

@@ -73,7 +73,9 @@ start web/index.html      # Windows
 - 想研究多流：[docs/multi-stream.md](docs/multi-stream.md)
 - 想看低精度并行路线：[docs/bitnet.md](docs/bitnet.md)
 - 想验证实现：`make test`、`make fuzz`、`make sanitize-streamed-tcc-test`
+- 想测量硬件参数：`make profile-bench`、`make report`
 - 想看已知边界：[docs/status.md](docs/status.md) 的“限制”一节
+- 想读工作负载与硬件分析：[技术报告](output/pdf/OISC_Lab_Workload_Hardware_Report.pdf)
 - 想参与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 当前重点是教学、编译器和机器语义实验，不是通用生产运行时。它适合编译器

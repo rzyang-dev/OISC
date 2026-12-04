@@ -1,6 +1,7 @@
 # OISC Lab Status
 
-最后核对：2026-12-04，核心实现基线 `719a55b`。
+最后核对：2026-12-04，发布基线 `v0.4.0`；工作负载、profile 与技术报告为
+其后的未发布增量。
 
 本页是能力和边界的单一入口。设计文章描述来由与权衡；当文章与代码冲突时，
 以本页、`include/`、`tools/sqvm.c` 和测试为准。
@@ -27,6 +28,8 @@
 | 浏览器实验台 | 原型，已差分验证 | `web/index.html` |
 | Model 3 trace 可视化 | 原型，已差分验证 | `web/streams.html` |
 | 三值 BitNet 参考内核 | 标量与 MIMD 版本 | [examples/bitnet](../examples/bitnet/)、[bitnet.md](bitnet.md) |
+| 机器画像与参数基准 | 支持 | `--profile-json`、[profiling.md](profiling.md) |
+| 工作负载与硬件分析报告 | 8 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
 | QEMU RISC-V flat 后端 | 独立交叉检查 | `make qemu-flat-smoke` |
 | QEMU model 3 前端 | 未实现 | 暂缓 |
 

@@ -1,5 +1,15 @@
 /build/
 .DS_Store
+
+# LaTeX intermediates
+paper/*.aux
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.xdv
+paper/*.synctex.gz
+paper/main.pdf
 /vendor/tinycc/config.mak
 /vendor/tinycc/config.h
 /vendor/tinycc/*.o

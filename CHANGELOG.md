@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-04
+
+- Add machine-profile JSON with logical operand traffic, effective PC
+  redirects, code writes and active lane operations.
+- Add six deterministic compiler workloads and a reproducible scalar/MIMD/SIMD
+  benchmark pipeline.
+- Publish an eight-page LaTeX hardware-parameter report with generated data.
+
 ## 0.4.0 - 2026-12-04
 
 - Add SIMD lane masks with set/get control ports, masked arithmetic, masked

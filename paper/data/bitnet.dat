@@ -1,0 +1,4 @@
+mode model lanes instructions lane_slots active_lane_ops utilization_pct code_bytes memory_bytes vm_us
+Scalar 0 1 1072907 1072907 1072907 100.000 652628 16777216 4586.9
+MIMD 3 4 1051910 4207640 1051910 25.000 83886080 83886080 24566.8
+SIMD 4 4 10 40 32 80.000 256 512 1845.0

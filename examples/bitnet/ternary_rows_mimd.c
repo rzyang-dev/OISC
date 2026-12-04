@@ -15,13 +15,14 @@ static int compute_row(int row)
 {
     int column;
     int sum = 0;
+    volatile int runtime_bias = 0;
 
     for (column = 0; column < 8; column++)
     {
         unsigned packed = packed_weights[row][column >> 2];
         unsigned code = (packed >> (2 * (column & 3))) & 3u;
         int weight = code == 1u ? 1 : code == 2u ? -1 : 0;
-        int activation = activations[column];
+        int activation = activations[column] + runtime_bias;
 
         if (weight > 0)
             sum += activation;
