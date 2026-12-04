@@ -115,6 +115,7 @@ v1 的控制语义：
 - `a`、`b` 是每个 lane 私有 data bank 内的字节偏移。
 - 输入端口把同一个字节广播到全部 lane。
 - 输出端口按 lane `0..N-1` 顺序各写一个低字节。
+- `0xfffffffd` 输出端口按 lane 输出有符号 32 位十进制值，以空格分隔。
 - 退出端口只读取 lane 0 的低 8 位。
 - 第一版不允许 lane 修改共享 code bank，也不提供 shuffle/gather。
 
@@ -191,6 +192,19 @@ MIMD 行并行版本在
 - 当前基线为 `1051054` total retired steps；stream 0 为 `547390`，
   worker 约为每流 `167900` steps
 
+4-lane SIMD 版本在
+[`tests/samples/simd_bitnet_dot.sq`](../tests/samples/simd_bitnet_dot.sq)：
+
+- 每 lane 对应一个矩阵行
+- 8 个预解码的三值贡献槽通过 `subleq` 累加到 4 个 lane
+- 使用 `0xfffffffd` 端口逐 lane 输出 32 位结果
+- 输出同样为 `-21 0 -8 9`
+- 当前固定为 `steps=10`、`simd-step-lanes=40`
+
+这里的 2-bit 打包和 sign 展开发生在 kernel 装载之前，SIMD 执行的是
+预解码贡献的向量累加。scalar 和 MIMD 版本保留运行期权重解码，因此三条
+路径分别覆盖低比特布局、控制流解码和锁步数据并行。
+
 运行：
 
 ```sh
@@ -223,7 +237,7 @@ make test
 
 1. 用现有 C 子集实现三值 dot-product 参考内核。
 2. 发布 flat/streamed 的 step 与内存基线。
-3. 用 `sqsimd` 实现 4-lane 三值 dot-product，并比较 uniform/divergent 路径。
+3. 在 lane mask 下实现运行期 2-bit 权重解码，避免预解码贡献槽。
 4. 在 trace viewer 中展示 MIMD 的队列、唤醒和 deadlock。
 5. 再决定是否增加 mask、shuffle、reduce，以及是否投入 RTL/QEMU。
 

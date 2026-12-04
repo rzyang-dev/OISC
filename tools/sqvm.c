@@ -1436,7 +1436,24 @@ static int run_simd_image(const struct image *img, int trace)
                     " a=%08" PRIx32 " b=%08" PRIx32
                     " c=%08" PRIx32 "\n", steps, pc, a, b, c);
 
-        if (b == SQ_IO_EXIT) {
+        if (b == SQ_SIMD_OUTPUT_WORD) {
+            if ((uint64_t)a + 4u > simd.data_size)
+                simd_pc_error(pc, "word output source out of range");
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                const uint8_t *data = simd.data +
+                                      (size_t)lane * simd.data_stride;
+                if (lane)
+                    fputc(' ', stdout);
+                fprintf(stdout, "%" PRIi32,
+                        (int32_t)sq_read32(data + a));
+            }
+            fputc('\n', stdout);
+            pc += 12;
+            steps++;
+            if (steps > instruction_limit)
+                simd_pc_error(pc, "instruction limit reached");
+            continue;
+        } else if (b == SQ_IO_EXIT) {
             const uint8_t *lane0 = simd.data;
             if ((uint64_t)a + 4u > simd.data_size)
                 simd_pc_error(pc, "exit source out of range");

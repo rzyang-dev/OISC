@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-04
+
+- Add SIMD signed-word output and a four-lane ternary matrix-vector kernel.
+
 ## 0.2.0 - 2026-12-04
 
 - Add experimental SIMD model 4 with shared code, private lane data, uniform

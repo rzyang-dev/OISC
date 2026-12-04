@@ -29,19 +29,23 @@ make demo
 输出是一条从机器到语言的完整路径：
 
 ```text
-[1/4] Raw SUBLEQ
+[1/5] Raw SUBLEQ
     three words, one instruction, no hidden opcodes
     exit=42 steps=1
 
-[2/4] C compiled directly to SUBLEQ
+[2/5] C compiled directly to SUBLEQ
     Hello from TinyCC, executed by SUBLEQ.
     exit=0 steps=210322
 
-[3/4] Two isolated streams with a strict channel
+[3/5] Two isolated streams with a strict channel
     stream 1 sent 42 to stream 0
     exit=42 steps=297200
 
-[4/4] Forth compiled by the same backend
+[4/5] Four-lane SIMD ternary dot product
+    -21 0 -8 9
+    exit=42 steps=10 step-lanes=40
+
+[5/5] Forth compiled by the same backend
     49
     source-level definition executed on the guest
 ```
@@ -328,7 +332,8 @@ PC，每个 lane 拥有私有 data bank。同一条 `subleq` 对全部 lane 执�
 
 v1 支持 lane 数量 1..64、`.var NAME v0 v1 ...`、输入广播到全部 lane，
 输出按 lane 顺序各写一个低字节，退出码读取 lane 0；暂不支持 shuffle、
-gather 或 lane 修改共享代码。
+gather 或 lane 修改共享代码。`0xfffffffd` 端口输出逐 lane 有符号 32 位值，
+因此可以直接观察向量归约前的完整结果。
 最小入口是 `tests/samples/simd_exit.sq`，低精度硬件路线见
 [docs/bitnet.md](docs/bitnet.md)。
 

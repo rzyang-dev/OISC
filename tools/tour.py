@@ -26,6 +26,11 @@ def steps(stderr):
     return match.group(1) if match else "unknown"
 
 
+def metric(stderr, name):
+    match = re.search(rf"^{re.escape(name)}=(\d+)$", stderr, re.MULTILINE)
+    return match.group(1) if match else "unknown"
+
+
 def show_output(completed):
     if completed.stdout:
         for line in completed.stdout.rstrip("\n").splitlines():
@@ -36,7 +41,7 @@ def show_output(completed):
 
 def heading(index, title):
     print()
-    print(f"[{index}/4] {title}")
+    print(f"[{index}/5] {title}")
     print("-" * 64)
 
 
@@ -117,7 +122,25 @@ def main():
         show_output(completed)
         print(f"    exit=42 steps={steps(completed.stderr)}")
 
-        heading(4, "Forth compiled by the same backend")
+        heading(4, "Four-lane SIMD ternary dot product")
+        image = temp / "simd_bitnet.slexe"
+        run(
+            [
+                sqvm,
+                "asm",
+                root / "tests/samples/simd_bitnet_dot.sq",
+                "-o",
+                image,
+            ]
+        )
+        completed = run([sqvm, "run", image, "--stats"], expected=42)
+        show_output(completed)
+        print(
+            f"    exit=42 steps={steps(completed.stderr)} "
+            f"step-lanes={metric(completed.stderr, 'simd-step-lanes')}"
+        )
+
+        heading(5, "Forth compiled by the same backend")
         forth = temp / "forth.slexe"
         run(
             [
@@ -138,6 +161,7 @@ def main():
     print("Next:")
     print("  make test               full compiler and VM suite")
     print("  make streamed-tcc-test  multi-stream C integration suite")
+    print("  make fuzz               differential compiler and VM fuzzing")
     print("  make qemu-flat-smoke    independent RISC-V QEMU cross-check")
     print("  web/index.html          browser SUBLEQ experiment bench")
 

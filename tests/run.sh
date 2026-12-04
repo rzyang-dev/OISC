@@ -811,6 +811,25 @@ if [ "$(cat "$tmp/simd_echo.out")" != "AAAA" ]; then
 fi
 echo "ok   simd-echo"
 
+"$SQVM" asm "$ROOT/tests/samples/simd_bitnet_dot.sq" \
+    -o "$tmp/simd_bitnet_dot.slexe"
+set +e
+"$SQVM" run "$tmp/simd_bitnet_dot.slexe" --stats \
+    >"$tmp/simd_bitnet_dot.out" 2>"$tmp/simd_bitnet_dot.err"
+simd_bitnet_dot_rc=$?
+set -e
+if [ "$simd_bitnet_dot_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_bitnet_dot.out")" != "-21 0 -8 9" ] ||
+   ! grep -F -q "steps=10" "$tmp/simd_bitnet_dot.err" ||
+   ! grep -F -q "simd-step-lanes=40" \
+       "$tmp/simd_bitnet_dot.err"; then
+    echo "FAIL simd-bitnet-dot" >&2
+    cat "$tmp/simd_bitnet_dot.out" >&2
+    cat "$tmp/simd_bitnet_dot.err" >&2
+    exit 1
+fi
+echo "ok   simd-bitnet-dot"
+
 "$SQVM" asm "$ROOT/tests/samples/simd_divergent.sq" \
     -o "$tmp/simd_divergent.slexe"
 check_fail simd-divergent 1 "divergent branch across 4 lanes" \

@@ -1,0 +1,30 @@
+; Four lanes accumulate one ternary matrix-vector row each.
+; Expected output: -21 0 -8 9
+.model simd
+.lanes 4
+.code 256
+.data 64
+.entry start
+
+start:
+    subleq N0, ACC
+    subleq N1, ACC
+    subleq N2, ACC
+    subleq N3, ACC
+    subleq N4, ACC
+    subleq N5, ACC
+    subleq N6, ACC
+    subleq N7, ACC
+    subleq ACC, 0xfffffffd
+    subleq EXIT, -2
+
+.var ACC 0 0 0 0
+.var EXIT 42 42 42 42
+.var N0 -1 1 0 -1
+.var N1 0 2 2 -2
+.var N2 3 0 -3 0
+.var N3 4 0 -4 4
+.var N4 0 -5 0 5
+.var N5 0 -6 6 0
+.var N6 7 0 7 -7
+.var N7 8 8 0 -8
