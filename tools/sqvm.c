@@ -88,6 +88,8 @@ struct streamed_image {
     uint32_t context_base;
     int has_shared;
     uint32_t shared_bank;
+    int has_shared2;
+    uint32_t shared_bank2;
 };
 
 struct streamed_queue {
@@ -191,7 +193,7 @@ static void usage(FILE *out)
         "usage: sqvm asm INPUT.sq -o OUTPUT.slexe\n"
         "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe"
         " [--streams N] [--context BASE]"
-        " [--shared SIZE]"
+        " [--shared SIZE] [--shared2 SIZE]"
         " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
@@ -422,7 +424,11 @@ static struct streamed_image load_streamed_image(const struct image *img)
             die("truncated streamed queue extension");
         extension_end = p + extension_size;
         flags = streamed_u32(&p, extension_end, "queue extension flags");
-        if ((flags & ~UINT32_C(15)) != 0)
+        if ((flags & ~(SQ_STREAMED_EXT_LOCAL_BANKS |
+                       SQ_STREAMED_EXT_CONTEXT |
+                       SQ_STREAMED_EXT_CHANNELS |
+                       SQ_STREAMED_EXT_SHARED |
+                       SQ_STREAMED_EXT_SHARED2)) != 0)
             die("unsupported streamed queue extension flags");
         out.queue_count = streamed_u32(&p, extension_end, "queue count");
         if (out.queue_count > 4096)
@@ -432,7 +438,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
                              sizeof(*out.queues));
         for (j = 0; j < out.queue_count; j++) {
             uint32_t k;
-            out.queues[j].channel = (flags & 4u)
+            out.queues[j].channel = (flags & SQ_STREAMED_EXT_CHANNELS)
                 ? streamed_u32(&p, extension_end, "queue channel")
                 : 0;
             out.queues[j].source =
@@ -453,7 +459,7 @@ static struct streamed_image load_streamed_image(const struct image *img)
                     out.queues[j].target == out.queues[k].target)
                     die("duplicate streamed queue");
         }
-        if (flags & 1u) {
+        if (flags & SQ_STREAMED_EXT_LOCAL_BANKS) {
             out.local_banks = xmalloc(stream_count *
                                       sizeof(*out.local_banks));
             for (j = 0; j < stream_count; j++) {
@@ -464,14 +470,14 @@ static struct streamed_image load_streamed_image(const struct image *img)
                     die("invalid streamed local bank");
             }
         }
-        if (flags & 2u) {
+        if (flags & SQ_STREAMED_EXT_CONTEXT) {
             out.has_context = 1;
             out.context_base =
                 streamed_u32(&p, extension_end, "context base");
             if (out.context_base > SQ_OFFSET_MASK || !out.local_banks)
                 die("invalid streamed context window");
         }
-        if (flags & 8u) {
+        if (flags & SQ_STREAMED_EXT_SHARED) {
             out.has_shared = 1;
             out.shared_bank =
                 streamed_u32(&p, extension_end, "shared bank");
@@ -480,6 +486,38 @@ static struct streamed_image load_streamed_image(const struct image *img)
                 (out.banks[out.shared_bank].perms & SQ_PERM_READ) == 0 ||
                 (out.banks[out.shared_bank].perms & SQ_PERM_WRITE) == 0)
                 die("invalid streamed shared bank");
+        }
+        if (flags & SQ_STREAMED_EXT_SHARED2) {
+            uint32_t directoryBank;
+            const uint8_t *directoryData;
+
+            if (!out.has_shared)
+                die("streamed shared bank 1 requires bank 0");
+            out.has_shared2 = 1;
+            out.shared_bank2 =
+                streamed_u32(&p, extension_end, "second shared bank");
+            if (out.shared_bank2 >= out.bank_count ||
+                out.shared_bank2 >= SQ_LOCAL_BANK ||
+                out.shared_bank2 != out.shared_bank + 2 ||
+                (out.banks[out.shared_bank2].perms & SQ_PERM_READ) == 0 ||
+                (out.banks[out.shared_bank2].perms & SQ_PERM_WRITE) == 0)
+                die("invalid streamed second shared bank");
+            directoryBank = out.shared_bank + 1;
+            if (directoryBank >= out.bank_count ||
+                out.banks[directoryBank].size < SQ_SHARED_DIRECTORY_SIZE)
+                die("missing streamed shared directory");
+            directoryData = out.banks[directoryBank].data;
+            if (sq_read32(directoryData) != SQ_SHARED_DIRECTORY_MAGIC ||
+                sq_read32(directoryData +
+                          SQ_SHARED_DIRECTORY_COUNT_WORD * 4u) !=
+                    SQ_SHARED_BANK_COUNT_MAX ||
+                sq_read32(directoryData +
+                          SQ_SHARED_DIRECTORY_SIZE0_WORD * 4u) !=
+                    out.banks[out.shared_bank].size ||
+                sq_read32(directoryData +
+                          SQ_SHARED_DIRECTORY_SIZE1_WORD * 4u) !=
+                    out.banks[out.shared_bank2].size)
+                die("invalid streamed shared directory");
         }
         if (p != extension_end)
             die("trailing bytes in streamed queue extension");
@@ -3150,6 +3188,10 @@ static void disasm_streamed(const struct image *img)
         printf("shared bank=%" PRIu32 " size=%u\n",
                streamed.shared_bank,
                (unsigned)streamed.banks[streamed.shared_bank].size);
+    if (streamed.has_shared2)
+        printf("shared index=1 bank=%" PRIu32 " size=%u\n",
+               streamed.shared_bank2,
+               (unsigned)streamed.banks[streamed.shared_bank2].size);
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;
@@ -3176,19 +3218,26 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
                                           const struct streamed_queue_config
                                               *queues,
                                           uint32_t queue_count,
-                                          uint32_t shared_size)
+                                          uint32_t shared_size,
+                                          uint32_t shared2_size)
 {
     struct image out;
     uint64_t wrapped_size;
     uint32_t bank_count;
+    uint32_t context_bank_count;
     uint32_t bank_size;
     uint32_t shared_bank = 0;
+    uint32_t shared_directory_bank = 0;
+    uint32_t shared_bank2 = 0;
     size_t padded_size;
+    size_t padded_shared_size;
+    size_t padded_shared2_size;
     size_t pos = 0;
     uint8_t *p;
     uint32_t i;
     int extended_queues = 0;
     int has_shared = shared_size != 0;
+    int has_shared2 = shared2_size != 0;
 
     if (flat->header.model != SQ_MODEL_FLAT)
         die("wrap-streamed input must be a flat image");
@@ -3200,6 +3249,10 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         die("shared wrapping requires --context");
     if (has_shared && (shared_size < 4u || (shared_size & 3u) != 0))
         die("shared window size must be a positive multiple of 4");
+    if (has_shared2 && !has_shared)
+        die("second shared wrapping requires --shared");
+    if (has_shared2 && (shared2_size < 4u || (shared2_size & 3u) != 0))
+        die("second shared window size must be a positive multiple of 4");
     if (flat->header.image_size > flat->header.memory_size ||
         flat->header.memory_size > UINT32_C(0x01000000))
         die("flat image does not fit the unified zero bank");
@@ -3213,23 +3266,33 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         if (queues[i].channel)
             extended_queues = 1;
     }
-    bank_count = (use_context ? stream_count + 1 : 1) +
-                 (has_shared ? 1u : 0u);
+    context_bank_count = use_context ? stream_count + 1 : 1;
+    bank_count = context_bank_count +
+                 (has_shared ? 2u : 0u) +
+                 (has_shared2 ? 1u : 0u);
     shared_bank = stream_count + 1;
+    shared_directory_bank = shared_bank + 1;
+    shared_bank2 = shared_bank + 2;
     bank_size = flat->header.memory_size;
     padded_size = streamed_padded_size(bank_size);
+    padded_shared_size = has_shared
+        ? streamed_padded_size(shared_size) : 0;
+    padded_shared2_size = has_shared2
+        ? streamed_padded_size(shared2_size) : 0;
     wrapped_size = 8u + 4u * bank_count + 4u * stream_count +
-                   4u * bank_count +
-                   (uint64_t)(bank_count - (has_shared ? 1u : 0u)) *
-                       padded_size +
-                   (has_shared ? streamed_padded_size(shared_size) : 0u);
+                   4u * bank_count + context_bank_count * padded_size +
+                   padded_shared_size +
+                   (has_shared ? streamed_padded_size(
+                       SQ_SHARED_DIRECTORY_SIZE) : 0u) +
+                   padded_shared2_size;
     if (use_context || queue_count || has_shared)
         wrapped_size += 12u +
                         (extended_queues ? 16u : 12u) *
                             (uint64_t)queue_count +
                         4u * (use_context ? stream_count : 0) +
                         (use_context ? 4u : 0) +
-                        (has_shared ? 4u : 0);
+                        (has_shared ? 4u : 0) +
+                        (has_shared2 ? 4u : 0);
     if (wrapped_size > UINT32_MAX)
         die("wrapped image is too large");
     p = xmalloc((size_t)wrapped_size);
@@ -3239,8 +3302,14 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
     sq_write32(p + pos, stream_count);
     pos += 4;
     for (i = 0; i < bank_count; i++) {
-        sq_write32(p + pos,
-                   has_shared && i == shared_bank ? shared_size : bank_size);
+        uint32_t size = bank_size;
+        if (has_shared && i == shared_bank)
+            size = shared_size;
+        else if (has_shared && i == shared_directory_bank)
+            size = SQ_SHARED_DIRECTORY_SIZE;
+        else if (has_shared2 && i == shared_bank2)
+            size = shared2_size;
+        sq_write32(p + pos, size);
         pos += 4;
     }
     for (i = 0; i < stream_count; i++) {
@@ -3248,17 +3317,39 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         pos += 4;
     }
     for (i = 0; i < bank_count; i++) {
-        sq_write32(p + pos,
-                   has_shared && i == shared_bank
-                       ? SQ_PERM_READ | SQ_PERM_WRITE
-                       : SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC);
+        uint32_t perms;
+        if (has_shared && i == shared_bank)
+            perms = SQ_PERM_READ | SQ_PERM_WRITE;
+        else if (has_shared && i == shared_directory_bank)
+            perms = SQ_PERM_READ;
+        else if (has_shared2 && i == shared_bank2)
+            perms = SQ_PERM_READ | SQ_PERM_WRITE;
+        else
+            perms = SQ_PERM_READ | SQ_PERM_WRITE | SQ_PERM_EXEC;
+        sq_write32(p + pos, perms);
         pos += 4;
     }
     for (i = 0; i < bank_count; i++) {
-        size_t size = has_shared && i == shared_bank
-            ? shared_size : bank_size;
-        if (!has_shared || i != shared_bank)
+        size_t size = bank_size;
+        if (has_shared && i == shared_bank)
+            size = shared_size;
+        else if (has_shared && i == shared_directory_bank)
+            size = SQ_SHARED_DIRECTORY_SIZE;
+        else if (has_shared2 && i == shared_bank2)
+            size = shared2_size;
+
+        if (has_shared && i == shared_directory_bank) {
+            sq_write32(p + pos, SQ_SHARED_DIRECTORY_MAGIC);
+            sq_write32(p + pos + SQ_SHARED_DIRECTORY_COUNT_WORD * 4u,
+                       has_shared2 ? SQ_SHARED_BANK_COUNT_MAX : 1u);
+            sq_write32(p + pos + SQ_SHARED_DIRECTORY_SIZE0_WORD * 4u,
+                       shared_size);
+            sq_write32(p + pos + SQ_SHARED_DIRECTORY_SIZE1_WORD * 4u,
+                       shared2_size);
+        } else if (!(has_shared && i == shared_bank) &&
+                   !(has_shared2 && i == shared_bank2)) {
             memcpy(p + pos, flat->data, flat->header.image_size);
+        }
         pos += streamed_padded_size((uint32_t)size);
     }
     if (use_context || queue_count || has_shared) {
@@ -3266,12 +3357,15 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
                    8u + (extended_queues ? 16u : 12u) * queue_count +
                        4u * (use_context ? stream_count : 0) +
                        (use_context ? 4u : 0) +
-                       (has_shared ? 4u : 0));
+                       (has_shared ? 4u : 0) +
+                       (has_shared2 ? 4u : 0));
         pos += 4;
         sq_write32(p + pos,
-                   (use_context ? 3u : 0u) |
-                   (extended_queues ? 4u : 0u) |
-                   (has_shared ? 8u : 0u));
+                   (use_context ? (SQ_STREAMED_EXT_LOCAL_BANKS |
+                                   SQ_STREAMED_EXT_CONTEXT) : 0u) |
+                   (extended_queues ? SQ_STREAMED_EXT_CHANNELS : 0u) |
+                   (has_shared ? SQ_STREAMED_EXT_SHARED : 0u) |
+                   (has_shared2 ? SQ_STREAMED_EXT_SHARED2 : 0u));
         pos += 4;
         sq_write32(p + pos, queue_count);
         pos += 4;
@@ -3295,6 +3389,10 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         }
         if (has_shared) {
             sq_write32(p + pos, shared_bank);
+            pos += 4;
+        }
+        if (has_shared2) {
+            sq_write32(p + pos, shared_bank2);
             pos += 4;
         }
     }
@@ -3349,6 +3447,7 @@ int main(int argc, char **argv)
         uint32_t stream_count = 1;
         uint32_t context_base = 0;
         uint32_t shared_size = 0;
+        uint32_t shared2_size = 0;
         struct streamed_queue_config *queues = NULL;
         size_t queue_count = 0;
         size_t queue_capacity = 0;
@@ -3377,6 +3476,12 @@ int main(int argc, char **argv)
                 if (value == 0 || value > UINT32_C(0x01000000))
                     die("shared size must be 1..16 MiB");
                 shared_size = (uint32_t)value;
+            } else if (strcmp(argv[i], "--shared2") == 0 &&
+                       i + 1 < argc) {
+                uint64_t value = parse_u64(argv[++i], "second shared size");
+                if (value == 0 || value > UINT32_C(0x01000000))
+                    die("second shared size must be 1..16 MiB");
+                shared2_size = (uint32_t)value;
             } else if (strcmp(argv[i], "--queue") == 0 && i + 1 < argc) {
                 unsigned source, target, capacity, channel = 0;
                 char extra;
@@ -3414,7 +3519,8 @@ int main(int argc, char **argv)
         flat = read_image(input);
         wrapped = wrap_flat_as_streamed(&flat, stream_count, use_context,
                                         context_base, queues,
-                                        (uint32_t)queue_count, shared_size);
+                                        (uint32_t)queue_count, shared_size,
+                                        shared2_size);
         write_image(output, &wrapped);
         free(flat.data);
         free(wrapped.data);

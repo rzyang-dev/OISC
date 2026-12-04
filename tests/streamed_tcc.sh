@@ -358,6 +358,67 @@ fi
 echo "ok   streamed-tcc-shared-bytes"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_shared_two_banks.c" \
+    -o "$tmp/stream_shared_two_banks.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_shared_two_banks.slexe" \
+    -o "$tmp/stream_shared_two_banks2.slexe" \
+    --streams 2 --context 0 --shared 4096 --shared2 2048
+"$SQVM" disasm "$tmp/stream_shared_two_banks2.slexe" \
+    >"$tmp/stream_shared_two_banks.dis"
+if ! grep -F -q "shared bank=3 size=4096" \
+       "$tmp/stream_shared_two_banks.dis" ||
+   ! grep -F -q "shared index=1 bank=5 size=2048" \
+       "$tmp/stream_shared_two_banks.dis"; then
+    echo "FAIL streamed-tcc-shared-two-banks: missing shared banks" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_shared_two_banks2.slexe" \
+    --max-steps 2000000 --stats \
+    >"$tmp/stream_shared_two_banks.out" \
+    2>"$tmp/stream_shared_two_banks.err"
+stream_shared_two_banks_rc=$?
+set -e
+if [ "$stream_shared_two_banks_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_shared_two_banks.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_two_banks.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_two_banks.err"; then
+    echo "FAIL streamed-tcc-shared-two-banks" >&2
+    cat "$tmp/stream_shared_two_banks.out" >&2
+    cat "$tmp/stream_shared_two_banks.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared-two-banks"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_shared_unconfigured.c" \
+    -o "$tmp/stream_shared_unconfigured.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_shared_unconfigured.slexe" \
+    -o "$tmp/stream_shared_unconfigured2.slexe" \
+    --streams 2 --context 0 --shared 4096
+set +e
+"$SQVM" run "$tmp/stream_shared_unconfigured2.slexe" \
+    --max-steps 1000000 --stats \
+    >"$tmp/stream_shared_unconfigured.out" \
+    2>"$tmp/stream_shared_unconfigured.err"
+stream_shared_unconfigured_rc=$?
+set -e
+if [ "$stream_shared_unconfigured_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_shared_unconfigured.out" ] ||
+   ! grep -E -q '^stream=0 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_unconfigured.err" ||
+   ! grep -E -q '^stream=1 stream-steps=[1-9][0-9]*$' \
+       "$tmp/stream_shared_unconfigured.err"; then
+    echo "FAIL streamed-tcc-shared-unconfigured" >&2
+    cat "$tmp/stream_shared_unconfigured.out" >&2
+    cat "$tmp/stream_shared_unconfigured.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-shared-unconfigured"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/stream_shared_ring.c" \
     -o "$tmp/stream_shared_ring.slexe"
 "$SQVM" wrap-streamed "$tmp/stream_shared_ring.slexe" \

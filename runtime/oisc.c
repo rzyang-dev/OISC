@@ -3,6 +3,55 @@
 static unsigned heap_next = 0x00400000u;
 static unsigned heap_limit = 0x00800000u;
 
+static int GetSharedBank(unsigned index, unsigned *p_base, unsigned *p_size)
+{
+    unsigned base;
+    unsigned directoryAddress;
+    volatile unsigned *p_directory;
+
+    if (index >= OISC_SHARED_BANK_COUNT_MAX)
+        return 0;
+
+    base = (unsigned)oisc_shared_base();
+    if (index == 0) {
+        *p_base = base;
+        *p_size = (unsigned)oisc_shared_size();
+        return 1;
+    }
+
+    directoryAddress = base + OISC_SHARED_BANK_SIZE;
+    p_directory = (volatile unsigned *)directoryAddress;
+    if (p_directory[0] != OISC_SHARED_DIRECTORY_MAGIC)
+        return 0;
+    if (p_directory[OISC_SHARED_DIRECTORY_COUNT] <= index)
+        return 0;
+
+    *p_base = base +
+              OISC_SHARED_SECOND_BANK_INDEX * OISC_SHARED_BANK_SIZE;
+    *p_size = p_directory[OISC_SHARED_DIRECTORY_SIZE1];
+    return 1;
+}
+
+void *oisc_shared_base_n(unsigned index)
+{
+    unsigned base;
+    unsigned size;
+
+    if (!GetSharedBank(index, &base, &size))
+        return 0;
+    return (void *)base;
+}
+
+int oisc_shared_size_n(unsigned index)
+{
+    unsigned base;
+    unsigned size;
+
+    if (!GetSharedBank(index, &base, &size))
+        return 0;
+    return (int)size;
+}
+
 unsigned oisc_strlen(const char *s)
 {
     unsigned n = 0;

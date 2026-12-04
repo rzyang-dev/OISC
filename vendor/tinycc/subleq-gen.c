@@ -2483,6 +2483,7 @@ static int sq_reject_internal_overrides(TCCState *s1)
 static const char *const sq_runtime_symbols[] = {
     "memcpy", "memmove", "memset", "memcmp",
     "oisc_memcpy", "oisc_memset", "oisc_strlen", "oisc_strcmp",
+    "oisc_shared_base_n", "oisc_shared_size_n",
     "oisc_strcpy", "strlen", "strcmp", "strncmp", "strcpy", "strncpy",
     "strcat", "strchr", "strrchr", "atoi", "puts", "putint", "putuint",
     "puthex", "printf", "malloc", "free", "calloc", "abort", "qsort",

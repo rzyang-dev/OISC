@@ -107,6 +107,14 @@ if [ "$return42_streamed_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   streamed-flat-compat"
+check_fail shared-second-requires-first 1 "second shared wrapping requires --shared" \
+    "$SQVM" wrap-streamed "$tmp/return42.slexe" \
+    -o "$tmp/shared2_without_shared.slexe" \
+    --streams 2 --context 0 --shared2 4096
+check_fail shared-second-alignment 1 "positive multiple of 4" \
+    "$SQVM" wrap-streamed "$tmp/return42.slexe" \
+    -o "$tmp/shared2_unaligned.slexe" \
+    --streams 2 --context 0 --shared 4096 --shared2 4097
 set +e
 "$SQVM" run "$tmp/return42.slexe" --stats >"$tmp/stats.out" 2>"$tmp/stats.err"
 stats_rc=$?
