@@ -233,6 +233,7 @@ MIMD、预解码 SIMD 和 runtime-decode SIMD 四条路径分别覆盖低比特�
 ```sh
 make test
 make ternary-sweep
+make ternary-structure-sweep
 ```
 
 ### 稀疏度扫描得到的设计边界
@@ -254,6 +255,15 @@ make ternary-sweep
 若目标是把稀疏变成延迟优势，硬件必须能跳过整条零 mask 指令、根据压缩
 列索引取数，或直接在稀疏格式上寻址。否则应优先优化 dense 情况下的控制
 占比、预解码布局和 lane 宽度。
+
+`ternary_structure_sweep.py` 进一步比较了两种玩具级代码生成方式：
+
+- 逐元素随机稀疏仍然发射全部列，只靠 mask 关闭 lane。
+- 生成器识别并删除至少有一个非零权重的列以外的全零列。
+
+1024 列、4 lane、90\% 元素稀疏时，列消除省约 65.3\% 步骤；90\% 整列稀疏
+时省 90\% 步骤，总 slot 利用率从约 2.5\% 恢复到约 24.8\%。这是汇编生成器
+层面的实验，不修改 TinyCC。
 
 后续再加：
 

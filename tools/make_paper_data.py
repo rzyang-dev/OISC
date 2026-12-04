@@ -223,6 +223,47 @@ def main():
         )
         print(f"wrote {output_dir / 'ternary_lane_scaling.dat'}")
 
+    structure_path = (
+        root / "benchmarks" / "results" / "ternary_structure_sweep.json"
+    )
+    if structure_path.exists():
+        structure = json.loads(structure_path.read_text())
+        rows = [
+            row for row in structure["cases"]
+            if row["columns"] == 1024
+        ]
+        by_key = {
+            (row["pattern"], row["mode"], row["sparsity"]): row
+            for row in rows
+        }
+        lines = [
+            "sparsity mask_steps element_skip_steps "
+            "element_reduce_pct element_total_pct column_skip_steps "
+            "column_reduce_pct column_total_pct"
+        ]
+        for sparsity in sorted({row["sparsity"] for row in rows}):
+            mask = by_key[("element", "mask", sparsity)]
+            element = by_key[("element", "skip", sparsity)]
+            columns = by_key[("columns", "skip", sparsity)]
+            lines.append(
+                " ".join(
+                    [
+                        str(sparsity),
+                        str(mask["steps"]),
+                        str(element["steps"]),
+                        f"{element['step_reduction_vs_mask_pct']:.3f}",
+                        f"{element['total_utilization_pct']:.3f}",
+                        str(columns["steps"]),
+                        f"{columns['step_reduction_vs_mask_pct']:.3f}",
+                        f"{columns['total_utilization_pct']:.3f}",
+                    ]
+                )
+            )
+        (output_dir / "ternary_structure_scaling.dat").write_text(
+            "\n".join(lines) + "\n"
+        )
+        print(f"wrote {output_dir / 'ternary_structure_scaling.dat'}")
+
     hardware_path = (
         root / "benchmarks" / "results" / "hardware_projection.json"
     )

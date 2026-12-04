@@ -3,7 +3,7 @@
     "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "machine": "arm64",
     "python": "3.14.5",
-    "measured_at": "2026-12-04T12:26:03Z"
+    "measured_at": "2026-12-04T12:37:02Z"
   },
   "configuration": {
     "sqvm": "/Users/ginger/Documents/ChatGPT/OISC/build/sqvm",
@@ -43,8 +43,8 @@
       "total_utilization_pct": 22.857142857142858,
       "code_bytes": 420,
       "memory_bytes": 1764,
-      "vm_median_ms": 2.026084,
-      "vm_median_us": 2026.084
+      "vm_median_ms": 1.833,
+      "vm_median_us": 1833.0
     },
     {
       "lanes": 4,
@@ -66,8 +66,8 @@
       "total_utilization_pct": 11.428571428571429,
       "code_bytes": 420,
       "memory_bytes": 1764,
-      "vm_median_ms": 1.895,
-      "vm_median_us": 1895.0
+      "vm_median_ms": 1.75025,
+      "vm_median_us": 1750.25
     },
     {
       "lanes": 4,
@@ -89,8 +89,8 @@
       "total_utilization_pct": 2.142857142857143,
       "code_bytes": 420,
       "memory_bytes": 1764,
-      "vm_median_ms": 1.904292,
-      "vm_median_us": 1904.2920000000001
+      "vm_median_ms": 1.67425,
+      "vm_median_us": 1674.25
     },
     {
       "lanes": 4,
@@ -112,8 +112,8 @@
       "total_utilization_pct": 23.880597014925375,
       "code_bytes": 804,
       "memory_bytes": 3300,
-      "vm_median_ms": 2.036958,
-      "vm_median_us": 2036.9579999999999
+      "vm_median_ms": 1.88325,
+      "vm_median_us": 1883.25
     },
     {
       "lanes": 4,
@@ -135,8 +135,8 @@
       "total_utilization_pct": 11.940298507462687,
       "code_bytes": 804,
       "memory_bytes": 3300,
-      "vm_median_ms": 2.093958,
-      "vm_median_us": 2093.958
+      "vm_median_ms": 1.86175,
+      "vm_median_us": 1861.75
     },
     {
       "lanes": 4,
@@ -158,8 +158,8 @@
       "total_utilization_pct": 2.2388059701492535,
       "code_bytes": 804,
       "memory_bytes": 3300,
-      "vm_median_ms": 1.801375,
-      "vm_median_us": 1801.375
+      "vm_median_ms": 1.738583,
+      "vm_median_us": 1738.583
     },
     {
       "lanes": 4,
@@ -181,8 +181,8 @@
       "total_utilization_pct": 24.427480916030536,
       "code_bytes": 1572,
       "memory_bytes": 6372,
-      "vm_median_ms": 1.797583,
-      "vm_median_us": 1797.5829999999999
+      "vm_median_ms": 1.727791,
+      "vm_median_us": 1727.7910000000002
     },
     {
       "lanes": 4,
@@ -204,8 +204,8 @@
       "total_utilization_pct": 12.213740458015268,
       "code_bytes": 1572,
       "memory_bytes": 6372,
-      "vm_median_ms": 1.810416,
-      "vm_median_us": 1810.416
+      "vm_median_ms": 1.808458,
+      "vm_median_us": 1808.4579999999999
     },
     {
       "lanes": 4,
@@ -227,8 +227,8 @@
       "total_utilization_pct": 2.480916030534351,
       "code_bytes": 1572,
       "memory_bytes": 6372,
-      "vm_median_ms": 1.82,
-      "vm_median_us": 1820.0
+      "vm_median_ms": 1.675292,
+      "vm_median_us": 1675.292
     },
     {
       "lanes": 4,
@@ -250,8 +250,8 @@
       "total_utilization_pct": 24.71042471042471,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_ms": 1.90075,
-      "vm_median_us": 1900.75
+      "vm_median_ms": 1.916417,
+      "vm_median_us": 1916.4170000000001
     },
     {
       "lanes": 4,
@@ -273,8 +273,8 @@
       "total_utilization_pct": 12.355212355212355,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_ms": 1.888916,
-      "vm_median_us": 1888.916
+      "vm_median_ms": 1.869875,
+      "vm_median_us": 1869.875
     },
     {
       "lanes": 4,
@@ -296,8 +296,8 @@
       "total_utilization_pct": 2.5096525096525095,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_ms": 1.938291,
-      "vm_median_us": 1938.291
+      "vm_median_ms": 1.814125,
+      "vm_median_us": 1814.125
     }
   ]
 }

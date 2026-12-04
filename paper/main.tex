@@ -17,6 +17,7 @@
 \pgfplotstableread[col sep=space]{data/lane_sweep.dat}\lanesweep
 \pgfplotstableread[col sep=space]{data/ternary_scaling.dat}\ternaryscaling
 \pgfplotstableread[col sep=space]{data/ternary_lane_scaling.dat}\ternarylane
+\pgfplotstableread[col sep=space]{data/ternary_structure_scaling.dat}\ternarystructure
 \pgfplotstableread[col sep=space]{data/hardware_configs.dat}\hardwareconfigs
 \pgfplotstableread[col sep=space]{data/hardware_projection.dat}\hardwareprojection
 \pgfplotstableread[col sep=space]{data/hardware_envelope.dat}\hardwareenvelope
@@ -454,6 +455,48 @@ lane 宽度真正改善的是“整组符号恰好相同”的概率和控制碎
 不能把低利用率救回来。这里再次说明，稀疏收益必须和 occupancy、跳过机制、
 内存布局一起设计。
 
+再做一个不碰 TinyCC 的玩具实验：权重生成器知道哪些整列全零，并在代码
+生成时直接不发射这些列。这里比较元素级随机稀疏与整列稀疏，两者都保持
+4 lane；`mask` 始终发射全部列，`skip` 只发射至少有一个非零权重的列。
+这相当于一个最小化的“结构化稀疏专用编译器”，不是为了证明普通 C 编译器
+会自动完成这件事。
+
+\begin{table}[htbp]
+\centering
+\caption{1024 列结构化稀疏对照。Element 是逐权重随机稀疏，Columns 是整列
+稀疏；Skip 在生成汇编时删除全零列。Steps 和 utilization 来自实际
+\code{sqsimd} 执行。}
+\label{tab:ternary-structure}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={sparsity,mask_steps,element_skip_steps,element_reduce_pct,element_total_pct,column_skip_steps,column_reduce_pct,column_total_pct},
+  columns/sparsity/.style={column name={Sparse (\%)},fixed,precision=0},
+  columns/mask_steps/.style={column name={Mask steps},fixed,precision=0},
+  columns/element_skip_steps/.style={column name={Element skip},fixed,precision=0},
+  columns/element_reduce_pct/.style={column name={Element saved (\%)},fixed,precision=1},
+  columns/element_total_pct/.style={column name={Element util. (\%)},fixed,precision=1},
+  columns/column_skip_steps/.style={column name={Column skip},fixed,precision=0},
+  columns/column_reduce_pct/.style={column name={Column saved (\%)},fixed,precision=1},
+  columns/column_total_pct/.style={column name={Column util. (\%)},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\ternarystructure
+}
+\end{table}
+
+结果很清楚。mask-only 1024 列始终执行 4099 步；90\% 元素级稀疏的总 slot
+利用率只有 2.50\%。四 lane 下，90\% 元素稀疏会让约 65.3\% 的列恰好整列
+为零，简单列消除能省 65.3\% 步骤，利用率升到 7.20\%。如果稀疏本身按
+整列组织，90\% 稀疏可直接省 90\% 步骤，利用率回到 24.82\%；99\% 时省
+99\% 步骤，仍有 23.26\% 利用率。
+
+因此“稀疏”不是一个单一硬件参数，而是生成码、数据布局和跳过粒度共同
+决定的结果。元素 mask 适合表达任意形状，却可能保留大量零列；列稀疏最
+容易在玩具编译器里试出收益，但需要权重布局事先配合。这个实验停留在
+汇编生成器层面，没有改动 TinyCC，也不需要新增复杂 VM 语义。
+
 \section{硬件参数反推}
 
 \subsection{端口和带宽}
@@ -756,8 +799,8 @@ make research-test
 make report
 \end{verbatim}
 
-\code{make report} 依次生成工作负载、lane、ternary、编译器、硬件投影和
-逆向包络数据，重建交互设计台的 \code{web/design-data.js}，并编译 12 页
+\code{make report} 依次生成工作负载、lane、ternary、结构化稀疏、编译器、
+硬件投影和逆向包络数据，重建交互设计台的 \code{web/design-data.js}，并编译 13 页
 PDF。主要产物：
 \begin{itemize}
   \item \code{benchmarks/results/profile_bench.csv}

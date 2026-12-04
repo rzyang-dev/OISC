@@ -20,7 +20,7 @@ PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test demo web-test web-design-data web-design-check trace-examples fuzz bench profile-bench lane-sweep ternary-sweep ternary-lane-sweep compiler-sweep research-test hardware-envelope hardware-model hardware-model-test paper-data report sanitize-test streamed-tcc-test forth-hardening-test \
+.PHONY: all test demo web-test web-design-data web-design-check trace-examples fuzz bench profile-bench lane-sweep ternary-sweep ternary-lane-sweep ternary-structure-sweep compiler-sweep research-test hardware-envelope hardware-model hardware-model-test paper-data report sanitize-test streamed-tcc-test forth-hardening-test \
 	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
@@ -123,6 +123,10 @@ ternary-lane-sweep: all
 	$(PYTHON_CMD) $(ROOT)/tools/ternary_lane_sweep.py --sqvm $(SQVM) \
 		--root $(ROOT)
 
+ternary-structure-sweep: all
+	$(PYTHON_CMD) $(ROOT)/tools/ternary_structure_sweep.py \
+		--sqvm $(SQVM) --root $(ROOT)
+
 compiler-sweep: all
 	$(PYTHON_CMD) $(ROOT)/tools/compiler_sweep.py --root $(ROOT) \
 		--tcc $(TCC_BIN) --sqvm $(SQVM)
@@ -134,6 +138,8 @@ research-test: all
 		-p 'test_ternary_kernel_sweep.py' -v
 	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
 		-p 'test_ternary_lane_sweep.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_ternary_structure_sweep.py' -v
 	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
 		-p 'test_hardware_envelope.py' -v
 	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
@@ -178,7 +184,7 @@ hardware-model-test:
 paper-data:
 	$(PYTHON_CMD) $(ROOT)/tools/make_paper_data.py --root $(ROOT)
 
-report: profile-bench lane-sweep ternary-sweep ternary-lane-sweep compiler-sweep hardware-envelope hardware-model web-design-data paper-data
+report: profile-bench lane-sweep ternary-sweep ternary-lane-sweep ternary-structure-sweep compiler-sweep hardware-envelope hardware-model web-design-data paper-data
 	cd $(ROOT)/paper && latexmk -xelatex -interaction=nonstopmode \
 		-halt-on-error -file-line-error main.tex
 	mkdir -p $(ROOT)/output/pdf

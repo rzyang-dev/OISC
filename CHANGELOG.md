@@ -5,6 +5,8 @@
 - Add measured-profile hardware projection, inverse zero-penalty resource
   envelopes, and an interactive file:// hardware design bench.
 - Add ternary column, sparsity, lane-width, and mask no-op sweeps.
+- Add a toy column-elision sweep comparing element and whole-column sparsity
+  at 256--4096 columns without changing TinyCC.
 - Add a TinyCC compiler-profile sweep that records image hashes and confirms
   the current SUBLEQ backend does not change images across `-O0/-O1/-O2`.
 - Keep TinyCC as a fixed research surface; target optimizer development is

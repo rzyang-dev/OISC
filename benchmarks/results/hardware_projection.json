@@ -112,11 +112,11 @@
     "environment": {
       "cc": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
       "machine": "arm64",
-      "measured_at": "2026-12-04T12:26:03Z",
+      "measured_at": "2026-12-04T12:37:02Z",
       "platform": "Darwin GingerdeMacBook-Neo.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:46:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8140 arm64",
       "python": "3.14.5"
     },
-    "measured_at": "2026-12-04T12:26:03Z",
+    "measured_at": "2026-12-04T12:37:02Z",
     "path": "/Users/ginger/Documents/ChatGPT/OISC/benchmarks/results/profile_bench.json"
   },
   "projections": [
@@ -200,7 +200,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 149755,
           "steps": 3783227,
-          "vm_ms": 14.59375,
+          "vm_ms": 12.268459,
           "word_reads": 7566453,
           "word_writes": 3783226
         },
@@ -321,7 +321,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 29686,
           "steps": 525602,
-          "vm_ms": 3.226833,
+          "vm_ms": 3.1355,
           "word_reads": 1051203,
           "word_writes": 525601
         },
@@ -442,7 +442,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 140058,
           "steps": 2827678,
-          "vm_ms": 10.293083,
+          "vm_ms": 9.063292,
           "word_reads": 5655355,
           "word_writes": 2827677
         },
@@ -563,7 +563,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 190854,
           "steps": 3191636,
-          "vm_ms": 9.964167,
+          "vm_ms": 10.035709,
           "word_reads": 6383271,
           "word_writes": 3191635
         },
@@ -672,7 +672,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 24745,
           "steps": 1047778,
-          "vm_ms": 4.998917,
+          "vm_ms": 4.502292,
           "word_reads": 2095555,
           "word_writes": 1047777
         },
@@ -781,7 +781,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 3342,
           "steps": 98188,
-          "vm_ms": 2.125833,
+          "vm_ms": 2.028334,
           "word_reads": 196375,
           "word_writes": 98187
         },
@@ -902,7 +902,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 59929,
           "steps": 1072907,
-          "vm_ms": 6.171083,
+          "vm_ms": 4.953459,
           "word_reads": 2145782,
           "word_writes": 1072875
         },
@@ -1023,7 +1023,7 @@
           "memory_bytes": 83886080,
           "pc_redirects": 58974,
           "steps": 1051910,
-          "vm_ms": 28.541709,
+          "vm_ms": 28.607833,
           "word_reads": 2103773,
           "word_writes": 1051877
         },
@@ -1132,7 +1132,7 @@
           "memory_bytes": 512,
           "pc_redirects": 0,
           "steps": 10,
-          "vm_ms": 1.780375,
+          "vm_ms": 1.983583,
           "word_reads": 69,
           "word_writes": 32
         },
@@ -1254,7 +1254,7 @@
           "memory_bytes": 1536,
           "pc_redirects": 0,
           "steps": 34,
-          "vm_ms": 1.731542,
+          "vm_ms": 1.812833,
           "word_reads": 111,
           "word_writes": 21
         },
@@ -1366,7 +1366,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 149755,
           "steps": 3783227,
-          "vm_ms": 14.59375,
+          "vm_ms": 12.268459,
           "word_reads": 7566453,
           "word_writes": 3783226
         },
@@ -1478,7 +1478,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 29686,
           "steps": 525602,
-          "vm_ms": 3.226833,
+          "vm_ms": 3.1355,
           "word_reads": 1051203,
           "word_writes": 525601
         },
@@ -1590,7 +1590,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 140058,
           "steps": 2827678,
-          "vm_ms": 10.293083,
+          "vm_ms": 9.063292,
           "word_reads": 5655355,
           "word_writes": 2827677
         },
@@ -1702,7 +1702,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 190854,
           "steps": 3191636,
-          "vm_ms": 9.964167,
+          "vm_ms": 10.035709,
           "word_reads": 6383271,
           "word_writes": 3191635
         },
@@ -1828,7 +1828,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 24745,
           "steps": 1047778,
-          "vm_ms": 4.998917,
+          "vm_ms": 4.502292,
           "word_reads": 2095555,
           "word_writes": 1047777
         },
@@ -1940,7 +1940,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 3342,
           "steps": 98188,
-          "vm_ms": 2.125833,
+          "vm_ms": 2.028334,
           "word_reads": 196375,
           "word_writes": 98187
         },
@@ -2052,7 +2052,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 59929,
           "steps": 1072907,
-          "vm_ms": 6.171083,
+          "vm_ms": 4.953459,
           "word_reads": 2145782,
           "word_writes": 1072875
         },
@@ -2176,7 +2176,7 @@
           "memory_bytes": 83886080,
           "pc_redirects": 58974,
           "steps": 1051910,
-          "vm_ms": 28.541709,
+          "vm_ms": 28.607833,
           "word_reads": 2103773,
           "word_writes": 1051877
         },
@@ -2288,7 +2288,7 @@
           "memory_bytes": 512,
           "pc_redirects": 0,
           "steps": 10,
-          "vm_ms": 1.780375,
+          "vm_ms": 1.983583,
           "word_reads": 69,
           "word_writes": 32
         },
@@ -2427,7 +2427,7 @@
           "memory_bytes": 1536,
           "pc_redirects": 0,
           "steps": 34,
-          "vm_ms": 1.731542,
+          "vm_ms": 1.812833,
           "word_reads": 111,
           "word_writes": 21
         },
@@ -2553,7 +2553,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 149755,
           "steps": 3783227,
-          "vm_ms": 14.59375,
+          "vm_ms": 12.268459,
           "word_reads": 7566453,
           "word_writes": 3783226
         },
@@ -2679,7 +2679,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 29686,
           "steps": 525602,
-          "vm_ms": 3.226833,
+          "vm_ms": 3.1355,
           "word_reads": 1051203,
           "word_writes": 525601
         },
@@ -2805,7 +2805,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 140058,
           "steps": 2827678,
-          "vm_ms": 10.293083,
+          "vm_ms": 9.063292,
           "word_reads": 5655355,
           "word_writes": 2827677
         },
@@ -2931,7 +2931,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 190854,
           "steps": 3191636,
-          "vm_ms": 9.964167,
+          "vm_ms": 10.035709,
           "word_reads": 6383271,
           "word_writes": 3191635
         },
@@ -3057,7 +3057,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 24745,
           "steps": 1047778,
-          "vm_ms": 4.998917,
+          "vm_ms": 4.502292,
           "word_reads": 2095555,
           "word_writes": 1047777
         },
@@ -3183,7 +3183,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 3342,
           "steps": 98188,
-          "vm_ms": 2.125833,
+          "vm_ms": 2.028334,
           "word_reads": 196375,
           "word_writes": 98187
         },
@@ -3296,7 +3296,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 59929,
           "steps": 1072907,
-          "vm_ms": 6.171083,
+          "vm_ms": 4.953459,
           "word_reads": 2145782,
           "word_writes": 1072875
         },
@@ -3409,7 +3409,7 @@
           "memory_bytes": 83886080,
           "pc_redirects": 58974,
           "steps": 1051910,
-          "vm_ms": 28.541709,
+          "vm_ms": 28.607833,
           "word_reads": 2103773,
           "word_writes": 1051877
         },
@@ -3521,7 +3521,7 @@
           "memory_bytes": 512,
           "pc_redirects": 0,
           "steps": 10,
-          "vm_ms": 1.780375,
+          "vm_ms": 1.983583,
           "word_reads": 69,
           "word_writes": 32
         },
@@ -3660,7 +3660,7 @@
           "memory_bytes": 1536,
           "pc_redirects": 0,
           "steps": 34,
-          "vm_ms": 1.731542,
+          "vm_ms": 1.812833,
           "word_reads": 111,
           "word_writes": 21
         },
@@ -3760,7 +3760,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 149755,
           "steps": 3783227,
-          "vm_ms": 14.59375,
+          "vm_ms": 12.268459,
           "word_reads": 7566453,
           "word_writes": 3783226
         },
@@ -3860,7 +3860,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 29686,
           "steps": 525602,
-          "vm_ms": 3.226833,
+          "vm_ms": 3.1355,
           "word_reads": 1051203,
           "word_writes": 525601
         },
@@ -3960,7 +3960,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 140058,
           "steps": 2827678,
-          "vm_ms": 10.293083,
+          "vm_ms": 9.063292,
           "word_reads": 5655355,
           "word_writes": 2827677
         },
@@ -4060,7 +4060,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 190854,
           "steps": 3191636,
-          "vm_ms": 9.964167,
+          "vm_ms": 10.035709,
           "word_reads": 6383271,
           "word_writes": 3191635
         },
@@ -4174,7 +4174,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 24745,
           "steps": 1047778,
-          "vm_ms": 4.998917,
+          "vm_ms": 4.502292,
           "word_reads": 2095555,
           "word_writes": 1047777
         },
@@ -4274,7 +4274,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 3342,
           "steps": 98188,
-          "vm_ms": 2.125833,
+          "vm_ms": 2.028334,
           "word_reads": 196375,
           "word_writes": 98187
         },
@@ -4360,7 +4360,7 @@
           "memory_bytes": 16777216,
           "pc_redirects": 59929,
           "steps": 1072907,
-          "vm_ms": 6.171083,
+          "vm_ms": 4.953459,
           "word_reads": 2145782,
           "word_writes": 1072875
         },
@@ -4446,7 +4446,7 @@
           "memory_bytes": 83886080,
           "pc_redirects": 58974,
           "steps": 1051910,
-          "vm_ms": 28.541709,
+          "vm_ms": 28.607833,
           "word_reads": 2103773,
           "word_writes": 1051877
         },
@@ -4546,7 +4546,7 @@
           "memory_bytes": 512,
           "pc_redirects": 0,
           "steps": 10,
-          "vm_ms": 1.780375,
+          "vm_ms": 1.983583,
           "word_reads": 69,
           "word_writes": 32
         },
@@ -4673,7 +4673,7 @@
           "memory_bytes": 1536,
           "pc_redirects": 0,
           "steps": 34,
-          "vm_ms": 1.731542,
+          "vm_ms": 1.812833,
           "word_reads": 111,
           "word_writes": 21
         },

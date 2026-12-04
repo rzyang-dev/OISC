@@ -34,7 +34,8 @@ ternary 扫描与技术报告为未发布增量。
 | 逆向资源包络 | 支持，零 penalty 下界 | `make hardware-envelope` |
 | 编译器优化审计 | 支持，8 个 profile | `make compiler-sweep` |
 | ternary 列/稀疏/lane 扫描 | 支持 | `make ternary-sweep`、`make ternary-lane-sweep` |
-| 工作负载与硬件分析报告 | 12 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
+| 元素稀疏 vs 整列稀疏 | 支持，含玩具列消除 | `make ternary-structure-sweep` |
+| 工作负载与硬件分析报告 | 13 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
 | QEMU RISC-V flat 后端 | 独立交叉检查 | `make qemu-flat-smoke` |
 | QEMU model 3 前端 | 未实现 | 暂缓 |
 

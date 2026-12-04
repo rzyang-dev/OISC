@@ -1,0 +1,5 @@
+sparsity mask_steps element_skip_steps element_reduce_pct element_total_pct column_skip_steps column_reduce_pct column_total_pct
+0 4099 4099 0.000 24.982 4099 0.000 24.982
+50 4099 3831 6.538 13.365 2051 49.963 24.963
+90 4099 1423 65.284 7.203 411 89.973 24.818
+99 4099 159 96.121 6.447 43 98.951 23.256

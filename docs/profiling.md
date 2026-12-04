@@ -41,6 +41,7 @@ make profile-bench
 make lane-sweep
 make ternary-sweep
 make ternary-lane-sweep
+make ternary-structure-sweep
 make compiler-sweep
 make hardware-envelope
 make hardware-model
@@ -55,6 +56,7 @@ records median VM time, native reference time and profile counters, then writes:
 - `benchmarks/results/simd_lane_sweep.csv`
 - `benchmarks/results/ternary_sweep.csv`
 - `benchmarks/results/ternary_lane_sweep.csv`
+- `benchmarks/results/ternary_structure_sweep.csv`
 - `benchmarks/results/compiler_sweep.csv`
 - `benchmarks/results/hardware_projection.csv`
 - `benchmarks/results/hardware_envelope.csv`
