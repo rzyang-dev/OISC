@@ -20,6 +20,7 @@ PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
 .PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
+	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
 	c4-self c4-bootstrap qemu-flat-check qemu-flat-smoke clean tcc runtime vm
@@ -78,6 +79,10 @@ bench: all
 
 sanitize-test: all $(SAN_SQVM)
 	SQVM=$(SAN_SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
+
+sanitize-streamed-tcc-test: all $(SAN_SQVM)
+	TCC=$(TCC_BIN) SQVM=$(SAN_SQVM) ROOT=$(ROOT) \
+		sh $(ROOT)/tests/streamed_tcc.sh
 
 c4-fetch:
 	sh $(ROOT)/tests/fetch_c4.sh "$(C4_SOURCE)"
