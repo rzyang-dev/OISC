@@ -1,25 +1,94 @@
 #!/bin/sh
 set -eu
 
-: "${TCC:?}"
 : "${ROOT:?}"
-: "${QEMU:=$(command -v qemu-system-riscv32 || true)}"
-: "${LLVM_MC:=$(command -v llvm-mc || true)}"
-: "${LLVM_OBJCOPY:=$(command -v llvm-objcopy || true)}"
 
-if [ -z "$LLVM_MC" ] &&
-   [ -x /opt/homebrew/opt/llvm/bin/llvm-mc ]; then
-    LLVM_MC=/opt/homebrew/opt/llvm/bin/llvm-mc
-fi
-if [ -z "$LLVM_OBJCOPY" ] &&
-   [ -x /opt/homebrew/opt/llvm/bin/llvm-objcopy ]; then
-    LLVM_OBJCOPY=/opt/homebrew/opt/llvm/bin/llvm-objcopy
+check_python()
+{
+    candidate="$1"
+    candidate_arg="${2:-}"
+    if [ -n "$candidate_arg" ]; then
+        "$candidate" $candidate_arg \
+            -c 'import sys; raise SystemExit(sys.version_info < (3, 6))' \
+            >/dev/null 2>&1
+    else
+        "$candidate" \
+            -c 'import sys; raise SystemExit(sys.version_info < (3, 6))' \
+            >/dev/null 2>&1
+    fi
+}
+
+find_windows_python()
+{
+    if [ -z "${LOCALAPPDATA:-}" ]; then
+        return 1
+    fi
+    python_base="$LOCALAPPDATA"
+    if command -v cygpath >/dev/null 2>&1; then
+        python_base="$(cygpath -u "$LOCALAPPDATA")"
+    fi
+    launcher="$python_base/Programs/Python/Launcher/py.exe"
+    if [ -x "$launcher" ] && check_python "$launcher" -3; then
+        PYTHON="$launcher"
+        PYTHON_ARGS=-3
+        return 0
+    fi
+    for python_path in "$python_base"/Programs/Python/Python*/python.exe; do
+        if [ -x "$python_path" ] && check_python "$python_path"; then
+            PYTHON="$python_path"
+            PYTHON_ARGS=
+            return 0
+        fi
+    done
+    return 1
+}
+
+if [ -n "${PYTHON:-}" ]; then
+    if ! check_python "$PYTHON" "${PYTHON_ARGS:-}"; then
+        echo "qemu-flat-smoke: PYTHON is not usable: $PYTHON" >&2
+        exit 2
+    fi
+else
+    PYTHON=
+    PYTHON_ARGS=
+    for candidate in python3 python; do
+        path="$(command -v "$candidate" 2>/dev/null || true)"
+        if [ -n "$path" ] && check_python "$path"; then
+            PYTHON="$path"
+            break
+        fi
+    done
+    if [ -z "$PYTHON" ]; then
+        path="$(command -v py 2>/dev/null || true)"
+        if [ -n "$path" ] && check_python "$path" -3; then
+            PYTHON="$path"
+            PYTHON_ARGS=-3
+        fi
+    fi
+    if [ -z "$PYTHON" ]; then
+        find_windows_python || true
+    fi
+    if [ -z "$PYTHON" ]; then
+        echo "qemu-flat-smoke: Python 3 is unavailable; set PYTHON" >&2
+        exit 2
+    fi
 fi
 
-if [ -z "$QEMU" ] || [ -z "$LLVM_MC" ] || [ -z "$LLVM_OBJCOPY" ]; then
-    echo "qemu-flat-smoke: QEMU or LLVM tools unavailable" >&2
-    exit 2
+python_command()
+{
+    if [ -n "${PYTHON_ARGS:-}" ]; then
+        "$PYTHON" $PYTHON_ARGS "$@"
+    else
+        "$PYTHON" "$@"
+    fi
+}
+
+if [ "${1:-}" = "--check-tools" ]; then
+    python_command "$ROOT/tools/qemu_flat.py" --check-tools
+    exit $?
 fi
+
+: "${TCC:?}"
 
 tmp="${TMPDIR:-/tmp}/oisc-qemu-flat.$$"
 mkdir -p "$tmp"
@@ -35,14 +104,11 @@ run_case() {
         "$source" -o "$tmp/$name.slexe"
     set +e
     if [ -n "$input" ]; then
-        python3 "$ROOT/tools/qemu_flat.py" "$tmp/$name.slexe" \
-            --qemu "$QEMU" --llvm-mc "$LLVM_MC" \
-            --objcopy "$LLVM_OBJCOPY" --stdin "$input" \
+        python_command "$ROOT/tools/qemu_flat.py" "$tmp/$name.slexe" \
+            --stdin "$input" \
             >"$tmp/$name.out"
     else
-        python3 "$ROOT/tools/qemu_flat.py" "$tmp/$name.slexe" \
-            --qemu "$QEMU" --llvm-mc "$LLVM_MC" \
-            --objcopy "$LLVM_OBJCOPY" \
+        python_command "$ROOT/tools/qemu_flat.py" "$tmp/$name.slexe" \
             >"$tmp/$name.out"
     fi
     rc=$?
@@ -78,8 +144,7 @@ fi
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/argv_sum.c" -o "$tmp/argv_sum.slexe"
 set +e
-python3 "$ROOT/tools/qemu_flat.py" "$tmp/argv_sum.slexe" \
-    --qemu "$QEMU" --llvm-mc "$LLVM_MC" --objcopy "$LLVM_OBJCOPY" \
+python_command "$ROOT/tools/qemu_flat.py" "$tmp/argv_sum.slexe" \
     --arg 20 --arg 22 >"$tmp/argv_sum.out"
 argv_rc=$?
 set -e

@@ -5,13 +5,14 @@ set -eu
 : "${TCC:?}"
 : "${SQVM:?}"
 : "${ROOT:?}"
+PYTHON="${PYTHON:-python3}"
 
 mode=${1:-smoke}
 tmp="${TMPDIR:-/tmp}/oisc-c4-streamed-$mode.$$"
 mkdir -p "$tmp"
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
-python3 "$ROOT/tests/prepare_c4.py" "$C4_SOURCE" "$tmp/c4.c"
+"$PYTHON" "$ROOT/tests/prepare_c4.py" "$C4_SOURCE" "$tmp/c4.c"
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$tmp/c4.c" -o "$tmp/c4-flat.slexe"
 if [ "$mode" = context0 ]; then
@@ -54,7 +55,7 @@ self)
     fi
     ;;
 bootstrap)
-    python3 - "$C4_SOURCE" <<'PY' >"$tmp/input"
+    "$PYTHON" - "$C4_SOURCE" <<'PY' >"$tmp/input"
 import pathlib
 import sys
 

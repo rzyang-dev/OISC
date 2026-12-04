@@ -10,12 +10,19 @@ SAN_SQVM := $(BUILD)/sqvm-sanitize$(EXEEXT)
 RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 C4_SOURCE ?= $(BUILD)/c4.c
 
+QEMU ?=
+LLVM_MC ?=
+LLVM_OBJCOPY ?=
+PYTHON ?=
+PYTHON_ARGS ?=
+PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
+
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
 .PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
-	c4-self c4-bootstrap qemu-flat-smoke clean tcc runtime vm
+	c4-self c4-bootstrap qemu-flat-check qemu-flat-smoke clean tcc runtime vm
 
 all: tcc runtime vm
 
@@ -52,21 +59,21 @@ test: all
 	SQVM=$(SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
 
 fuzz: all
-	python3 $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT) --seed 1 --count 8
-	python3 $(ROOT)/tests/fuzz_streamed.py --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_streamed.py --sqvm $(SQVM) \
 		--seed 1 --count 16
-	python3 $(ROOT)/tests/fuzz_mailbox.py --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_mailbox.py --sqvm $(SQVM) \
 		--seed 1 --count 24
-	python3 $(ROOT)/tests/fuzz_shared.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_shared.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT) --seed 1 --count 12
-	python3 $(ROOT)/tests/fuzz_scheduler.py --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_scheduler.py --sqvm $(SQVM) \
 		--seed 1 --count 64
-	python3 $(ROOT)/tests/fuzz_ring.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/fuzz_ring.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT) --seed 1 --count 16
 
 bench: all
-	python3 $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+	$(PYTHON_CMD) $(ROOT)/tests/bench.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT)
 
 sanitize-test: all $(SAN_SQVM)
@@ -111,9 +118,18 @@ c4-bootstrap: all
 	C4_SOURCE=$(C4_SOURCE) TCC=$(TCC_BIN) SQVM=$(SQVM) ROOT=$(ROOT) \
 		sh $(ROOT)/tests/c4_bootstrap.sh
 
-qemu-flat-smoke: all
-	TCC=$(TCC_BIN) ROOT=$(ROOT) \
-		sh $(ROOT)/tests/qemu_flat_smoke.sh
+qemu-flat-check:
+	ROOT="$(ROOT)" QEMU="$(QEMU)" LLVM_MC="$(LLVM_MC)" \
+		LLVM_OBJCOPY="$(LLVM_OBJCOPY)" PYTHON="$(PYTHON)" \
+		PYTHON_ARGS="$(PYTHON_ARGS)" \
+		sh "$(ROOT)/tests/qemu_flat_smoke.sh" --check-tools
+
+qemu-flat-smoke: qemu-flat-check
+	$(MAKE) all
+	TCC="$(TCC_BIN)" ROOT="$(ROOT)" QEMU="$(QEMU)" \
+		LLVM_MC="$(LLVM_MC)" LLVM_OBJCOPY="$(LLVM_OBJCOPY)" \
+		PYTHON="$(PYTHON)" PYTHON_ARGS="$(PYTHON_ARGS)" \
+		sh "$(ROOT)/tests/qemu_flat_smoke.sh"
 
 clean:
 	rm -rf $(BUILD)

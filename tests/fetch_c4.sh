@@ -13,6 +13,6 @@ mkdir -p "$(dirname "$output")"
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 
 gh api repos/rswier/c4/contents/c4.c --jq .content |
-    base64 --decode >"$tmp"
+    base64 -d >"$tmp"
 mv "$tmp" "$output"
 echo "fetched $output"
