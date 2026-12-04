@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-04
+
+- Add SIMD lane masks with set/get control ports, masked arithmetic, masked
+  branch participation and explicit no-active-lane faults.
+- Extend SIMD fuzzing with randomized lane masks.
+
 ## 0.3.0 - 2026-12-04
 
 - Add SIMD signed-word output and a four-lane ternary matrix-vector kernel.

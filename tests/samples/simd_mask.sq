@@ -1,0 +1,19 @@
+; Masked lanes skip ordinary SUBLEQ reads and writes.
+.model simd
+.lanes 4
+.code 128
+.data 64
+.entry start
+
+start:
+    subleq MASK, 0xfffffffc
+    subleq NEG_ONE, ACC
+    subleq ACC, 0xfffffffd
+    subleq FULL, 0xfffffffc
+    subleq EXIT, -2
+
+.var ACC 0 0 0 0
+.var MASK 1 0 1 0
+.var FULL 1 1 1 1
+.var NEG_ONE -1 -1 -1 -1
+.var EXIT 42 42 42 42

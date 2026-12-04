@@ -1416,8 +1416,11 @@ static int run_simd_image(const struct image *img, int trace)
     struct simd_image simd = load_simd_image(img);
     uint32_t pc = simd.entry;
     uint64_t steps = 0;
+    uint64_t active_lane_ops = 0;
+    uint8_t *masks = xmalloc(simd.lane_count);
     int rc = 0;
 
+    memset(masks, 1, simd.lane_count);
     while (pc != SQ_IO_INPUT) {
         uint32_t a, b, c;
         uint32_t next_pc;
@@ -1436,7 +1439,33 @@ static int run_simd_image(const struct image *img, int trace)
                     " a=%08" PRIx32 " b=%08" PRIx32
                     " c=%08" PRIx32 "\n", steps, pc, a, b, c);
 
-        if (b == SQ_SIMD_OUTPUT_WORD) {
+        if (b == SQ_SIMD_MASK_SET) {
+            if ((uint64_t)a + 4u > simd.data_size)
+                simd_pc_error(pc, "mask source out of range");
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                const uint8_t *data = simd.data +
+                                      (size_t)lane * simd.data_stride;
+                masks[lane] = sq_read32(data + a) != 0;
+            }
+            pc += 12;
+            steps++;
+            if (steps > instruction_limit)
+                simd_pc_error(pc, "instruction limit reached");
+            continue;
+        } else if (a == SQ_SIMD_MASK_GET) {
+            if ((uint64_t)b + 4u > simd.data_size)
+                simd_pc_error(pc, "mask destination out of range");
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                uint8_t *data = (uint8_t *)simd.data +
+                                (size_t)lane * simd.data_stride;
+                sq_write32(data + b, masks[lane]);
+            }
+            pc += 12;
+            steps++;
+            if (steps > instruction_limit)
+                simd_pc_error(pc, "instruction limit reached");
+            continue;
+        } else if (b == SQ_SIMD_OUTPUT_WORD) {
             if ((uint64_t)a + 4u > simd.data_size)
                 simd_pc_error(pc, "word output source out of range");
             for (lane = 0; lane < simd.lane_count; lane++) {
@@ -1495,6 +1524,9 @@ static int run_simd_image(const struct image *img, int trace)
                 uint32_t vb;
                 uint32_t result;
 
+                if (!masks[lane])
+                    continue;
+                active_lane_ops++;
                 if ((uint64_t)a + 4u > simd.data_size ||
                     (uint64_t)b + 4u > simd.data_size)
                     simd_pc_error(pc, "lane %" PRIu32
@@ -1507,6 +1539,16 @@ static int run_simd_image(const struct image *img, int trace)
                     all_le = 0;
                 else
                     all_gt = 0;
+            }
+            {
+                int any_active = 0;
+                for (lane = 0; lane < simd.lane_count; lane++)
+                    if (masks[lane]) {
+                        any_active = 1;
+                        break;
+                    }
+                if (!any_active)
+                    simd_pc_error(pc, "no active SIMD lanes");
             }
             if (all_le) {
                 pc = c;
@@ -1527,7 +1569,10 @@ static int run_simd_image(const struct image *img, int trace)
         fprintf(stderr, "lanes=%" PRIu32 "\n", simd.lane_count);
         fprintf(stderr, "simd-step-lanes=%" PRIu64 "\n",
                 steps * (uint64_t)simd.lane_count);
+        fprintf(stderr, "simd-active-lane-ops=%" PRIu64 "\n",
+                active_lane_ops);
     }
+    free(masks);
     return rc;
 }
 

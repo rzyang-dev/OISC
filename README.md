@@ -333,7 +333,8 @@ PC，每个 lane 拥有私有 data bank。同一条 `subleq` 对全部 lane 执�
 v1 支持 lane 数量 1..64、`.var NAME v0 v1 ...`、输入广播到全部 lane，
 输出按 lane 顺序各写一个低字节，退出码读取 lane 0；暂不支持 shuffle、
 gather 或 lane 修改共享代码。`0xfffffffd` 端口输出逐 lane 有符号 32 位值，
-因此可以直接观察向量归约前的完整结果。
+因此可以直接观察向量归约前的完整结果。`0xfffffffc` 设置 lane mask，
+`0xfffffffb` 读取当前 mask；关闭的 lane 跳过普通数据操作和分支判定。
 最小入口是 `tests/samples/simd_exit.sq`，低精度硬件路线见
 [docs/bitnet.md](docs/bitnet.md)。
 

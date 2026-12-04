@@ -1,0 +1,14 @@
+; A data operation with every lane masked off is a deterministic fault.
+.model simd
+.lanes 4
+.code 64
+.data 32
+.entry start
+
+start:
+    subleq MASK, 0xfffffffc
+    subleq NEG_ONE, ACC
+
+.var ACC 0 0 0 0
+.var MASK 0 0 0 0
+.var NEG_ONE -1 -1 -1 -1

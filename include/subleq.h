@@ -18,6 +18,8 @@
 #define SQ_IO_OUTPUT UINT32_C(0xffffffff)
 #define SQ_IO_EXIT   UINT32_C(0xfffffffe)
 #define SQ_SIMD_OUTPUT_WORD UINT32_C(0xfffffffd)
+#define SQ_SIMD_MASK_SET UINT32_C(0xfffffffc)
+#define SQ_SIMD_MASK_GET UINT32_C(0xfffffffb)
 #define SQ_STREAM_ID UINT32_C(0xfffffff0)
 #define SQ_SHARED_BASE UINT32_C(0xffffffd0)
 #define SQ_SHARED_SIZE UINT32_C(0xffffffd1)

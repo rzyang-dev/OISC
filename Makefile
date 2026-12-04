@@ -80,7 +80,7 @@ fuzz: all
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_streamed.py --sqvm $(SQVM) \
 		--seed 1 --count 16
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_simd.py --sqvm $(SQVM) \
-		--seed 1 --count 32
+		--seed 1 --count 64
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_mailbox.py --sqvm $(SQVM) \
 		--seed 1 --count 24
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_shared.py --tcc $(TCC_BIN) --sqvm $(SQVM) \

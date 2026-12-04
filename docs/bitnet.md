@@ -40,7 +40,7 @@ if result <= 0: pc = c
 | Banked model 1 | 多 bank、单 PC | 内存分区雏形 |
 | Banked MP model 2 | 多 PC、固定轮转 | MIMD 调度原型 |
 | Streamed model 3 | 统一 bank、多 stream、IPC | 可运行的低精度数据并行实验底座 |
-| SIMD model 4 | 锁步 lane、私有数据、统一分支 | `sqsimd` v1 实验模型 |
+| SIMD model 4 | 锁步 lane、私有数据、mask、统一分支 | `sqsimd` v1 实验模型 |
 | 浏览器 model 0 | 单步和内存观察 | 教学和 trace 基线 |
 | Stream trace JSON | 调度、FIFO、deadlock 可回放 | 未来 MIMD 推理调试入口 |
 
@@ -68,7 +68,8 @@ model 3 不是 SIMD：每个 stream 有自己的 PC 和等待状态。它适合�
 - 指令执行时对全部 lane 执行同一个 `a/b` 地址模式
 - lane 结果写入各自的 `b`
 - 第一版只支持统一控制流；分支结果不一致时显式 fault
-- 第一版不实现 mask divergence、shuffle 或任意 cross-lane 写
+- mask 用于谓词化数据操作，但不会把不同分支拆成独立路径
+- 第一版不实现 shuffle 或任意 cross-lane 写
 
 汇编示例：
 
@@ -104,10 +105,12 @@ build/sqvm run /tmp/simd.slexe --stats
 - `tests/samples/simd_exit.sq`：lane 0 通过 `-2` 端口退出 42
 - `tests/samples/simd_halt.sq`：统一结果分支到 halt
 - `tests/samples/simd_echo.sq`：输入广播和逐 lane 输出
+- `tests/samples/simd_mask.sq`：设置 mask 并只更新选中的 lane
+- `tests/samples/simd_no_active.sq`：全部 lane 关闭时显式 fault
 - `tests/samples/simd_divergent.sq`：混合分支显式 fault
 - `tests/samples/simd_bad_values.sq`：每 lane 初始化数量校验
 - `tests/fuzz_simd.py`：随机 lane 数、初值和减法序列，与 Python 参考
-  模型比较每个 lane 的低字节输出和退出码
+  模型比较每个 lane 的低字节输出和退出码；mask 也随机生成
 
 v1 的控制语义：
 
@@ -116,17 +119,24 @@ v1 的控制语义：
 - 输入端口把同一个字节广播到全部 lane。
 - 输出端口按 lane `0..N-1` 顺序各写一个低字节。
 - `0xfffffffd` 输出端口按 lane 输出有符号 32 位十进制值，以空格分隔。
+- `0xfffffffc` 是 set-mask 端口，从 `a` 地址读取每个 lane 的非零状态。
+- `0xfffffffb` 是 get-mask 端口，把当前 mask 写入 `b` 地址。
+- mask 关闭的 lane 跳过普通 SUBLEQ 数据读写，也不参与分支判定。
+- 所有 lane 都被关闭时，普通数据操作报 `no active SIMD lanes`。
+- I/O 端口不受 mask 影响，便于无歧义地读取全 lane 状态。
 - 退出端口只读取 lane 0 的低 8 位。
 - 第一版不允许 lane 修改共享 code bank，也不提供 shuffle/gather。
 
 最小语义：
 
 ```text
-for lane in 0..W-1:
+for lane in active_lanes:
     data[lane][b] -= data[lane][a]
     result[lane] = signed(data[lane][b])
 
-if all result[lane] <= 0:
+if no active lane:
+    fault
+else if all result[lane] <= 0:
     pc = c
 else if all result[lane] > 0:
     pc += 12

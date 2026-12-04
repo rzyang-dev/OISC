@@ -26,11 +26,15 @@ def main():
                 (rng.randrange(3), rng.randrange(3))
                 for _ in range(rng.randint(4, 12))
             ]
+            mask_values = [rng.randint(0, 1) for _ in range(lane_count)]
+            mask_values[0] = 1
 
             expected = [[value & 0xFFFFFFFF for value in row]
                         for row in values]
             for left, right in operations:
                 for lane in range(lane_count):
+                    if not mask_values[lane]:
+                        continue
                     expected[right][lane] = (
                         expected[right][lane] - expected[left][lane]
                     ) & 0xFFFFFFFF
@@ -43,6 +47,7 @@ def main():
                 ".entry start",
                 "",
                 "start:",
+                "    subleq MASK, 0xfffffffc",
             ]
             for left, right in operations:
                 lines.append(f"    subleq V{left}, V{right}")
@@ -55,6 +60,9 @@ def main():
                     f".var V{index} " + " ".join(str(value) for value in row)
                 )
             lines.append(".var EXIT " + " ".join(["42"] * lane_count))
+            lines.append(
+                ".var MASK " + " ".join(str(value) for value in mask_values)
+            )
 
             source = temp / f"case_{case}.sq"
             image = temp / f"case_{case}.slexe"

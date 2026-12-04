@@ -830,6 +830,29 @@ if [ "$simd_bitnet_dot_rc" -ne 42 ] ||
 fi
 echo "ok   simd-bitnet-dot"
 
+"$SQVM" asm "$ROOT/tests/samples/simd_mask.sq" \
+    -o "$tmp/simd_mask.slexe"
+set +e
+"$SQVM" run "$tmp/simd_mask.slexe" --stats \
+    >"$tmp/simd_mask.out" 2>"$tmp/simd_mask.err"
+simd_mask_rc=$?
+set -e
+if [ "$simd_mask_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_mask.out")" != "1 0 1 0" ] ||
+   ! grep -F -q "simd-active-lane-ops=2" \
+       "$tmp/simd_mask.err"; then
+    echo "FAIL simd-mask" >&2
+    cat "$tmp/simd_mask.out" >&2
+    cat "$tmp/simd_mask.err" >&2
+    exit 1
+fi
+echo "ok   simd-mask"
+
+"$SQVM" asm "$ROOT/tests/samples/simd_no_active.sq" \
+    -o "$tmp/simd_no_active.slexe"
+check_fail simd-no-active 1 "no active SIMD lanes" \
+    "$SQVM" run "$tmp/simd_no_active.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/simd_divergent.sq" \
     -o "$tmp/simd_divergent.slexe"
 check_fail simd-divergent 1 "divergent branch across 4 lanes" \
