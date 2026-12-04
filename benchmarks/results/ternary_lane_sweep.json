@@ -24,7 +24,7 @@
     "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
     "machine": "arm64",
     "python": "3.14.5",
-    "measured_at": "2026-12-04T12:23:57Z"
+    "measured_at": "2026-12-04T12:26:04Z"
   },
   "cases": [
     {
@@ -43,7 +43,7 @@
       "noop_instruction_pct": 13.127413127413128,
       "code_bytes": 3108,
       "memory_bytes": 5460,
-      "vm_median_us": 1977.0
+      "vm_median_us": 2203.417
     },
     {
       "lanes": 4,
@@ -61,7 +61,7 @@
       "noop_instruction_pct": 5.405405405405405,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_us": 1870.25
+      "vm_median_us": 1900.167
     },
     {
       "lanes": 8,
@@ -79,7 +79,7 @@
       "noop_instruction_pct": 0.3861003861003861,
       "code_bytes": 3108,
       "memory_bytes": 40740,
-      "vm_median_us": 1962.708
+      "vm_median_us": 2002.042
     },
     {
       "lanes": 16,
@@ -97,7 +97,7 @@
       "noop_instruction_pct": 0.0,
       "code_bytes": 3108,
       "memory_bytes": 153636,
-      "vm_median_us": 1980.334
+      "vm_median_us": 2979.666
     },
     {
       "lanes": 32,
@@ -115,7 +115,7 @@
       "noop_instruction_pct": 0.0,
       "code_bytes": 3108,
       "memory_bytes": 605220,
-      "vm_median_us": 2095.209
+      "vm_median_us": 2125.333
     },
     {
       "lanes": 64,
@@ -133,7 +133,7 @@
       "noop_instruction_pct": 0.0,
       "code_bytes": 3108,
       "memory_bytes": 2411556,
-      "vm_median_us": 2266.125
+      "vm_median_us": 2020.708
     },
     {
       "lanes": 2,
@@ -151,7 +151,7 @@
       "noop_instruction_pct": 28.185328185328185,
       "code_bytes": 3108,
       "memory_bytes": 5460,
-      "vm_median_us": 2643.75
+      "vm_median_us": 1888.959
     },
     {
       "lanes": 4,
@@ -169,7 +169,7 @@
       "noop_instruction_pct": 15.83011583011583,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_us": 2279.0
+      "vm_median_us": 1879.166
     },
     {
       "lanes": 8,
@@ -187,7 +187,7 @@
       "noop_instruction_pct": 4.2471042471042475,
       "code_bytes": 3108,
       "memory_bytes": 40740,
-      "vm_median_us": 2078.541
+      "vm_median_us": 1971.042
     },
     {
       "lanes": 16,
@@ -205,7 +205,7 @@
       "noop_instruction_pct": 0.7722007722007722,
       "code_bytes": 3108,
       "memory_bytes": 153636,
-      "vm_median_us": 1903.958
+      "vm_median_us": 2243.5
     },
     {
       "lanes": 32,
@@ -223,7 +223,7 @@
       "noop_instruction_pct": 0.0,
       "code_bytes": 3108,
       "memory_bytes": 605220,
-      "vm_median_us": 2043.042
+      "vm_median_us": 2679.958
     },
     {
       "lanes": 64,
@@ -241,7 +241,7 @@
       "noop_instruction_pct": 0.0,
       "code_bytes": 3108,
       "memory_bytes": 2411556,
-      "vm_median_us": 2214.334
+      "vm_median_us": 2597.0
     },
     {
       "lanes": 2,
@@ -259,7 +259,7 @@
       "noop_instruction_pct": 44.4015444015444,
       "code_bytes": 3108,
       "memory_bytes": 5460,
-      "vm_median_us": 1806.833
+      "vm_median_us": 2357.958
     },
     {
       "lanes": 4,
@@ -277,7 +277,7 @@
       "noop_instruction_pct": 39.38223938223938,
       "code_bytes": 3108,
       "memory_bytes": 12516,
-      "vm_median_us": 1900.5
+      "vm_median_us": 1871.209
     },
     {
       "lanes": 8,
@@ -295,7 +295,7 @@
       "noop_instruction_pct": 32.432432432432435,
       "code_bytes": 3108,
       "memory_bytes": 40740,
-      "vm_median_us": 2114.292
+      "vm_median_us": 1945.083
     },
     {
       "lanes": 16,
@@ -313,7 +313,7 @@
       "noop_instruction_pct": 19.69111969111969,
       "code_bytes": 3108,
       "memory_bytes": 153636,
-      "vm_median_us": 1975.875
+      "vm_median_us": 1946.541
     },
     {
       "lanes": 32,
@@ -331,7 +331,7 @@
       "noop_instruction_pct": 9.652509652509652,
       "code_bytes": 3108,
       "memory_bytes": 605220,
-      "vm_median_us": 2192.75
+      "vm_median_us": 1919.625
     },
     {
       "lanes": 64,
@@ -349,7 +349,7 @@
       "noop_instruction_pct": 1.9305019305019304,
       "code_bytes": 3108,
       "memory_bytes": 2411556,
-      "vm_median_us": 2574.625
+      "vm_median_us": 2067.75
     }
   ]
 }

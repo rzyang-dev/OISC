@@ -177,10 +177,10 @@ SUBLEQ 代码的证据，而不是“编译器已经尽力”的下界。
 }
 \end{table}
 
-这给出了一条可操作的改进路线：增加目标侧常量折叠、死代码消除、寄存器/
-临时槽复用、SUBLEQ 条件反转和基本块局部 peephole，可能直接减少 retired
-steps 与 fetch，而无需先增加硬件宽度。这些优化尚未实现，因此当前论文的
-硬件需求应被理解为“单遍 TinyCC 生成码”的需求。
+这条结果用于限定解释范围，不是承诺去做目标优化器。TinyCC 在这里是固定
+被测对象；增加优化 pass 会把它变成另一项长期编译器工程，风险远大于当前
+玩具项目能承受的收益。若还要做软件侧对照，应只用手写 SUBLEQ/SIMD 汇编、
+循环形状、常量或数据布局变体，并把结论限定在这些特定生成码上。
 
 \section{实测结果}
 
@@ -723,23 +723,23 @@ SUBLEQ 当作“低复杂度、可解释、可验证的空间算子网络”研�
 说明当前 VM 实现，不进入芯片结论。
 
 另外，当前 TCC 单遍后端没有目标优化阶段，\code{-O2} 与 baseline 的映像
-相同。因此本文给出的是未优化 SUBLEQ 代码的需求；加入常量折叠、死代码消除
-和 peephole 后必须重新测量资源包络。
+相同。因此本文给出的是“当前玩具生成码”的需求。本项目不计划实现目标
+优化器，也不会假设这些 trace 代表 TinyCC 的理论下界。
 
-下一步必须做：
+下一步按玩具级、可快速重跑的顺序排列：
 \begin{enumerate}
   \item 扫描 64x256、256x1024、1024x4096 三值矩阵，比较 packed decode、
   scalar、MIMD、SIMD 的指令计数和 lane 利用率。
-  \item 给 TinyCC 后端加入可单独回退的目标优化，并比较优化前后的步骤、
-  取指和代码足迹。
+  \item 保持 TinyCC 固定，增加一两个手写 SUBLEQ/SIMD 汇编变体，比较相同
+  逻辑下的步骤、取指和代码足迹。
   \item 扫描 \(L=1,2,4,8,16,32,64\) lane，\(Q=1,2,4,8,16\) FIFO，
   以及不同 SRAM/DRAM、line 大小和 redirect penalty。
   \item 实现整 vector 零 mask 跳过、压缩列索引和结构化稀疏布局，验证
   稀疏是否能跨过 issue/fetch 开销。
-  \item 解决共享代码、私有数据和私有 patch 状态的 TCC MIMD 模式，消除
-  当前四流约 80 MiB 的整映像复制。
-  \item 实现周期精确或 RTL 的最小 PE 阵列，校准端口、patch、branch
-  flush、广播和 reduce 系数。
+  \item 若继续 MIMD，只对共享代码、私有数据和私有 patch 状态做一次
+  time-box spike，不把它变成近期 ABI 承诺。
+  \item 若前面实验仍支持继续，再做最小周期模型或 RTL PE，不提前承诺
+  可综合芯片设计。
   \item 与同 packing 的 CPU SIMD intrinsics、GPU kernel 和 systolic
   BitNet 模型使用同一 shape、sparsity、精度和 working-set 预算比较。
 \end{enumerate}

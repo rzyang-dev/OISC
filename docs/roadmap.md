@@ -47,8 +47,11 @@
 [hardware-research.md](hardware-research.md)。其中最优先的三项是：
 
 - 反推目标延迟下的最低 issue/fetch/端口/SRAM 包络。
-- 给 TinyCC 后端加入可测量的局部优化，量化软件侧剩余空间。
 - 在大 shape 上同时扫描 packed decode、稀疏度、lane 宽度和 MIMD 映射。
+- 保持 TinyCC 固定，只用手写汇编或源级变体做软件侧对照。
+
+TinyCC 在这里是研究对象，不是待扩写的优化器。增加目标优化 pass 会显著扩大
+维护面，不属于当前玩具项目的推荐方向。
 
 ### 1. 共享数据 bank 的 C ABI（最小版本已实现）
 

@@ -48,6 +48,7 @@ ternary 扫描与技术报告为未发布增量。
 
 - `long long` 算术和比较
 - 浮点
+- TinyCC 目标优化 pass；本项目不计划进入这项编译器工程
 - 通用跨 bank 指针或跨 bank `malloc`
 - 完整宿主 libc
 - 动态 stream 创建、销毁或迁移

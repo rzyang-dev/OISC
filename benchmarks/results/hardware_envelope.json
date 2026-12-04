@@ -4,13 +4,13 @@
   "disclaimer": "This is a lower-bound resource envelope derived from measured retired counters and arithmetic assumptions. It is not a silicon measurement or a prediction of unavoidable real-hardware resource usage.",
   "profile": {
     "path": "/Users/ginger/Documents/ChatGPT/OISC/benchmarks/results/profile_bench.json",
-    "measured_at": "2026-12-04T12:23:56Z",
+    "measured_at": "2026-12-04T12:26:03Z",
     "environment": {
       "platform": "Darwin GingerdeMacBook-Neo.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:46:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8140 arm64",
       "cc": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
       "python": "3.14.5",
       "machine": "arm64",
-      "measured_at": "2026-12-04T12:23:56Z"
+      "measured_at": "2026-12-04T12:26:03Z"
     },
     "available_workloads": 10,
     "selected_workloads": 10

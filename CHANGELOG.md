@@ -7,6 +7,8 @@
 - Add ternary column, sparsity, lane-width, and mask no-op sweeps.
 - Add a TinyCC compiler-profile sweep that records image hashes and confirms
   the current SUBLEQ backend does not change images across `-O0/-O1/-O2`.
+- Keep TinyCC as a fixed research surface; target optimizer development is
+  explicitly outside the toy-project scope.
 - Expand the LaTeX report with compiler limits, SIMD width tradeoffs,
   mask-only sparsity, hardware assumptions, and inverse resource bounds.
 - Add generated research data to the unified `make report` pipeline.
