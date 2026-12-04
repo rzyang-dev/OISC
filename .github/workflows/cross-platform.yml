@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and test
         run: make test
+      - name: Verify browser VM against sqvm
+        run: make web-test
 
   macos:
     if: inputs.platform == 'macos' || inputs.platform == 'all'

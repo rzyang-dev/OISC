@@ -1,16 +1,73 @@
 # OISC Lab: SUBLEQ on TinyCC
 
-这是一个围绕 SUBLEQ、TinyCC 单遍编译器和小型 OISC 运行时的实验仓库。
+把真实 C 程序交给 TinyCC，直接编译成只有一条指令的 SUBLEQ 机器码，再在
+可单步观察的单流或多流机器上运行。
 
-当前版本已经把 TinyCC 作为一个真正的新目标接入，而不是先把 C 编译成宿主
-机器码再模拟。TinyCC 仍然负责预处理、语法分析、类型检查、值栈和单遍代码
-生成；新增的 SUBLEQ 后端负责：
+这不是“先在宿主 CPU 上编译再模拟”的演示。TinyCC 是目标编译器本身：
+预处理、类型检查、值栈、代码生成、运行时栈、指针和自修改操作数都参与
+SUBLEQ 映像的生成。
 
-- 将 TCC 的虚拟寄存器映射到内存单元
-- 生成 `subleq a, b, c`
-- 管理函数参数、返回地址、比较结果和局部变量
-- 用自修改代码实现指针所需的间接读写
-- 生成可被本仓库模拟器加载的自定义映像
+![OISC Lab browser experiment bench](docs/assets/playground.png)
+
+在线实验台：<https://rzyang-dev.github.io/OISC/>
+
+你可以：
+
+- 在浏览器里改汇编、单步执行、观察 PC、内存和输出，不需要安装任何东西。
+- 用 TinyCC 编译 C，再运行、反汇编和比较 retired steps。
+- 启动多个静态 stream，使用阻塞 FIFO、严格 channel 拓扑和共享数据 bank。
+- 在 SUBLEQ 目标上运行目标侧 Forth，甚至跑 C4 自编译与嵌套 bootstrap。
+
+## 先看效果
+
+```sh
+make demo
+```
+
+输出是一条从机器到语言的完整路径：
+
+```text
+[1/4] Raw SUBLEQ
+    three words, one instruction, no hidden opcodes
+    exit=42 steps=1
+
+[2/4] C compiled directly to SUBLEQ
+    Hello from TinyCC, executed by SUBLEQ.
+    exit=0 steps=210322
+
+[3/4] Two isolated streams with a strict channel
+    stream 1 sent 42 to stream 0
+    exit=42 steps=297200
+
+[4/4] Forth compiled by the same backend
+    49
+    source-level definition executed on the guest
+```
+
+浏览器实验台不需要构建：
+
+```sh
+open web/index.html       # macOS
+xdg-open web/index.html   # Linux
+start web/index.html      # Windows
+```
+
+它提供汇编、单步/连续运行、指令锁存器、串口输出、输入缓冲、内存观察和
+内置诊断。浏览器 VM 与 `sqvm` 的汇编字节、输出、退出码和步数由
+`make web-test` 逐项差分。
+
+## 从哪里开始
+
+- 想亲手试：`make demo` 或打开 [web/index.html](web/index.html)
+- 想学习原理：从 [docs/learn.md](docs/learn.md) 开始，再看
+  [docs/design.md](docs/design.md)
+- 想研究多流：[docs/multi-stream.md](docs/multi-stream.md)
+- 想验证实现：`make test`、`make fuzz`、`make sanitize-streamed-tcc-test`
+- 想看已知边界：[docs/status.md](docs/status.md) 的“限制”一节
+
+当前重点是教学、编译器和机器语义实验，不是通用生产运行时。它适合编译器
+与系统课程、OISC 爱好者、确定性调度和 IPC 实验；不应被理解为完整 C
+工具链或通用 actor 系统。
 
 固定使用的 TinyCC 上游版本：
 
@@ -19,7 +76,7 @@
 2026-11-27
 ```
 
-## 快速开始
+## 构建与手工使用
 
 ```sh
 make test
@@ -30,22 +87,10 @@ make test
 - `build/tcc/subleq-tcc`: SUBLEQ 目标的 TinyCC
 - `build/sqvm`: SUBLEQ 模拟器、汇编器和反汇编器
 
-手工编译一个 C 程序：
+手工编译仓库中的示例：
 
 ```sh
-cat > hello.c <<'EOF'
-#include "oisc.h"
-
-int main(void)
-{
-    putchar('H');
-    putchar('i');
-    putchar('\n');
-    return 0;
-}
-EOF
-
-build/tcc/subleq-tcc -Bbuild/tcc -Iinclude hello.c -o hello.slexe
+build/tcc/subleq-tcc -Bbuild/tcc -Iinclude examples/hello.c -o hello.slexe
 build/sqvm run hello.slexe
 ```
 
@@ -472,3 +517,10 @@ SUBLEQ 调用路径放到 `ARG0/ARG1`，结果从 `REG0` 返回。若用户代�
 
 TinyCC 原源码及许可证保留在 `vendor/tinycc/`。新增的 SUBLEQ 目标代码从
 `subleq-gen.c`、`subleq-link.c` 开始阅读。
+
+## 许可证
+
+本项目原创代码使用 MIT 许可证，见 [LICENSE](LICENSE)。
+`vendor/tinycc/` 中的 TinyCC 源码及其 SUBLEQ 目标修改继续遵循上游
+LGPL-2.1，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和
+`vendor/tinycc/COPYING`。

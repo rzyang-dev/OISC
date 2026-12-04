@@ -15,11 +15,12 @@ LLVM_MC ?=
 LLVM_OBJCOPY ?=
 PYTHON ?=
 PYTHON_ARGS ?=
+NODE ?= node
 PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
+.PHONY: all test demo web-test fuzz bench sanitize-test streamed-tcc-test forth-hardening-test \
 	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
@@ -56,8 +57,17 @@ $(SAN_SQVM): tools/sqvm.c include/subleq.h
 		-fno-omit-frame-pointer -Wall -Wextra -idirafter $(ROOT)/include \
 		$(ROOT)/tools/sqvm.c -o $@
 
-test: all
+test: all demo
 	SQVM=$(SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
+
+demo: all
+	$(PYTHON_CMD) $(ROOT)/tools/tour.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
+		--root $(ROOT)
+
+web-test: all
+	$(NODE) $(ROOT)/web/selftest.js
+	$(PYTHON_CMD) $(ROOT)/tools/web_conformance.py --node "$(NODE)" \
+		--sqvm $(SQVM) --root $(ROOT)
 
 fuzz: all
 	$(PYTHON_CMD) $(ROOT)/tests/fuzz_expr.py --tcc $(TCC_BIN) --sqvm $(SQVM) \

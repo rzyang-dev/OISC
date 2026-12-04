@@ -1,0 +1,8 @@
+; The smallest useful flat SUBLEQ program: exit with status 42.
+.entry _start
+
+_start:
+    subleq ANSWER, -2
+
+ANSWER:
+    .word 42

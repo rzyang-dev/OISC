@@ -1,10 +1,14 @@
 # SUBLEQ 多流扩展调查
 
+> 状态提示（2026-12-04）：本文保留 model 3 从设计到落地的调查过程。
+> 当前支持矩阵和边界以 [status.md](status.md) 为准。实现章节已经过时时，
+> 不应把本文的“建议”误读为未实现功能。
+
 本文回答一个具体问题：当前仓库怎样从“只有一条 SUBLEQ 指令的极简单流
 模型”，过渡到“指令流和数据流都可以有多条”的可执行模型，同时不破坏
 TinyCC 后端、`sqvm` 和已有映像。
 
-调查基线是当前 `main` 工作区（编写时 HEAD 为 `1bec1ac`）。本文以
+调查的早期基线是 `1bec1ac`，当前实现已推进到 model 3 v1。本文以
 `tools/sqvm.c`、`runtime/oisc.c`、`include/subleq.h`、TinyCC 的
 `subleq-gen.c` 和现有测试为准；文档描述与代码不一致时，以代码和测试为准。
 
@@ -38,14 +42,14 @@ TinyCC 后端、`sqvm` 和已有映像。
 | --- | --- |
 | `magic[8]` | `SUBLEQ1` |
 | `version` | 当前为 1 |
-| `model` | 0 flat、1 banked、2 banked-mp |
+| `model` | 0 flat、1 banked、2 banked-mp、3 streamed |
 | `entry` | flat 的字节 PC，或 legacy banked 的 code bank 地址 |
 | `image_size` | 头部之后的 payload 字节数 |
 | `memory_size` | flat 的初始内存大小；banked 当前写 0 |
 | `flags` | banked-mp 要求为 0，其他模型当前未形成完整扩展约定 |
 | `reserved[2]` | banked-mp 要求为 0 |
 
-`read_image()` 只接受上述三个 model 和 version 1，要求文件长度严格等于
+`read_image()` 接受上述四个 model 和 version 1，要求文件长度严格等于
 `sizeof(header) + image_size`。头目前直接按宿主 C 结构体写入文件，因此
 现有工具默认约定了 32 位字段布局和宿主字节序；这不是一个已经规范化的
 可移植序列化格式。
@@ -476,8 +480,9 @@ worker:
 
 ## 4. 三个可测试实验
 
-下面的实验按风险从低到高排列。前两个在当前 HEAD 可执行，第三个是
-model 3 的实现验收草案，当前 HEAD 不能运行。
+下面的实验保留了 model 3 落地前的验收思路。当前 model 3 已经由
+`tests/run.sh`、`tests/streamed_tcc.sh` 和 `make fuzz` 实际覆盖；本节示例
+中的旧语法不应直接当作当前 CLI 规范。
 
 ### 实验 1（低风险）：单 PC 跨 bank 地址
 

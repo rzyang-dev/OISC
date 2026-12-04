@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1110">
+  <title>OISC Lab / SUBLEQ Model 0</title>
+  <meta name="description" content="Assemble, step, and inspect a byte-addressed SUBLEQ machine directly in the browser.">
+  <meta property="og:title" content="OISC Lab / SUBLEQ Model 0">
+  <meta property="og:description" content="A browser experiment bench for the one-instruction machine that runs compiled C and multi-stream programs in OISC Lab.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://rzyang-dev.github.io/OISC/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <noscript>OISC Lab needs JavaScript to assemble and execute SUBLEQ programs.</noscript>
+  <div class="app-shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-lamp" aria-hidden="true"></span>
+        <div class="brand-copy">
+          <h1>OISC LAB</h1>
+          <p>SUBLEQ / MODEL 0</p>
+        </div>
+      </div>
+      <dl class="spec-strip" aria-label="Machine specification">
+        <div><dt>WORD</dt><dd>32 BIT</dd></div>
+        <div><dt>BYTE ORDER</dt><dd>LITTLE ENDIAN</dd></div>
+        <div><dt>ADDRESS</dt><dd>BYTE</dd></div>
+        <div><dt>INSTRUCTION</dt><dd>12 BYTES</dd></div>
+      </dl>
+      <div class="power" id="powerState" data-state="ready">
+        <span class="power-dot" aria-hidden="true"></span>
+        <span id="powerText">READY</span>
+      </div>
+    </header>
+
+    <main class="console-grid">
+      <section class="panel editor-panel" aria-labelledby="assemblerTitle">
+        <header class="panel-header">
+          <div class="panel-title">
+            <span class="panel-index">01</span>
+            <h2 id="assemblerTitle">ASSEMBLER</h2>
+          </div>
+          <label class="example-picker" for="exampleSelect">
+            <span>EXAMPLE</span>
+            <select id="exampleSelect"></select>
+          </label>
+        </header>
+
+        <div class="editor-frame">
+          <pre class="line-gutter" id="lineGutter" aria-hidden="true">1</pre>
+          <textarea
+            id="sourceEditor"
+            class="source-editor"
+            aria-label="SUBLEQ assembly source"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            wrap="off"
+          ></textarea>
+        </div>
+
+        <div class="source-status">
+          <span id="assemblyState">ASSEMBLED</span>
+          <span id="sourceMeta">0 B / 0 instructions</span>
+          <span id="exampleNote" class="example-note"></span>
+        </div>
+
+        <div class="control-deck">
+          <div class="button-row">
+            <button class="button button-primary" id="assembleButton" type="button" title="Assemble source (Ctrl/Cmd+Enter)">ASSEMBLE</button>
+            <button class="button" id="resetButton" type="button" title="Reload the assembled image">RESET</button>
+            <button class="button" id="stepButton" type="button" title="Retire one instruction">STEP</button>
+            <button class="button button-run" id="runButton" type="button" aria-pressed="false" title="Run or pause execution">RUN</button>
+          </div>
+          <div class="speed-block">
+            <span class="control-label">RATE</span>
+            <div class="segmented" id="speedControl" role="group" aria-label="Execution rate">
+              <button type="button" data-speed="1">1</button>
+              <button type="button" data-speed="20" class="active">20</button>
+              <button type="button" data-speed="100">100</button>
+              <button type="button" data-speed="max">MAX</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel machine-panel" aria-labelledby="machineTitle">
+        <header class="panel-header">
+          <div class="panel-title">
+            <span class="panel-index">02</span>
+            <h2 id="machineTitle">MACHINE</h2>
+          </div>
+          <span class="header-code">SQ-M0 / 01</span>
+        </header>
+
+        <div class="state-block">
+          <div>
+            <span class="micro-label">STATE</span>
+            <strong id="machineState">READY</strong>
+          </div>
+          <div class="state-reason" id="stateReason">PROGRAM LOADED</div>
+        </div>
+
+        <dl class="readout-grid">
+          <div><dt>PC</dt><dd id="pcValue">0x00000000</dd></div>
+          <div><dt>STEPS</dt><dd id="stepValue">0</dd></div>
+          <div><dt>EXIT</dt><dd id="exitValue">--</dd></div>
+          <div><dt>MEMORY</dt><dd id="memoryValue">16 MiB</dd></div>
+        </dl>
+
+        <div class="latch-section">
+          <div class="section-label">
+            <span>INSTRUCTION LATCH</span>
+            <span id="branchState">IDLE</span>
+          </div>
+          <dl class="latch-grid">
+            <div><dt>A</dt><dd id="latchA">--------</dd></div>
+            <div><dt>B</dt><dd id="latchB">--------</dd></div>
+            <div><dt>C</dt><dd id="latchC">--------</dd></div>
+            <div><dt>MEM[A]</dt><dd id="latchVA">--------</dd></div>
+            <div><dt>MEM[B]</dt><dd id="latchVB">--------</dd></div>
+            <div><dt>RESULT</dt><dd id="latchResult">--------</dd></div>
+          </dl>
+        </div>
+
+        <div class="signal-path" aria-hidden="true">
+          <span>FETCH</span>
+          <i></i>
+          <span>SUB</span>
+          <i></i>
+          <span>BRANCH</span>
+          <i></i>
+          <span>ADVANCE</span>
+        </div>
+      </section>
+
+      <section class="panel output-panel" aria-labelledby="outputTitle">
+        <header class="panel-header">
+          <div class="panel-title">
+            <span class="panel-index">03</span>
+            <h2 id="outputTitle">SERIAL / STDOUT</h2>
+          </div>
+          <button class="text-button" id="clearOutputButton" type="button">CLEAR</button>
+        </header>
+        <div class="output-window">
+          <pre id="outputText" aria-live="polite" aria-label="Program output"></pre>
+          <span class="empty-output" id="emptyOutput">NO OUTPUT</span>
+        </div>
+        <div class="serial-input">
+          <label for="inputBuffer">INPUT BYTES</label>
+          <input id="inputBuffer" type="text" autocomplete="off" placeholder="ASCII or text" value="">
+          <button class="button button-small" id="loadInputButton" type="button">LOAD</button>
+        </div>
+      </section>
+
+      <section class="panel memory-panel" aria-labelledby="memoryTitle">
+        <header class="panel-header memory-header">
+          <div class="panel-title">
+            <span class="panel-index">04</span>
+            <h2 id="memoryTitle">MEMORY / ADDRESS SPACE</h2>
+          </div>
+          <div class="watch-control">
+            <label for="watchAddress">WATCH 0x</label>
+            <input id="watchAddress" type="text" inputmode="text" autocomplete="off" value="00000000" spellcheck="false">
+            <button class="button button-small" id="watchButton" type="button">VIEW</button>
+          </div>
+        </header>
+
+        <div class="memory-grid">
+          <div class="memory-module">
+            <div class="section-label">
+              <span>CODE / CURRENT FETCH PATH</span>
+              <span id="codeRange">0x00000000..0x00000000</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table code-table">
+                <thead>
+                  <tr><th>ADDR</th><th>A</th><th>B</th><th>C</th></tr>
+                </thead>
+                <tbody id="codeBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="memory-module">
+            <div class="section-label">
+              <span>DATA / 32-BIT WORDS</span>
+              <span id="watchRange">0x00000000 + 000</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table memory-table">
+                <thead>
+                  <tr><th>ADDR</th><th>WORD</th><th>LE BYTES</th><th>ASCII</th></tr>
+                </thead>
+                <tbody id="memoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-spec">
+        <span>MEM[B] &larr; MEM[B] - MEM[A]</span>
+        <span>PC = C IF RESULT &le; 0</span>
+        <span>-1 INPUT/OUTPUT</span>
+        <span>-2 EXIT</span>
+      </div>
+      <div class="footer-actions">
+        <a class="footer-link" href="https://github.com/rzyang-dev/OISC/blob/main/docs/learn.md">GUIDE</a>
+        <a class="footer-link" href="https://github.com/rzyang-dev/OISC">SOURCE</a>
+        <span id="diagnosticResult">SELF-TEST NOT RUN</span>
+        <button class="text-button" id="selfTestButton" type="button">DIAGNOSTICS</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="examples.js"></script>
+  <script src="selftest.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
