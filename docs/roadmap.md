@@ -70,8 +70,11 @@ mailbox barrier 验证一个 stream 写数组、另一个 stream 读取；
 
 ### 2. 明确 channel 的所有权与多生产者策略
 
-目前 channel 是流对加通道号，不做 sender/receiver 身份表，也没有多生产者
-仲裁。固定 4 个 channel 已足够做玩具数据流图，但下一步可以研究：
+目前 channel 是流对加通道号，默认拓扑保持开放；`--strict-channels` 或
+`.strict-channels` 可把 queue 声明冻结为完整允许图，未声明 send/recv 会在
+首次执行时给出 stream、peer、channel 和 PC。它仍不做 sender/receiver
+身份表，也没有多生产者仲裁。固定 4 个 channel 已足够做玩具数据流图，
+下一步可以研究：
 
 - 一个 channel 是否严格单生产者、单消费者。
 - 错误发送方是否应得到可诊断错误。

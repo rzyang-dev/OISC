@@ -1,0 +1,25 @@
+; In strict mode the declared queue is also the complete directed topology.
+.model streamed
+.stream main
+.stream worker
+.strict-channels
+.queue 1 0 1
+
+.bank 0 128
+main:
+    subleq 0xff000001, GOT, fail
+    subleq GOT, -2
+fail:
+    subleq ZERO, -2
+
+ZERO:
+    .word 0
+GOT:
+    .word 0
+RESULT:
+    .word 42
+
+.bank 1 64
+worker:
+    subleq RESULT, 0xff000000
+    subleq ZERO, ZERO, -1

@@ -226,6 +226,11 @@ model 0/1/2 的既有语义。
 `.queue SOURCE TARGET CAPACITY [CHANNEL]` 可把指定有向 stream 对、指定
 channel 扩展为固定容量 FIFO；省略 channel 时仍为 0。`streamed_mp_fifo.sq`
 验证 channel 0 容量 2 时的保序和超前发送。
+`.strict-channels` 把已声明的 `.queue` 变成完整的允许拓扑：未声明的
+stream 对和 channel 在第一次 send/recv 时直接报错，而不是创建默认单槽。
+`streamed_strict_channels.sq` 验证合法声明，`streamed_strict_undeclared.sq`
+验证零声明拓扑会拒绝第一笔通信；对应的 C 路径使用
+`wrap-streamed --strict-channels`。
 `.local STREAM BANK` 把 bank 254 映射为每个 stream 的本地数据窗口；
 `streamed_mp_local.sq` 让两个 stream 使用同一 `254:0` 地址但读写不同物理 bank。
 `.context BASE` 进一步把 bank 0 中 `offset >= BASE` 的普通绝对地址重映射到
@@ -266,6 +271,8 @@ deadlock 时 VM 会逐流打印 `send/recv direction`、peer、channel 和 PC，
 独立的有向队列。
 `wrap-streamed --shared SIZE` 会附加一个共享数据 bank；
 `oisc_shared_base()` / `oisc_shared_size()` 让 C 程序取得普通指针和长度。
+`--shared2 SIZE` 再附加第二个共享 bank，`oisc_shared_base_n(0|1)` 和
+`oisc_shared_size_n(0|1)` 通过只读目录 bank 同时取得基址与长度。
 `stream_shared.c` 让 writer 写两个 32 位字，经 mailbox barrier 后由 reader
 验证，而两边的代码、栈和本地数据仍保持私有。
 `stream_shared_sequence.c` 进一步连续四轮传递 `0`、`-1`、`INT_MAX`、

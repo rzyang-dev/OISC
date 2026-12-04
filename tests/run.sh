@@ -838,6 +838,37 @@ if ! grep -F -q "stream=0 stream-steps=2" "$tmp/streamed_mp_mailbox.err" ||
 fi
 echo "ok   streamed-mp-mailbox"
 
+"$SQVM" asm "$ROOT/tests/samples/streamed_strict_channels.sq" \
+    -o "$tmp/streamed_strict_channels.slexe"
+set +e
+"$SQVM" run "$tmp/streamed_strict_channels.slexe" --stats \
+    >"$tmp/streamed_strict_channels.out" \
+    2>"$tmp/streamed_strict_channels.err"
+streamed_strict_channels_rc=$?
+set -e
+if [ "$streamed_strict_channels_rc" -ne 42 ] ||
+   ! grep -F -q "steps=4" "$tmp/streamed_strict_channels.err"; then
+    echo "FAIL streamed-strict-channels: expected exit 42 and steps=4" >&2
+    cat "$tmp/streamed_strict_channels.err" >&2
+    exit 1
+fi
+"$SQVM" disasm "$tmp/streamed_strict_channels.slexe" \
+    >"$tmp/streamed_strict_channels.dis"
+if ! grep -F -q "strict channels" \
+       "$tmp/streamed_strict_channels.dis" ||
+   ! grep -F -q "queue 1->0 capacity=1" \
+       "$tmp/streamed_strict_channels.dis"; then
+    echo "FAIL streamed-strict-channels-disasm" >&2
+    exit 1
+fi
+echo "ok   streamed-strict-channels"
+
+"$SQVM" asm "$ROOT/tests/samples/streamed_strict_undeclared.sq" \
+    -o "$tmp/streamed_strict_undeclared.slexe"
+check_fail streamed-strict-undeclared 1 \
+    "strict channels: undeclared recv stream=0 peer=1 channel=0 pc=00:" \
+    "$SQVM" run "$tmp/streamed_strict_undeclared.slexe"
+
 "$SQVM" asm "$ROOT/tests/samples/streamed_mp_id.sq" \
     -o "$tmp/streamed_mp_id.slexe"
 set +e

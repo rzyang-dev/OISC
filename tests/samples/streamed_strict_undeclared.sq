@@ -1,0 +1,21 @@
+; Strict mode with no links rejects the mailbox receive.
+.model streamed
+.stream main
+.stream worker
+.strict-channels
+
+.bank 0 64
+main:
+    subleq 0xff000001, GOT
+    subleq GOT, -2
+GOT:
+    .word 0
+
+.bank 1 64
+worker:
+    subleq RESULT, 0xff000000
+    subleq ZERO, ZERO, -1
+ZERO:
+    .word 0
+RESULT:
+    .word 42

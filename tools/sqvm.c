@@ -2588,6 +2588,7 @@ static struct image assemble_streamed_file(const char *path)
     uint32_t *local_banks = NULL;
     int has_context = 0;
     uint32_t context_base = 0;
+    int strict_channels = 0;
     char **stream_exprs = NULL;
     size_t stream_count = 0, stream_capacity = 0;
     int is_streamed = 0;
@@ -2744,6 +2745,11 @@ static struct image assemble_streamed_file(const char *path)
             queues[queue_count].target = target;
             queues[queue_count].capacity = capacity;
             queue_count++;
+        } else if (strncmp(s, ".strict-channels", 16) == 0 &&
+                   (s[16] == 0 || s[16] == ' ' || s[16] == '\t')) {
+            if (!is_streamed)
+                die(".model streamed must precede .strict-channels");
+            strict_channels = 1;
         } else if (strncmp(s, ".local", 6) == 0 &&
                    (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
             unsigned stream, bank;
@@ -2976,7 +2982,7 @@ static struct image assemble_streamed_file(const char *path)
                    4u * ((uint64_t)max_bank + 1u);
     for (i = 0; i <= max_bank; i++)
         payload_size += streamed_padded_size((uint32_t)banks[i].declared);
-    if (queue_count || local_count || has_context) {
+    if (queue_count || local_count || has_context || strict_channels) {
         payload_size += 12u +
                         (extended_queues ? 16u : 12u) *
                             (uint64_t)queue_count +
@@ -3008,7 +3014,7 @@ static struct image assemble_streamed_file(const char *path)
             memcpy(payload + pos, banks[i].data, banks[i].size);
         pos += streamed_padded_size((uint32_t)banks[i].declared);
     }
-    if (queue_count || local_count || has_context) {
+    if (queue_count || local_count || has_context || strict_channels) {
         sq_write32(payload + pos,
                    (uint32_t)(8u +
                               (extended_queues ? 16u : 12u) * queue_count +
@@ -3016,9 +3022,11 @@ static struct image assemble_streamed_file(const char *path)
                               (has_context ? 4u : 0u)));
         pos += 4;
         sq_write32(payload + pos,
-                   (local_count ? 1u : 0u) |
-                   (has_context ? 2u : 0u) |
-                   (extended_queues ? 4u : 0u));
+                   (local_count ? SQ_STREAMED_EXT_LOCAL_BANKS : 0u) |
+                   (has_context ? SQ_STREAMED_EXT_CONTEXT : 0u) |
+                   (extended_queues ? SQ_STREAMED_EXT_CHANNELS : 0u) |
+                   (strict_channels ?
+                       SQ_STREAMED_EXT_STRICT_CHANNELS : 0u));
         pos += 4;
         sq_write32(payload + pos, (uint32_t)queue_count);
         pos += 4;
