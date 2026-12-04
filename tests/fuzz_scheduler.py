@@ -340,7 +340,9 @@ def main():
                 ],
                 capture_output=True,
             )
-            stats = run.stderr.decode(errors="replace")
+            stats = run.stderr.decode(errors="replace").replace(
+                "\r\n", "\n"
+            ).replace("\r", "\n")
             if expected["deadlock"]:
                 if (run.returncode == 0 or
                         "scheduler deadlock" not in stats or

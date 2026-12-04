@@ -138,7 +138,9 @@ def main():
                 ],
                 capture_output=True,
             )
-            stats = run.stderr.decode(errors="replace")
+            stats = run.stderr.decode(errors="replace").replace(
+                "\r\n", "\n"
+            ).replace("\r", "\n")
             if run.returncode != 42 or run.stdout:
                 print(
                     f"shared fuzz mismatch: case={case} "

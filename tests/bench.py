@@ -62,7 +62,8 @@ def main():
                 text=True,
                 capture_output=True,
             )
-            match = re.search(r"^steps=(\d+)$", run.stderr, re.MULTILINE)
+            stats = run.stderr.replace("\r\n", "\n").replace("\r", "\n")
+            match = re.search(r"^steps=(\d+)$", stats, re.MULTILINE)
             if not match:
                 print(f"{name}: run failed rc={run.returncode}")
                 print(run.stderr)
