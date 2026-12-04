@@ -107,6 +107,91 @@ if [ "$return42_streamed_rc" -ne 42 ] ||
     exit 1
 fi
 echo "ok   streamed-flat-compat"
+
+compile "$tmp/stream_strict_channels.slexe" \
+    "$ROOT/tests/cases/stream_strict_channels.c"
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_declared.slexe" \
+    --streams 2 --context 0 --strict-channels --queue 1:0:1:2
+"$SQVM" disasm "$tmp/stream_strict_channels_declared.slexe" \
+    >"$tmp/stream_strict_channels_declared.dis"
+if ! grep -F -q "strict channels" \
+       "$tmp/stream_strict_channels_declared.dis" ||
+   ! grep -F -q "queue 1->0 capacity=1 channel=2" \
+       "$tmp/stream_strict_channels_declared.dis"; then
+    echo "FAIL streamed-strict-channels-disasm: missing strict mode" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_strict_channels_declared.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_channels_declared.out" \
+    2>"$tmp/stream_strict_channels_declared.err"
+stream_strict_channels_declared_rc=$?
+set -e
+if [ "$stream_strict_channels_declared_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_strict_channels_declared.out" ] ||
+   [ -s "$tmp/stream_strict_channels_declared.err" ]; then
+    echo "FAIL streamed-strict-channels-declared: expected exit 42" >&2
+    cat "$tmp/stream_strict_channels_declared.out" >&2
+    cat "$tmp/stream_strict_channels_declared.err" >&2
+    exit 1
+fi
+echo "ok   streamed-strict-channels-declared"
+
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_undeclared.slexe" \
+    --streams 2 --context 0 --strict-channels
+check_fail streamed-strict-channels-undeclared-recv 1 \
+    "strict channels: undeclared recv stream=0 peer=1 channel=2 pc=00:" \
+    "$SQVM" run "$tmp/stream_strict_channels_undeclared.slexe" \
+    --max-steps 1000000
+
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_opposite.slexe" \
+    --streams 2 --context 0 --strict-channels --queue 0:1:1:2
+check_fail streamed-strict-channels-opposite-recv 1 \
+    "strict channels: undeclared recv stream=0 peer=1 channel=2 pc=00:" \
+    "$SQVM" run "$tmp/stream_strict_channels_opposite.slexe" \
+    --max-steps 1000000
+
+compile "$tmp/stream_strict_send_channels.slexe" \
+    "$ROOT/tests/cases/stream_strict_send_channels.c"
+"$SQVM" wrap-streamed "$tmp/stream_strict_send_channels.slexe" \
+    -o "$tmp/stream_strict_send_channels_undeclared.slexe" \
+    --streams 2 --context 0 --strict-channels
+check_fail streamed-strict-channels-undeclared-send 1 \
+    "strict channels: undeclared send stream=1 peer=0 channel=2 pc=00:" \
+    "$SQVM" run "$tmp/stream_strict_send_channels_undeclared.slexe" \
+    --max-steps 1000000
+
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_legacy.slexe" \
+    --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_strict_channels_legacy.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_channels_legacy.out" \
+    2>"$tmp/stream_strict_channels_legacy.err"
+stream_strict_channels_legacy_rc=$?
+set -e
+if [ "$stream_strict_channels_legacy_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_strict_channels_legacy.out" ] ||
+   [ -s "$tmp/stream_strict_channels_legacy.err" ]; then
+    echo "FAIL streamed-strict-channels-legacy: expected exit 42" >&2
+    cat "$tmp/stream_strict_channels_legacy.out" >&2
+    cat "$tmp/stream_strict_channels_legacy.err" >&2
+    exit 1
+fi
+echo "ok   streamed-strict-channels-legacy"
+
+check_fail streamed-strict-channels-duplicate 1 \
+    "duplicate wrapped queue" \
+    "$SQVM" wrap-streamed "$tmp/return42.slexe" \
+    -o "$tmp/stream_strict_channels_duplicate.slexe" \
+    --streams 2 --context 0 --strict-channels \
+    --queue 1:0:1:2 --queue 1:0:2:2
+
 check_fail shared-second-requires-first 1 "second shared wrapping requires --shared" \
     "$SQVM" wrap-streamed "$tmp/return42.slexe" \
     -o "$tmp/shared2_without_shared.slexe" \

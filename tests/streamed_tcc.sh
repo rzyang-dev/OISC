@@ -187,6 +187,103 @@ fi
 echo "ok   streamed-tcc-mailbox-channels"
 
 "$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_strict_channels.c" \
+    -o "$tmp/stream_strict_channels.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_declared.slexe" \
+    --streams 2 --context 0 --strict-channels --queue 1:0:1:2
+"$SQVM" disasm "$tmp/stream_strict_channels_declared.slexe" \
+    >"$tmp/stream_strict_channels_declared.dis"
+if ! grep -F -q "strict channels" \
+       "$tmp/stream_strict_channels_declared.dis" ||
+   ! grep -F -q "queue 1->0 capacity=1 channel=2" \
+       "$tmp/stream_strict_channels_declared.dis"; then
+    echo "FAIL streamed-tcc-strict-channels: missing strict declaration" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/stream_strict_channels_declared.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_channels_declared.out" \
+    2>"$tmp/stream_strict_channels_declared.err"
+stream_strict_channels_declared_rc=$?
+set -e
+if [ "$stream_strict_channels_declared_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_strict_channels_declared.out" ] ||
+   [ -s "$tmp/stream_strict_channels_declared.err" ]; then
+    echo "FAIL streamed-tcc-strict-channels-declared: expected exit 42" >&2
+    cat "$tmp/stream_strict_channels_declared.out" >&2
+    cat "$tmp/stream_strict_channels_declared.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-strict-channels-declared"
+
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_undeclared.slexe" \
+    --streams 2 --context 0 --strict-channels
+set +e
+"$SQVM" run "$tmp/stream_strict_channels_undeclared.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_channels_undeclared.out" \
+    2>"$tmp/stream_strict_channels_undeclared.err"
+stream_strict_channels_undeclared_rc=$?
+set -e
+if [ "$stream_strict_channels_undeclared_rc" -eq 0 ] ||
+   ! grep -F -q \
+       "strict channels: undeclared recv stream=0 peer=1 channel=2 pc=00:" \
+       "$tmp/stream_strict_channels_undeclared.err"; then
+    echo "FAIL streamed-tcc-strict-channels-undeclared" >&2
+    cat "$tmp/stream_strict_channels_undeclared.out" >&2
+    cat "$tmp/stream_strict_channels_undeclared.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-strict-channels-undeclared"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
+    "$ROOT/tests/cases/stream_strict_send_channels.c" \
+    -o "$tmp/stream_strict_send_channels.slexe"
+"$SQVM" wrap-streamed "$tmp/stream_strict_send_channels.slexe" \
+    -o "$tmp/stream_strict_send_channels_undeclared.slexe" \
+    --streams 2 --context 0 --strict-channels
+set +e
+"$SQVM" run "$tmp/stream_strict_send_channels_undeclared.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_send_channels_undeclared.out" \
+    2>"$tmp/stream_strict_send_channels_undeclared.err"
+stream_strict_send_channels_undeclared_rc=$?
+set -e
+if [ "$stream_strict_send_channels_undeclared_rc" -eq 0 ] ||
+   ! grep -F -q \
+       "strict channels: undeclared send stream=1 peer=0 channel=2 pc=00:" \
+       "$tmp/stream_strict_send_channels_undeclared.err"; then
+    echo "FAIL streamed-tcc-strict-send-channels-undeclared" >&2
+    cat "$tmp/stream_strict_send_channels_undeclared.out" >&2
+    cat "$tmp/stream_strict_send_channels_undeclared.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-strict-send-channels-undeclared"
+
+"$SQVM" wrap-streamed "$tmp/stream_strict_channels.slexe" \
+    -o "$tmp/stream_strict_channels_legacy.slexe" \
+    --streams 2 --context 0
+set +e
+"$SQVM" run "$tmp/stream_strict_channels_legacy.slexe" \
+    --max-steps 1000000 \
+    >"$tmp/stream_strict_channels_legacy.out" \
+    2>"$tmp/stream_strict_channels_legacy.err"
+stream_strict_channels_legacy_rc=$?
+set -e
+if [ "$stream_strict_channels_legacy_rc" -ne 42 ] ||
+   [ -s "$tmp/stream_strict_channels_legacy.out" ] ||
+   [ -s "$tmp/stream_strict_channels_legacy.err" ]; then
+    echo "FAIL streamed-tcc-strict-channels-legacy: expected exit 42" >&2
+    cat "$tmp/stream_strict_channels_legacy.out" >&2
+    cat "$tmp/stream_strict_channels_legacy.err" >&2
+    exit 1
+fi
+echo "ok   streamed-tcc-strict-channels-legacy"
+
+"$TCC" -B"$ROOT/build/tcc" -I"$ROOT/include" \
     "$ROOT/tests/cases/stream_mailbox_fifo.c" \
     -o "$tmp/stream_mailbox_fifo.slexe"
 "$SQVM" wrap-streamed "$tmp/stream_mailbox_fifo.slexe" \

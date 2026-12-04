@@ -79,6 +79,7 @@ struct streamed_local_config {
 struct streamed_image {
     uint32_t bank_count;
     uint32_t stream_count;
+    int strict_channels;
     uint32_t *stream_pcs;
     struct stream_bank *banks;
     uint32_t queue_count;
@@ -90,6 +91,7 @@ struct streamed_image {
     uint32_t shared_bank;
     int has_shared2;
     uint32_t shared_bank2;
+    uint8_t *channel_allowed;
 };
 
 struct streamed_queue {
@@ -194,7 +196,8 @@ static void usage(FILE *out)
         "       sqvm wrap-streamed INPUT.slexe -o OUTPUT.slexe"
         " [--streams N] [--context BASE]"
         " [--shared SIZE] [--shared2 SIZE]"
-        " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]\n"
+        " [--queue SOURCE:TARGET:CAPACITY[:CHANNEL]]"
+        " [--strict-channels]\n"
         "       sqvm run INPUT.slexe [--trace] [--stats] [--memory BYTES]"
         " [--max-steps N] [--] [ARG...]\n"
         "       sqvm run-source INPUT.sq [--trace] [--stats] [--max-steps N]\n"
@@ -352,6 +355,7 @@ static void free_streamed_image(struct streamed_image *img)
     free(img->stream_pcs);
     free(img->queues);
     free(img->local_banks);
+    free(img->channel_allowed);
     memset(img, 0, sizeof(*img));
 }
 
@@ -428,8 +432,11 @@ static struct streamed_image load_streamed_image(const struct image *img)
                        SQ_STREAMED_EXT_CONTEXT |
                        SQ_STREAMED_EXT_CHANNELS |
                        SQ_STREAMED_EXT_SHARED |
-                       SQ_STREAMED_EXT_SHARED2)) != 0)
+                       SQ_STREAMED_EXT_SHARED2 |
+                       SQ_STREAMED_EXT_STRICT_CHANNELS)) != 0)
             die("unsupported streamed queue extension flags");
+        out.strict_channels =
+            (flags & SQ_STREAMED_EXT_STRICT_CHANNELS) != 0;
         out.queue_count = streamed_u32(&p, extension_end, "queue count");
         if (out.queue_count > 4096)
             die("unsupported streamed queue count %" PRIu32,
@@ -458,6 +465,18 @@ static struct streamed_image load_streamed_image(const struct image *img)
                     out.queues[j].source == out.queues[k].source &&
                     out.queues[j].target == out.queues[k].target)
                     die("duplicate streamed queue");
+        }
+        if (out.strict_channels) {
+            size_t slotCount = (size_t)SQ_MP_CHANNEL_COUNT *
+                               stream_count * stream_count;
+            out.channel_allowed = xmalloc(slotCount);
+            memset(out.channel_allowed, 0, slotCount);
+            for (j = 0; j < out.queue_count; j++) {
+                size_t slot = ((size_t)out.queues[j].channel * stream_count +
+                               out.queues[j].source) * stream_count +
+                              out.queues[j].target;
+                out.channel_allowed[slot] = 1;
+            }
         }
         if (flags & SQ_STREAMED_EXT_LOCAL_BANKS) {
             out.local_banks = xmalloc(stream_count *
@@ -552,6 +571,18 @@ static void streamed_pc_error(uint32_t stream, uint32_t pc, const char *fmt, ...
     exit(1);
 }
 
+static void streamed_strict_channel_error(uint32_t stream, uint32_t peer,
+                                          uint32_t channel, uint32_t pc,
+                                          const char *direction)
+{
+    fprintf(stderr,
+            "sqvm: strict channels: undeclared %s stream=%" PRIu32
+            " peer=%" PRIu32 " channel=%" PRIu32
+            " pc=%02" PRIx32 ":%06" PRIx32 "\n",
+            direction, stream, peer, channel, SQ_BANK(pc), SQ_OFFSET(pc));
+    exit(1);
+}
+
 static void streamed_deadlock(const struct mp_core *streams,
                               uint32_t stream_count)
 {
@@ -598,6 +629,16 @@ static size_t streamed_queue_slot(uint32_t stream_count, uint32_t channel,
                                   uint32_t source, uint32_t target)
 {
     return ((size_t)channel * stream_count + source) * stream_count + target;
+}
+
+static int streamed_queue_declared(const struct streamed_image *image,
+                                   uint32_t channel, uint32_t source,
+                                   uint32_t target)
+{
+    return image->channel_allowed != NULL &&
+           image->channel_allowed[
+               streamed_queue_slot(image->stream_count, channel,
+                                   source, target)] != 0;
 }
 
 static void streamed_queue_destroy(struct streamed_queue *queue)
@@ -1304,6 +1345,10 @@ static int run_streamed_image(const struct image *img, int trace,
                     streamed_pc_error(i, stream->pc,
                                       "receive source stream %" PRIu32
                                       " out of range", source);
+                if (streamed.strict_channels &&
+                    !streamed_queue_declared(&streamed, channel, source, i))
+                    streamed_strict_channel_error(
+                        i, source, channel, stream->pc, "recv");
                 streamed_require(&streamed, b, SQ_PERM_WRITE, i, stream->pc,
                                  "receive");
                 slot = streamed_queue_slot(stream_count, channel,
@@ -1344,6 +1389,10 @@ static int run_streamed_image(const struct image *img, int trace,
                     streamed_pc_error(i, stream->pc,
                                       "send target stream %" PRIu32
                                       " out of range", target);
+                if (streamed.strict_channels &&
+                    !streamed_queue_declared(&streamed, channel, i, target))
+                    streamed_strict_channel_error(
+                        i, target, channel, stream->pc, "send");
                 va = streamed_read32(&streamed, a, SQ_PERM_READ, i,
                                      stream->pc, "send");
                 slot = streamed_queue_slot(stream_count, channel,
@@ -3170,6 +3219,8 @@ static void disasm_streamed(const struct image *img)
         printf("stream %" PRIu32 " pc=%02" PRIx32 ":%06" PRIx32 "\n",
                i, SQ_BANK(streamed.stream_pcs[i]),
                SQ_OFFSET(streamed.stream_pcs[i]));
+    if (streamed.strict_channels)
+        puts("strict channels");
     for (i = 0; i < streamed.queue_count; i++) {
         printf("queue %" PRIu32 "->%" PRIu32 " capacity=%" PRIu32,
                streamed.queues[i].source, streamed.queues[i].target,
@@ -3219,7 +3270,8 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
                                               *queues,
                                           uint32_t queue_count,
                                           uint32_t shared_size,
-                                          uint32_t shared2_size)
+                                          uint32_t shared2_size,
+                                          int strict_channels)
 {
     struct image out;
     uint64_t wrapped_size;
@@ -3285,7 +3337,7 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
                    (has_shared ? streamed_padded_size(
                        SQ_SHARED_DIRECTORY_SIZE) : 0u) +
                    padded_shared2_size;
-    if (use_context || queue_count || has_shared)
+    if (use_context || queue_count || has_shared || strict_channels)
         wrapped_size += 12u +
                         (extended_queues ? 16u : 12u) *
                             (uint64_t)queue_count +
@@ -3352,7 +3404,7 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
         }
         pos += streamed_padded_size((uint32_t)size);
     }
-    if (use_context || queue_count || has_shared) {
+    if (use_context || queue_count || has_shared || strict_channels) {
         sq_write32(p + pos,
                    8u + (extended_queues ? 16u : 12u) * queue_count +
                        4u * (use_context ? stream_count : 0) +
@@ -3365,7 +3417,9 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
                                    SQ_STREAMED_EXT_CONTEXT) : 0u) |
                    (extended_queues ? SQ_STREAMED_EXT_CHANNELS : 0u) |
                    (has_shared ? SQ_STREAMED_EXT_SHARED : 0u) |
-                   (has_shared2 ? SQ_STREAMED_EXT_SHARED2 : 0u));
+                   (has_shared2 ? SQ_STREAMED_EXT_SHARED2 : 0u) |
+                   (strict_channels ?
+                       SQ_STREAMED_EXT_STRICT_CHANNELS : 0u));
         pos += 4;
         sq_write32(p + pos, queue_count);
         pos += 4;
@@ -3452,6 +3506,7 @@ int main(int argc, char **argv)
         size_t queue_count = 0;
         size_t queue_capacity = 0;
         int use_context = 0;
+        int strict_channels = 0;
         struct image flat;
         struct image wrapped;
         if (argc < 3) {
@@ -3482,6 +3537,8 @@ int main(int argc, char **argv)
                 if (value == 0 || value > UINT32_C(0x01000000))
                     die("second shared size must be 1..16 MiB");
                 shared2_size = (uint32_t)value;
+            } else if (strcmp(argv[i], "--strict-channels") == 0) {
+                strict_channels = 1;
             } else if (strcmp(argv[i], "--queue") == 0 && i + 1 < argc) {
                 unsigned source, target, capacity, channel = 0;
                 char extra;
@@ -3520,7 +3577,7 @@ int main(int argc, char **argv)
         wrapped = wrap_flat_as_streamed(&flat, stream_count, use_context,
                                         context_base, queues,
                                         (uint32_t)queue_count, shared_size,
-                                        shared2_size);
+                                        shared2_size, strict_channels);
         write_image(output, &wrapped);
         free(flat.data);
         free(wrapped.data);
