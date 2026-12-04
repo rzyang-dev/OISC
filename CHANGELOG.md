@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-04
+
+- Add SIMD ternary positive/negative mask controls for runtime 2-bit weight
+  decoding, plus a four-lane packed-weight kernel and profile baseline.
+- Make fully masked SIMD data operations deterministic no-ops.
+
 ## 0.6.0 - 2026-12-04
 
 - Add a reproducible 1..64 lane SIMD sweep and include it in the hardware

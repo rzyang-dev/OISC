@@ -277,6 +277,35 @@ def main():
             }
         )
 
+        runtime_image = temp / "simd_bitnet_runtime.slexe"
+        assemble_ms, _ = timed(
+            [
+                args.sqvm,
+                "asm",
+                root / "tests/samples/simd_bitnet_runtime_decode.sq",
+                "-o",
+                runtime_image,
+            ],
+            repeats=3,
+        )
+        vm_ms, profile, output = collect_profile(
+            [args.sqvm, "run", runtime_image, "--profile-json"],
+            args.repeats,
+        )
+        cases.append(
+            {
+                "case": "bitnet_runtime_decode",
+                "kind": "simd-runtime-decode",
+                "source": "tests/samples/simd_bitnet_runtime_decode.sq",
+                "compile_ms": assemble_ms,
+                "vm_ms": vm_ms,
+                "native_ms": "",
+                "native_speedup": "",
+                "stdout_bytes": len(output),
+                **profile,
+            }
+        )
+
     environment = host_description(args.cc)
     environment.update(
         {

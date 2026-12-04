@@ -1,0 +1,72 @@
+; Runtime 2-bit ternary decode using positive/negative lane masks.
+; Expected output: -21 0 -8 9
+.model simd
+.lanes 4
+.code 512
+.data 256
+.entry start
+
+start:
+    subleq PACKED0, 0xfffffffa, 0
+    subleq NEG0, ACC
+    subleq PACKED0, 0xfffffff9, 0
+    subleq ACT0, ACC
+
+    subleq PACKED0, 0xfffffffa, 2
+    subleq NEG1, ACC
+    subleq PACKED0, 0xfffffff9, 2
+    subleq ACT1, ACC
+
+    subleq PACKED0, 0xfffffffa, 4
+    subleq NEG2, ACC
+    subleq PACKED0, 0xfffffff9, 4
+    subleq ACT2, ACC
+
+    subleq PACKED0, 0xfffffffa, 6
+    subleq NEG3, ACC
+    subleq PACKED0, 0xfffffff9, 6
+    subleq ACT3, ACC
+
+    subleq PACKED1, 0xfffffffa, 0
+    subleq NEG4, ACC
+    subleq PACKED1, 0xfffffff9, 0
+    subleq ACT4, ACC
+
+    subleq PACKED1, 0xfffffffa, 2
+    subleq NEG5, ACC
+    subleq PACKED1, 0xfffffff9, 2
+    subleq ACT5, ACC
+
+    subleq PACKED1, 0xfffffffa, 4
+    subleq NEG6, ACC
+    subleq PACKED1, 0xfffffff9, 4
+    subleq ACT6, ACC
+
+    subleq PACKED1, 0xfffffffa, 6
+    subleq NEG7, ACC
+    subleq PACKED1, 0xfffffff9, 6
+    subleq ACT7, ACC
+
+    subleq ACC, 0xfffffffd
+    subleq EXIT, -2
+
+.var ACC 0 0 0 0
+.var EXIT 42 42 42 42
+.var PACKED0 0x61 0x06 0x94 0x49
+.var PACKED1 0x60 0x49 0x24 0x92
+.var ACT0 1 1 1 1
+.var ACT1 -2 -2 -2 -2
+.var ACT2 3 3 3 3
+.var ACT3 -4 -4 -4 -4
+.var ACT4 5 5 5 5
+.var ACT5 -6 -6 -6 -6
+.var ACT6 7 7 7 7
+.var ACT7 -8 -8 -8 -8
+.var NEG0 -1 -1 -1 -1
+.var NEG1 2 2 2 2
+.var NEG2 -3 -3 -3 -3
+.var NEG3 4 4 4 4
+.var NEG4 -5 -5 -5 -5
+.var NEG5 6 6 6 6
+.var NEG6 -7 -7 -7 -7
+.var NEG7 8 8 8 8

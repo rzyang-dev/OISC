@@ -17,6 +17,7 @@ SUBLEQ 映像的生成。
 - 用 TinyCC 编译 C，再运行、反汇编和比较 retired steps。
 - 启动多个静态 stream，使用阻塞 FIFO、严格 channel 拓扑和共享数据 bank。
 - 运行锁步 `sqsimd` lane：共享 PC、每 lane 私有数据、混合分支显式 fault。
+- 运行 2-bit packed 三值权重的运行期 SIMD mask 解码。
 - 运行 2-bit 三值权重 / 8-bit 激活的无乘法 low-bit dot-product 内核。
 - 在 SUBLEQ 目标上运行目标侧 Forth，甚至跑 C4 自编译与嵌套 bootstrap。
 

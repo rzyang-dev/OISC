@@ -1494,7 +1494,28 @@ static int run_simd_image(const struct image *img, int trace)
                     " a=%08" PRIx32 " b=%08" PRIx32
                     " c=%08" PRIx32 "\n", steps, pc, a, b, c);
 
-        if (b == SQ_SIMD_MASK_SET) {
+        if (b == SQ_SIMD_TERNARY_POS ||
+            b == SQ_SIMD_TERNARY_NEG) {
+            uint32_t wanted =
+                b == SQ_SIMD_TERNARY_POS ? 1u : 2u;
+            if (c >= 32u)
+                simd_pc_error(pc, "ternary decode shift out of range");
+            if ((uint64_t)a + 4u > simd.data_size)
+                simd_pc_error(pc, "ternary packed source out of range");
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                const uint8_t *data = simd.data +
+                                      (size_t)lane * simd.data_stride;
+                uint32_t code = (sq_read32(data + a) >> c) & 3u;
+                masks[lane] = code == wanted;
+            }
+            profile.word_reads += simd.lane_count;
+            profile.control_ops++;
+            pc += 12;
+            steps++;
+            if (steps > instruction_limit)
+                simd_pc_error(pc, "instruction limit reached");
+            continue;
+        } else if (b == SQ_SIMD_MASK_SET) {
             if ((uint64_t)a + 4u > simd.data_size)
                 simd_pc_error(pc, "mask source out of range");
             for (lane = 0; lane < simd.lane_count; lane++) {
@@ -1620,25 +1641,25 @@ static int run_simd_image(const struct image *img, int trace)
                         any_active = 1;
                         break;
                     }
-                if (!any_active)
-                    simd_pc_error(pc, "no active SIMD lanes");
-            }
-            if (all_le) {
-                profile.branch_taken++;
-                if (c != next_pc && c != SQ_IO_INPUT)
-                    profile.pc_redirects++;
-                pc = c;
-            } else if (all_gt || c == next_pc) {
-                if (all_gt)
-                    profile.branch_not_taken++;
-                else {
+                if (!any_active) {
+                    pc = next_pc;
+                } else if (all_le) {
                     profile.branch_taken++;
-                    profile.branch_not_taken++;
+                    if (c != next_pc && c != SQ_IO_INPUT)
+                        profile.pc_redirects++;
+                    pc = c;
+                } else if (all_gt || c == next_pc) {
+                    if (all_gt)
+                        profile.branch_not_taken++;
+                    else {
+                        profile.branch_taken++;
+                        profile.branch_not_taken++;
+                    }
+                    pc = next_pc;
+                } else {
+                    simd_pc_error(pc, "divergent branch across %" PRIu32
+                                  " lanes", simd.lane_count);
                 }
-                pc = next_pc;
-            } else {
-                simd_pc_error(pc, "divergent branch across %" PRIu32
-                              " lanes", simd.lane_count);
             }
         }
         steps++;

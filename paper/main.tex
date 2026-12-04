@@ -251,8 +251,8 @@ source-level 递归、函数指针和结构体等更广泛测试仍在默认回�
 
 \begin{table}[htbp]
 \centering
-\caption{同一 4x8 三值矩阵向量乘的三条路径。SIMD 版本使用预解码贡献槽，
-scalar 与 MIMD 版本包含运行期 2-bit 权重解码。}
+\caption{同一 4x8 三值矩阵向量乘的四条路径。SIMD 预解码版本使用贡献槽，
+SIMD runtime 版本使用 ternary-mask 控制端口执行运行期 2-bit 解码。}
 \label{tab:bitnet}
 \small
 \resizebox{\linewidth}{!}{%
@@ -282,7 +282,7 @@ scalar 与 MIMD 版本包含运行期 2-bit 权重解码。}
   ybar,
   width=0.68\linewidth,
   height=0.38\linewidth,
-  symbolic x coords={Scalar,MIMD,SIMD},
+  symbolic x coords={Scalar,MIMD,SIMD,Runtime},
   xtick=data,
   ymin=0,
   ymax=110,
@@ -301,10 +301,14 @@ scalar 与 MIMD 版本包含运行期 2-bit 权重解码。}
 \label{fig:utilization}
 \end{figure}
 
-SIMD 版本仅需 10 条退休向量指令、32 次活跃 lane 操作和 512 字节统一内存，
-但它采用预解码贡献槽。MIMD 版本完整复制 4 份 TCC 映像，memory footprint
-约 80 MiB，墙钟时间也显著更高。因此当前 SIMD 数据支持“共享代码 + 私有
-数据”的方向，不支持“SIMD 已优于 MIMD”的泛化结论。
+SIMD 预解码版本仅需 10 条退休向量指令、32 次活跃 lane 操作和 512 字节
+统一内存，但权重贡献在装载前已经展开。SIMD runtime 版本改用 34 条退休
+向量指令，其中 18 条是 positive/negative mask decode 控制，活跃 lane
+数据操作降到 21 次，因为零权重被跳过。两条路径输出相同，但揭示了
+“减少指令”与“支持运行期 packed decode”之间的直接取舍。MIMD 版本完整
+复制 4 份 TCC 映像，memory footprint 约 80 MiB，墙钟时间也显著更高。
+因此当前 SIMD 数据支持“共享代码 + 私有数据”的方向，不支持“SIMD 已
+优于 MIMD”的泛化结论。
 
 \section{硬件参数反推}
 

@@ -878,6 +878,42 @@ fi
     "$tmp/simd_bitnet_profile.err" --model 4 --instructions 10 --lanes 4
 echo "ok   profile-json-simd"
 
+"$SQVM" asm "$ROOT/tests/samples/simd_bitnet_runtime_decode.sq" \
+    -o "$tmp/simd_bitnet_runtime_decode.slexe"
+set +e
+"$SQVM" run "$tmp/simd_bitnet_runtime_decode.slexe" --stats \
+    >"$tmp/simd_bitnet_runtime_decode.out" \
+    2>"$tmp/simd_bitnet_runtime_decode.err"
+simd_bitnet_runtime_decode_rc=$?
+set -e
+if [ "$simd_bitnet_runtime_decode_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_bitnet_runtime_decode.out")" != "-21 0 -8 9" ] ||
+   ! grep -F -q "steps=34" "$tmp/simd_bitnet_runtime_decode.err" ||
+   ! grep -F -q "simd-active-lane-ops=21" \
+       "$tmp/simd_bitnet_runtime_decode.err"; then
+    echo "FAIL simd-bitnet-runtime-decode" >&2
+    cat "$tmp/simd_bitnet_runtime_decode.out" >&2
+    cat "$tmp/simd_bitnet_runtime_decode.err" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/simd_bitnet_runtime_decode.slexe" --profile-json \
+    >"$tmp/simd_bitnet_runtime_decode_profile.out" \
+    2>"$tmp/simd_bitnet_runtime_decode_profile.err"
+simd_bitnet_runtime_decode_profile_rc=$?
+set -e
+if [ "$simd_bitnet_runtime_decode_profile_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_bitnet_runtime_decode_profile.out")" != \
+       "-21 0 -8 9" ]; then
+    echo "FAIL profile-json-bitnet-runtime-decode" >&2
+    cat "$tmp/simd_bitnet_runtime_decode_profile.err" >&2
+    exit 1
+fi
+"$PYTHON" "$ROOT/tests/check_profile_json.py" \
+    "$tmp/simd_bitnet_runtime_decode_profile.err" \
+    --model 4 --lanes 4 --instructions 34
+echo "ok   simd-bitnet-runtime-decode"
+
 "$SQVM" asm "$ROOT/tests/samples/simd_mask.sq" \
     -o "$tmp/simd_mask.slexe"
 set +e
@@ -898,8 +934,19 @@ echo "ok   simd-mask"
 
 "$SQVM" asm "$ROOT/tests/samples/simd_no_active.sq" \
     -o "$tmp/simd_no_active.slexe"
-check_fail simd-no-active 1 "no active SIMD lanes" \
-    "$SQVM" run "$tmp/simd_no_active.slexe"
+set +e
+"$SQVM" run "$tmp/simd_no_active.slexe" \
+    >"$tmp/simd_no_active.out" 2>"$tmp/simd_no_active.err"
+simd_no_active_rc=$?
+set -e
+if [ "$simd_no_active_rc" -ne 42 ] ||
+   [ "$(cat "$tmp/simd_no_active.out")" != "0 0 0 0" ]; then
+    echo "FAIL simd-no-active" >&2
+    cat "$tmp/simd_no_active.out" >&2
+    cat "$tmp/simd_no_active.err" >&2
+    exit 1
+fi
+echo "ok   simd-no-active"
 
 "$SQVM" asm "$ROOT/tests/samples/simd_divergent.sq" \
     -o "$tmp/simd_divergent.slexe"

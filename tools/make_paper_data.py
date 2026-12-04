@@ -55,11 +55,17 @@ def main():
         )
     (output_dir / "workloads.dat").write_text("\n".join(lines) + "\n")
 
-    bitnet_cases = ["bitnet_scalar", "bitnet_mimd", "bitnet_simd"]
+    bitnet_cases = [
+        "bitnet_scalar",
+        "bitnet_mimd",
+        "bitnet_simd",
+        "bitnet_runtime_decode",
+    ]
     bitnet_labels = {
         "bitnet_scalar": "Scalar",
         "bitnet_mimd": "MIMD",
         "bitnet_simd": "SIMD",
+        "bitnet_runtime_decode": "Runtime",
     }
     lines = [
         "mode model lanes instructions lane_slots active_lane_ops "
@@ -70,7 +76,7 @@ def main():
         slots = case["instructions"] * case["lanes"]
         active = (
             case["lane_ops"]
-            if name == "bitnet_simd"
+            if name in ("bitnet_simd", "bitnet_runtime_decode")
             else case["instructions"]
         )
         lines.append(

@@ -106,7 +106,7 @@ build/sqvm run /tmp/simd.slexe --stats
 - `tests/samples/simd_halt.sq`：统一结果分支到 halt
 - `tests/samples/simd_echo.sq`：输入广播和逐 lane 输出
 - `tests/samples/simd_mask.sq`：设置 mask 并只更新选中的 lane
-- `tests/samples/simd_no_active.sq`：全部 lane 关闭时显式 fault
+- `tests/samples/simd_no_active.sq`：全部 lane 关闭时确定性 no-op
 - `tests/samples/simd_divergent.sq`：混合分支显式 fault
 - `tests/samples/simd_bad_values.sq`：每 lane 初始化数量校验
 - `tests/fuzz_simd.py`：随机 lane 数、初值和减法序列，与 Python 参考
@@ -121,8 +121,11 @@ v1 的控制语义：
 - `0xfffffffd` 输出端口按 lane 输出有符号 32 位十进制值，以空格分隔。
 - `0xfffffffc` 是 set-mask 端口，从 `a` 地址读取每个 lane 的非零状态。
 - `0xfffffffb` 是 get-mask 端口，把当前 mask 写入 `b` 地址。
+- `0xfffffffa` 从 `a` 读取 packed 权重，按 `c` 指定的 2-bit shift 选择
+  code 1 lane，生成 positive mask。
+- `0xfffffff9` 使用相同 packed 输入选择 code 2 lane，生成 negative mask。
 - mask 关闭的 lane 跳过普通 SUBLEQ 数据读写，也不参与分支判定。
-- 所有 lane 都被关闭时，普通数据操作报 `no active SIMD lanes`。
+- 所有 lane 都被关闭时，普通数据操作是确定性 no-op。
 - I/O 端口不受 mask 影响，便于无歧义地读取全 lane 状态。
 - 退出端口只读取 lane 0 的低 8 位。
 - 第一版不允许 lane 修改共享 code bank，也不提供 shuffle/gather。
@@ -135,7 +138,7 @@ for lane in active_lanes:
     result[lane] = signed(data[lane][b])
 
 if no active lane:
-    fault
+    pc += 12
 else if all result[lane] <= 0:
     pc = c
 else if all result[lane] > 0:
@@ -211,9 +214,19 @@ MIMD 行并行版本在
 - 输出同样为 `-21 0 -8 9`
 - 当前固定为 `steps=10`、`simd-step-lanes=40`
 
-这里的 2-bit 打包和 sign 展开发生在 kernel 装载之前，SIMD 执行的是
-预解码贡献的向量累加。scalar 和 MIMD 版本保留运行期权重解码，因此三条
-路径分别覆盖低比特布局、控制流解码和锁步数据并行。
+运行期 2-bit 解码版本在
+[`tests/samples/simd_bitnet_runtime_decode.sq`](../tests/samples/simd_bitnet_runtime_decode.sq)：
+
+- 使用 positive/negative ternary mask 端口逐列解码 packed 权重
+- 不需要 lane 分歧控制流
+- 输出仍为 `-21 0 -8 9`
+- 当前为 `steps=34`、18 次 decode/control 操作、21 次活跃 lane 数据操作
+- 与预解码版本的 10 steps / 32 active ops 形成直接取舍
+
+预解码 SIMD 路径在 kernel 装载之前展开 sign；runtime-decode SIMD 路径
+则在目标机器上通过 ternary-mask 控制端口解码 packed 权重。scalar、
+MIMD、预解码 SIMD 和 runtime-decode SIMD 四条路径分别覆盖低比特布局、
+控制流解码、最小向量指令数和 mask 驱动解码开销。
 
 运行：
 
