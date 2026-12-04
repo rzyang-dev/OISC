@@ -72,6 +72,24 @@ build/sqvm run banked.slexe
 `run` 和 `run-source` 接受 `--max-steps N`。默认上限仍是十亿条指令；边界测试和
 CI 可以用较小上限确认失控程序及时失败。
 
+### 跨平台测试与 CI
+
+Linux 和 macOS 安装 C 编译器、GNU Make、Python 3 与常见 shell 工具后，直接运行：
+
+```sh
+make test
+```
+
+Windows 使用 MSYS2 的 `MINGW64` 环境，并显式选择 MinGW GCC：
+
+```sh
+make CC=gcc test
+```
+
+仓库的 GitHub Actions 工作流只支持手动 `workflow_dispatch`，不会在 push 或 PR
+时自动运行。手动触发时可以选择 Linux、macOS、Windows 或全部平台；默认只跑
+Linux。CI 只执行 `make test`，不包含耗时的 fuzz、sanitizer、C4 和 QEMU 测试。
+
 `make fuzz` 运行固定种子的差分表达式测试和模型 3 跨 bank 直线 SUBLEQ 对拍。
 表达式范围包括算术、比较、位运算、移位、`!!`/比较取反和嵌套三元组合；
 streamed 对拍使用宿主参考模型检查多 bank 地址和 32 位回绕。两者都不进入

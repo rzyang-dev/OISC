@@ -1,11 +1,12 @@
 CC ?= cc
 ROOT := $(abspath .)
 BUILD := $(ROOT)/build
+EXEEXT := $(if $(filter Windows_NT,$(OS)),.exe)
 TCC_BUILD := $(BUILD)/tcc
 TCC_SRC := $(ROOT)/vendor/tinycc
-TCC_BIN := $(TCC_BUILD)/subleq-tcc
-SQVM := $(BUILD)/sqvm
-SAN_SQVM := $(BUILD)/sqvm-sanitize
+TCC_BIN := $(TCC_BUILD)/subleq-tcc$(EXEEXT)
+SQVM := $(BUILD)/sqvm$(EXEEXT)
+SAN_SQVM := $(BUILD)/sqvm-sanitize$(EXEEXT)
 RUNTIME_OBJ := $(TCC_BUILD)/subleq/oisc.o
 C4_SOURCE ?= $(BUILD)/c4.c
 
