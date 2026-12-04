@@ -2529,8 +2529,9 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
 
     if (!s1->nostdlib && sq_runtime_needed(s1)) {
         char runtime[1024];
-        snprintf(runtime, sizeof(runtime), "%s/subleq/oisc.o",
-                 s1->tcc_lib_path ? s1->tcc_lib_path : CONFIG_TCCDIR);
+        if (!s1->tcc_lib_path)
+            return tcc_error_noabort("SUBLEQ: library path is not configured");
+        snprintf(runtime, sizeof(runtime), "%s/subleq/oisc.o", s1->tcc_lib_path);
         if (tcc_add_file(s1, runtime) < 0)
             return -1;
     }
@@ -2667,8 +2668,8 @@ ST_FUNC int tcc_output_subleq(TCCState *s1, const char *filename)
             if (sym->st_shndx == text_section->sh_num &&
                 (!strcmp(name, "main") || !strcmp(name, "sumto") ||
                  !strcmp(name, "_start")))
-                fprintf(stderr, "subleq: symbol %s=%08" PRIx32 "\n",
-                        name, (uint32_t)sym->st_value);
+                fprintf(stderr, "subleq: symbol %s=%08x\n",
+                        name, (unsigned)sym->st_value);
         }
     }
 

@@ -6,6 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "subleq.h"
 
 struct image {
@@ -153,6 +158,33 @@ static char *xstrdup(const char *s)
     return p;
 }
 
+static int read_line(FILE *f, char **p_line, size_t *p_capacity)
+{
+    char *line;
+    size_t length = 0;
+    int ch;
+
+    if (*p_capacity == 0) {
+        *p_capacity = 128;
+        *p_line = xrealloc(*p_line, *p_capacity);
+    }
+    line = *p_line;
+    while ((ch = fgetc(f)) != EOF) {
+        if (length + 1 >= *p_capacity) {
+            *p_capacity *= 2;
+            line = xrealloc(line, *p_capacity);
+            *p_line = line;
+        }
+        if (ch == '\n')
+            break;
+        line[length++] = (char)ch;
+    }
+    if (ch == EOF && length == 0)
+        return -1;
+    line[length] = 0;
+    return 0;
+}
+
 static void usage(FILE *out)
 {
     fputs(
@@ -286,12 +318,9 @@ static uint32_t banked_u32(const uint8_t **pp, const uint8_t *end)
     return v;
 }
 
-static size_t banked_bytes(uint32_t words)
+static uint64_t banked_bytes(uint32_t words)
 {
-    uint64_t bytes = (uint64_t)words * 4;
-    if (bytes > SIZE_MAX)
-        die("bank too large");
-    return (size_t)bytes;
+    return (uint64_t)words * 4;
 }
 
 static uint32_t streamed_u32(const uint8_t **pp, const uint8_t *end,
@@ -707,22 +736,26 @@ static int run_banked_image(const struct image *img, int trace)
     for (i = 0; i < data_count; i++)
         data_sizes[i] = banked_u32(&p, end);
     for (i = 0; i < code_count; i++) {
-        size_t bytes = banked_bytes(code_sizes[i]);
-        if ((size_t)(end - p) < bytes)
+        uint64_t bytes = banked_bytes(code_sizes[i]);
+        if ((uint64_t)(end - p) < bytes)
             die("truncated code bank");
-        code[i] = xmalloc(bytes ? bytes : 4);
+        if (bytes > SIZE_MAX)
+            die("bank too large");
+        code[i] = xmalloc(bytes ? (size_t)bytes : 4);
         for (j = 0; j < code_sizes[i]; j++)
             code[i][j] = sq_read32(p + (size_t)j * 4);
-        p += bytes;
+        p += (size_t)bytes;
     }
     for (i = 0; i < data_count; i++) {
-        size_t bytes = banked_bytes(data_sizes[i]);
-        if ((size_t)(end - p) < bytes)
+        uint64_t bytes = banked_bytes(data_sizes[i]);
+        if ((uint64_t)(end - p) < bytes)
             die("truncated data bank");
-        data[i] = xmalloc(bytes ? bytes : 4);
+        if (bytes > SIZE_MAX)
+            die("bank too large");
+        data[i] = xmalloc(bytes ? (size_t)bytes : 4);
         for (j = 0; j < data_sizes[i]; j++)
             data[i][j] = sq_read32(p + (size_t)j * 4);
-        p += bytes;
+        p += (size_t)bytes;
     }
     if (img->header.model == SQ_MODEL_BANKED_MP) {
         uint32_t extension_size;
@@ -1771,7 +1804,6 @@ static struct image assemble_file(const char *path)
     FILE *f = fopen(path, "r");
     char *line = NULL;
     size_t line_cap = 0;
-    ssize_t line_len;
     uint8_t *data = NULL;
     size_t size = 0, capacity = 0;
     struct symbols syms = {0};
@@ -1786,11 +1818,10 @@ static struct image assemble_file(const char *path)
     if (!f)
         die("cannot open '%s': %s", path, strerror(errno));
 
-    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+    while (read_line(f, &line, &line_cap) >= 0) {
         char *s = trim(line);
         char *comment = strchr(s, ';');
         char *colon;
-        (void)line_len;
         if (comment)
             *comment = 0;
         s = trim(s);
@@ -2089,7 +2120,6 @@ static struct image assemble_banked_file(const char *path)
     FILE *f = fopen(path, "r");
     char *line = NULL;
     size_t line_cap = 0;
-    ssize_t line_len;
     struct bank banks[512] = {{0}};
     struct symbols syms = {0};
     struct banked_patch *patches = NULL;
@@ -2118,11 +2148,10 @@ static struct image assemble_banked_file(const char *path)
 
     if (!f)
         die("cannot open '%s': %s", path, strerror(errno));
-    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+    while (read_line(f, &line, &line_cap) >= 0) {
         char *s = trim(line);
         char *comment = strchr(s, ';');
         char *colon;
-        (void)line_len;
         if (comment)
             *comment = 0;
         s = trim(s);
@@ -2264,8 +2293,8 @@ static struct image assemble_banked_file(const char *path)
                 die("banked subleq needs at least two operands");
             if (count == 2) {
                 struct bank *b = &banks[current_bank];
-                snprintf(operands[2], sizeof(operands[2]), "%u:%zu",
-                         current_bank, b->count + 3);
+                snprintf(operands[2], sizeof(operands[2]), "%u:%u",
+                         current_bank, (unsigned)(b->count + 3));
             }
             for (i = 0; i < 3; i++) {
                 char *end;
@@ -2461,7 +2490,6 @@ static struct image assemble_streamed_file(const char *path)
     FILE *f = fopen(path, "r");
     char *line = NULL;
     size_t line_cap = 0;
-    ssize_t line_len;
     struct stream_bank banks[255] = {{0}};
     struct symbols syms = {0};
     struct streamed_patch *patches = NULL;
@@ -2489,11 +2517,10 @@ static struct image assemble_streamed_file(const char *path)
 
     if (!f)
         die("cannot open '%s': %s", path, strerror(errno));
-    while ((line_len = getline(&line, &line_cap, f)) >= 0) {
+    while (read_line(f, &line, &line_cap) >= 0) {
         char *s = trim(line);
         char *comment = strchr(s, ';');
         char *colon;
-        (void)line_len;
         if (comment)
             *comment = 0;
         s = trim(s);
@@ -2697,8 +2724,9 @@ static struct image assemble_streamed_file(const char *path)
             if (count < 2)
                 die("streamed subleq needs at least two operands");
             if (count == 2)
-                snprintf(operands[2], sizeof(operands[2]), "%u:%zu",
-                         current_bank, banks[current_bank].size + 12);
+                snprintf(operands[2], sizeof(operands[2]), "%u:%u",
+                         current_bank,
+                         (unsigned)(banks[current_bank].size + 12));
             for (i = 0; i < 3; i++) {
                 char *end;
                 int64_t v;
@@ -2956,7 +2984,7 @@ static int source_is_banked(const char *path)
     int banked = 0;
     if (!f)
         return 0;
-    while (getline(&line, &cap, f) >= 0) {
+    while (read_line(f, &line, &cap) >= 0) {
         char *s = trim(line);
         char *comment = strchr(s, ';');
         if (comment)
@@ -2982,7 +3010,7 @@ static int source_is_streamed(const char *path)
     int streamed = 0;
     if (!f)
         return 0;
-    while (getline(&line, &cap, f) >= 0) {
+    while (read_line(f, &line, &cap) >= 0) {
         char *s = trim(line);
         char *comment = strchr(s, ';');
         if (comment)
@@ -3035,8 +3063,8 @@ static void disasm_banked(const struct image *img)
     for (i = 0; i < code_count + data_count; i++)
         sizes[i] = banked_u32(&p, end);
     for (i = 0; i < code_count; i++) {
-        size_t bytes = banked_bytes(sizes[i]);
-        if (p > end || (size_t)(end - p) < bytes)
+        uint64_t bytes = banked_bytes(sizes[i]);
+        if (p > end || (uint64_t)(end - p) < bytes)
             die("truncated code bank");
         for (j = 0; j + 3 <= sizes[i]; j += 3) {
             uint32_t a = sq_read32(p + (size_t)j * 4);
@@ -3046,18 +3074,18 @@ static void disasm_banked(const struct image *img)
                    ": subleq %08" PRIx32 " %08" PRIx32
                    " %08" PRIx32 "\n", i, j * 4, a, b, c);
         }
-        p += bytes;
+        p += (size_t)bytes;
     }
     for (i = 0; i < data_count; i++) {
-        size_t bytes = banked_bytes(sizes[code_count + i]);
-        if (p > end || (size_t)(end - p) < bytes)
+        uint64_t bytes = banked_bytes(sizes[code_count + i]);
+        if (p > end || (uint64_t)(end - p) < bytes)
             die("truncated data bank");
         printf("data %02" PRIx32 ":", i);
         for (j = 0; j < sizes[code_count + i] && j < 16; j++)
             printf(" %08" PRIx32,
                    sq_read32(p + (size_t)j * 4));
         putchar('\n');
-        p += bytes;
+        p += (size_t)bytes;
     }
     if (img->header.model == SQ_MODEL_BANKED_MP) {
         uint32_t extension_size;
@@ -3119,13 +3147,13 @@ static void disasm_streamed(const struct image *img)
     if (streamed.has_context)
         printf("context base=%06" PRIx32 "\n", streamed.context_base);
     if (streamed.has_shared)
-        printf("shared bank=%" PRIu32 " size=%zu\n",
+        printf("shared bank=%" PRIu32 " size=%u\n",
                streamed.shared_bank,
-               streamed.banks[streamed.shared_bank].size);
+               (unsigned)streamed.banks[streamed.shared_bank].size);
     for (i = 0; i < streamed.bank_count; i++) {
         const struct stream_bank *bank = &streamed.banks[i];
         size_t offset;
-        printf("bank %02" PRIx32 " size=%zu perms=", i, bank->size);
+        printf("bank %02" PRIx32 " size=%u perms=", i, (unsigned)bank->size);
         print_streamed_perms(bank->perms);
         putchar('\n');
         for (offset = 0; offset + 12 <= bank->size; offset += 4) {
@@ -3284,6 +3312,10 @@ static struct image wrap_flat_as_streamed(const struct image *flat,
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    _setmode(0, _O_BINARY);
+    _setmode(1, _O_BINARY);
+#endif
     streamed_trace_writes = getenv("SQVM_TRACE_WRITES") != NULL;
     if (argc < 2) {
         usage(stderr);

@@ -5,6 +5,7 @@
 *.sh text eol=lf
 *.in text eol=lf
 Makefile text eol=lf
+configure text eol=lf
 *.md text eol=lf
 *.sq text eol=lf
 *.fs text eol=lf

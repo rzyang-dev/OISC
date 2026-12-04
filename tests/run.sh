@@ -4,6 +4,7 @@ set -eu
 : "${SQVM:?}"
 : "${TCC:?}"
 : "${ROOT:?}"
+PYTHON="${PYTHON:-python3}"
 
 tmp="${TMPDIR:-/tmp}/oisc-tests.$$"
 mkdir -p "$tmp"
@@ -983,7 +984,7 @@ fi
 for streamed_bad in zero-streams bad-entry bad-perms bad-queue bad-local \
     bad-context \
     truncated-bank trailing-bytes; do
-    python3 "$ROOT/tests/make_bad_streamed.py" "$streamed_bad" \
+    "$PYTHON" "$ROOT/tests/make_bad_streamed.py" "$streamed_bad" \
         "$tmp/streamed_bad_$streamed_bad.slexe"
 done
 check_fail streamed-zero-streams 1 "stream count 0" \
@@ -1085,13 +1086,13 @@ check_fail banked-mp-deadlock 1 "scheduler deadlock" \
 check_fail banked-mp-ro 1 "write denied" \
     "$SQVM" run "$tmp/banked_mp_ro.slexe"
 
-python3 "$ROOT/tests/make_bad_banked.py" huge-code-size \
+"$PYTHON" "$ROOT/tests/make_bad_banked.py" huge-code-size \
     "$tmp/banked_bad_disasm.slexe"
 check_fail banked-bad-disasm 1 "truncated code bank" \
     "$SQVM" disasm "$tmp/banked_bad_disasm.slexe"
 
 for bad_mode in core-count-zero bad-entry bad-code-perms trailing-bytes; do
-    python3 "$ROOT/tests/make_bad_banked.py" "$bad_mode" \
+    "$PYTHON" "$ROOT/tests/make_bad_banked.py" "$bad_mode" \
         "$tmp/banked_bad_$bad_mode.slexe"
     case "$bad_mode" in
     core-count-zero)

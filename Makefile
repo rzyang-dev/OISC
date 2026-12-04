@@ -27,10 +27,10 @@ runtime: $(RUNTIME_OBJ)
 
 $(TCC_BUILD)/config.mak:
 	mkdir -p $(TCC_BUILD)
-	cd $(TCC_BUILD) && $(TCC_SRC)/configure --cpu=subleq --cc="$(CC)" --disable-static
+	cd $(TCC_BUILD) && sh $(TCC_SRC)/configure --cpu=subleq --cc="$(CC)" --disable-static
 
 $(TCC_BIN): $(TCC_BUILD)/config.mak $(TCC_SOURCES)
-	$(MAKE) -C $(TCC_BUILD) ONE_SOURCE=yes subleq-tcc
+	$(MAKE) -C $(TCC_BUILD) ONE_SOURCE=yes subleq-tcc$(EXEEXT)
 
 $(RUNTIME_OBJ): $(TCC_BIN) runtime/oisc.c include/oisc.h
 	mkdir -p $(dir $@)
