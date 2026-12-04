@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-04
+
+- Add a reproducible 1..64 lane SIMD sweep and include it in the hardware
+  report.
+
 ## 0.5.0 - 2026-12-04
 
 - Add machine-profile JSON with logical operand traffic, effective PC

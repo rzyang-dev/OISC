@@ -34,6 +34,7 @@ remapping can make two different raw addresses resolve to the same physical PC.
 
 ```sh
 make profile-bench
+make lane-sweep
 ```
 
 This runs deterministic C workloads plus the BitNet scalar/MIMD/SIMD paths,
@@ -41,8 +42,10 @@ records median VM time, native reference time and profile counters, then writes:
 
 - `benchmarks/results/profile_bench.csv`
 - `benchmarks/results/profile_bench.json`
+- `benchmarks/results/simd_lane_sweep.csv`
 - `paper/data/workloads.dat`
 - `paper/data/bitnet.dat`
+- `paper/data/lane_sweep.dat`
 
 The JSON records the measured host environment. Host timings are implementation
 observations, not cycle-accurate hardware estimates.

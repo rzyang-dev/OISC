@@ -13,6 +13,7 @@
 \pgfplotsset{compat=1.18}
 \pgfplotstableread[col sep=space]{data/workloads.dat}\workloads
 \pgfplotstableread[col sep=space]{data/bitnet.dat}\bitnet
+\pgfplotstableread[col sep=space]{data/lane_sweep.dat}\lanesweep
 \sisetup{
   group-separator={,},
   group-minimum-digits=4,
@@ -341,6 +342,36 @@ U &= \frac{\sum_t a_t}{W\sum_t \lceil a_t/W\rceil}.
 真实 scale。对 dense BitNet GEMM，若 \(U\) 能保持在 70--90\%，共享代码、
 私有累加器和权重重排可能值得；若 sparsity/不规则分支使 \(U\) 降到 20--
 40\%，传统 SIMD/SIMT 的执行资源复用通常更强。
+
+\begin{table}[htbp]
+\centering
+\caption{同一 4x8 内核从 1 到 64 lane 的扫描。向量指令数保持不变，
+lane 操作和内存随宽度线性增长。}
+\label{tab:lane-sweep}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={lanes,vector_steps,step_lanes,active_lane_ops,utilization_pct,code_bytes,memory_bytes,vm_us},
+  columns/lanes/.style={column name=Lanes,fixed,precision=0},
+  columns/vector_steps/.style={column name=Vector steps,fixed,precision=0},
+  columns/step_lanes/.style={column name=Step lanes,fixed,precision=0},
+  columns/active_lane_ops/.style={column name=Active ops,fixed,precision=0},
+  columns/utilization_pct/.style={column name={Util. (\%)},fixed,precision=1},
+  columns/code_bytes/.style={column name={Code (B)},fixed,precision=0},
+  columns/memory_bytes/.style={column name={Memory (B)},fixed,precision=0},
+  columns/vm_us/.style={column name={VM (\si{\micro\second})},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\lanesweep
+}
+\end{table}
+
+扫描显示，1 到 64 lane 的向量指令数始终为 10，活跃 lane 操作从 8 增至
+512，内存从 320 B 增至 4,352 B，而利用率保持 80\%。因此在这个规则内核里，
+lane 宽度主要受 SRAM/端口/面积和归约成本约束，不受指令序列长度约束。
+当前 VM 的 host 时间在 2.1--3.9 ms 附近波动，主要由解释器和进程启动
+开销主导，不能据此推导 64-lane 的真实周期。
 
 \subsection{控制、重定向和同步}
 

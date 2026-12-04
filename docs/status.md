@@ -29,7 +29,7 @@
 | Model 3 trace 可视化 | 原型，已差分验证 | `web/streams.html` |
 | 三值 BitNet 参考内核 | 标量与 MIMD 版本 | [examples/bitnet](../examples/bitnet/)、[bitnet.md](bitnet.md) |
 | 机器画像与参数基准 | 支持 | `--profile-json`、[profiling.md](profiling.md) |
-| 工作负载与硬件分析报告 | 8 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
+| 工作负载与硬件分析报告 | 9 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
 | QEMU RISC-V flat 后端 | 独立交叉检查 | `make qemu-flat-smoke` |
 | QEMU model 3 前端 | 未实现 | 暂缓 |
 
