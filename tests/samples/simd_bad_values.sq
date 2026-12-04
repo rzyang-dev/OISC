@@ -1,0 +1,11 @@
+; Every .var must provide exactly one value per lane.
+.model simd
+.lanes 4
+.code 32
+.data 32
+.entry start
+
+start:
+    subleq ZERO, -2
+
+.var ZERO 0 0 0

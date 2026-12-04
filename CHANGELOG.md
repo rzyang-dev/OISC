@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2026-12-04
+
+- Add experimental SIMD model 4 with shared code, private lane data, uniform
+  branch enforcement, broadcast input, per-lane output and divergence faults.
+- Add SIMD assembler samples and randomized reference-model fuzzing.
+- Extend the BitNet roadmap with the implemented `sqsimd` v1.
+
 ## 0.1.0 - 2026-12-04
 
 Initial public research snapshot.

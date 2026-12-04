@@ -14,6 +14,7 @@
 | Banked model 1 | 教学/实验 | `.model banked` |
 | Banked multi-PC model 2 | 教学/实验 | `.model banked-mp` |
 | Unified streamed model 3 | 当前多流主线 | `.model streamed` |
+| SIMD lane model 4 | v1 实验 | `.model simd`、`.lanes` |
 | 静态多 stream | 支持，最多 64 | `.stream` |
 | 确定性 round-robin | 支持 | `--trace`、`--stats` |
 | 机器可读调度 trace | 支持 | `--trace-json`、[trace.md](trace.md) |

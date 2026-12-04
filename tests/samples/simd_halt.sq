@@ -1,0 +1,14 @@
+; A uniform zero result branches every lane to the halt target.
+.model simd
+.lanes 4
+.code 64
+.data 32
+.entry start
+
+start:
+    subleq ZERO, ZERO, halt
+    subleq ZERO, -2
+halt:
+    subleq ZERO, ZERO, -1
+
+.var ZERO 0 0 0 0

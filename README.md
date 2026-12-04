@@ -16,6 +16,7 @@ SUBLEQ 映像的生成。
 - 在浏览器里改汇编、单步执行、观察 PC、内存和输出，不需要安装任何东西。
 - 用 TinyCC 编译 C，再运行、反汇编和比较 retired steps。
 - 启动多个静态 stream，使用阻塞 FIFO、严格 channel 拓扑和共享数据 bank。
+- 运行锁步 `sqsimd` lane：共享 PC、每 lane 私有数据、混合分支显式 fault。
 - 运行 2-bit 三值权重 / 8-bit 激活的无乘法 low-bit dot-product 内核。
 - 在 SUBLEQ 目标上运行目标侧 Forth，甚至跑 C4 自编译与嵌套 bootstrap。
 
@@ -204,7 +205,7 @@ build/tcc/subleq-tcc -Bbuild/tcc -Iinclude \
 build/sqvm run /tmp/oisc-forth.slexe < tests/forth/smoke.fs
 ```
 
-## 两种机器模型
+## 机器模型
 
 ### Flat SUBLEQ
 
@@ -317,6 +318,20 @@ deadlock 时 VM 会逐流打印 `send/recv direction`、peer、channel 和 PC，
 wait、wake、transfer、halt、exit 和 deadlock 事件，可直接驱动时间线、
 调试器或论文图表；协议见 [docs/trace.md](docs/trace.md)。
 ![Model 3 stream trace viewer](docs/assets/stream-traces.png)
+
+### SIMD model 4
+
+`.model simd` 提供独立的锁步 lane 模型：所有 lane 共享 code bank 和一个
+PC，每个 lane 拥有私有 data bank。同一条 `subleq` 对全部 lane 执行；
+分支结果若在所有 lane 中一致则统一跳转，混合结果会报
+`divergent branch across N lanes`，不会偷偷串行化。
+
+v1 支持 lane 数量 1..64、`.var NAME v0 v1 ...`、输入广播到全部 lane，
+输出按 lane 顺序各写一个低字节，退出码读取 lane 0；暂不支持 shuffle、
+gather 或 lane 修改共享代码。
+最小入口是 `tests/samples/simd_exit.sq`，低精度硬件路线见
+[docs/bitnet.md](docs/bitnet.md)。
+
 `stream_mailbox_sequence.c` 进一步做双向多轮交换，覆盖 `0`、负值和重复
 调用，也会验证越界 target 在 VM 中确定性报错。
 `wrap-streamed --queue SOURCE:TARGET:CAPACITY[:CHANNEL]` 可把 C mailbox

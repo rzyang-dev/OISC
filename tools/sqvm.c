@@ -64,6 +64,11 @@ struct streamed_patch {
     char *expr;
 };
 
+struct simd_patch {
+    size_t offset;
+    char *expr;
+};
+
 struct streamed_queue_config {
     uint32_t channel;
     uint32_t source;
@@ -92,6 +97,16 @@ struct streamed_image {
     int has_shared2;
     uint32_t shared_bank2;
     uint8_t *channel_allowed;
+};
+
+struct simd_image {
+    uint32_t lane_count;
+    uint32_t code_size;
+    uint32_t data_size;
+    uint32_t entry;
+    const uint8_t *code;
+    const uint8_t *data;
+    size_t data_stride;
 };
 
 struct streamed_queue {
@@ -252,7 +267,8 @@ static struct image read_image(const char *path)
     if (img.header.model != SQ_MODEL_FLAT &&
         img.header.model != SQ_MODEL_BANKED &&
         img.header.model != SQ_MODEL_BANKED_MP &&
-        img.header.model != SQ_MODEL_STREAMED)
+        img.header.model != SQ_MODEL_STREAMED &&
+        img.header.model != SQ_MODEL_SIMD)
         die("unsupported image model %" PRIu32, img.header.model);
     if (img.header.model == SQ_MODEL_FLAT &&
         img.header.image_size > img.header.memory_size)
@@ -1342,6 +1358,162 @@ done:
     return rc;
 }
 
+static struct simd_image load_simd_image(const struct image *img)
+{
+    const uint8_t *p = img->data;
+    const uint8_t *end = img->data + img->header.image_size;
+    struct simd_image out;
+    uint64_t expected;
+
+    memset(&out, 0, sizeof(out));
+    if (img->header.memory_size != 0 ||
+        img->header.flags != 0 ||
+        img->header.reserved[0] != 0 ||
+        img->header.reserved[1] != 0)
+        die("invalid simd image header fields");
+    out.lane_count = streamed_u32(&p, end, "simd lane count");
+    out.code_size = streamed_u32(&p, end, "simd code size");
+    out.data_size = streamed_u32(&p, end, "simd data size");
+    out.entry = img->header.entry;
+    if (out.lane_count == 0 || out.lane_count > SQ_SIMD_LANE_MAX)
+        die("unsupported simd lane count %" PRIu32, out.lane_count);
+    if (out.code_size == 0 || out.code_size > SQ_BANK_SIZE ||
+        (out.code_size & 3u) != 0)
+        die("invalid simd code size");
+    if (out.data_size == 0 || out.data_size > SQ_BANK_SIZE ||
+        (out.data_size & 3u) != 0)
+        die("invalid simd data size");
+    if ((out.entry & 3u) != 0 ||
+        (uint64_t)out.entry + 12u > out.code_size)
+        die("invalid simd entry pc");
+
+    expected = 12u +
+               streamed_padded_size(out.code_size) +
+               (uint64_t)out.lane_count *
+                   streamed_padded_size(out.data_size);
+    if (expected != img->header.image_size)
+        die("simd image size mismatch");
+    out.code = p;
+    p += streamed_padded_size(out.code_size);
+    out.data = p;
+    out.data_stride = streamed_padded_size(out.data_size);
+    return out;
+}
+
+static void simd_pc_error(uint32_t pc, const char *fmt, ...)
+{
+    va_list ap;
+    fprintf(stderr, "sqvm: simd pc=%08" PRIx32 ": ", pc);
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    fputc('\n', stderr);
+    exit(1);
+}
+
+static int run_simd_image(const struct image *img, int trace)
+{
+    struct simd_image simd = load_simd_image(img);
+    uint32_t pc = simd.entry;
+    uint64_t steps = 0;
+    int rc = 0;
+
+    while (pc != SQ_IO_INPUT) {
+        uint32_t a, b, c;
+        uint32_t next_pc;
+        uint32_t lane;
+        int all_le = 1;
+        int all_gt = 1;
+
+        if ((uint64_t)pc + 12u > simd.code_size)
+            simd_pc_error(pc, "instruction fetch out of range");
+        a = sq_read32(simd.code + pc);
+        b = sq_read32(simd.code + pc + 4);
+        c = sq_read32(simd.code + pc + 8);
+        next_pc = pc + 12;
+        if (trace)
+            fprintf(stderr, "%10" PRIu64 " simd pc=%08" PRIx32
+                    " a=%08" PRIx32 " b=%08" PRIx32
+                    " c=%08" PRIx32 "\n", steps, pc, a, b, c);
+
+        if (b == SQ_IO_EXIT) {
+            const uint8_t *lane0 = simd.data;
+            if ((uint64_t)a + 4u > simd.data_size)
+                simd_pc_error(pc, "exit source out of range");
+            rc = (int)(sq_read32(lane0 + a) & 0xff);
+            steps++;
+            if (steps > instruction_limit)
+                simd_pc_error(pc, "instruction limit reached");
+            break;
+        }
+        if (a == SQ_IO_INPUT) {
+            int ch = getchar();
+            if (ch == EOF)
+                ch = 0;
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                uint8_t *data = (uint8_t *)simd.data +
+                                (size_t)lane * simd.data_stride;
+                if ((uint64_t)b + 4u > simd.data_size)
+                    simd_pc_error(pc, "input destination out of range");
+                sq_write32(data + b, (uint32_t)ch);
+            }
+            pc += 12;
+        } else if (b == SQ_IO_OUTPUT) {
+            if ((uint64_t)a + 4u > simd.data_size)
+                simd_pc_error(pc, "output source out of range");
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                const uint8_t *data = simd.data +
+                                      (size_t)lane * simd.data_stride;
+                fputc((int)(sq_read32(data + a) & 0xff), stdout);
+            }
+            pc += 12;
+        } else if (SQ_BANK(a) == 0xff || SQ_BANK(b) == 0xff) {
+            simd_pc_error(pc, "invalid simd control address"
+                          " a=%08" PRIx32 " b=%08" PRIx32, a, b);
+        } else {
+            for (lane = 0; lane < simd.lane_count; lane++) {
+                uint8_t *data = (uint8_t *)simd.data +
+                                (size_t)lane * simd.data_stride;
+                uint32_t va;
+                uint32_t vb;
+                uint32_t result;
+
+                if ((uint64_t)a + 4u > simd.data_size ||
+                    (uint64_t)b + 4u > simd.data_size)
+                    simd_pc_error(pc, "lane %" PRIu32
+                                  " data access out of range", lane);
+                va = sq_read32(data + a);
+                vb = sq_read32(data + b);
+                result = vb - va;
+                sq_write32(data + b, result);
+                if ((int32_t)result > 0)
+                    all_le = 0;
+                else
+                    all_gt = 0;
+            }
+            if (all_le) {
+                pc = c;
+            } else if (all_gt || c == next_pc) {
+                pc = next_pc;
+            } else {
+                simd_pc_error(pc, "divergent branch across %" PRIu32
+                              " lanes", simd.lane_count);
+            }
+        }
+        steps++;
+        if (steps > instruction_limit)
+            simd_pc_error(pc, "instruction limit reached");
+    }
+
+    if (show_stats) {
+        fprintf(stderr, "steps=%" PRIu64 "\n", steps);
+        fprintf(stderr, "lanes=%" PRIu32 "\n", simd.lane_count);
+        fprintf(stderr, "simd-step-lanes=%" PRIu64 "\n",
+                steps * (uint64_t)simd.lane_count);
+    }
+    return rc;
+}
+
 static int run_streamed_image(const struct image *img, int trace,
                               int argc, char **argv)
 {
@@ -1790,6 +1962,8 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
     if (img->header.model == SQ_MODEL_BANKED ||
         img->header.model == SQ_MODEL_BANKED_MP)
         return run_banked_image(img, trace);
+    if (img->header.model == SQ_MODEL_SIMD)
+        return run_simd_image(img, trace);
     if (img->header.model == SQ_MODEL_STREAMED)
         return run_streamed_image(img, trace, argc, argv);
     if (memory_size < img->header.memory_size)
@@ -3284,6 +3458,320 @@ static struct image assemble_streamed_file(const char *path)
     return img;
 }
 
+static void simd_add_patch(struct simd_patch **patches, size_t *count,
+                           size_t *capacity, size_t offset,
+                           const char *expr)
+{
+    if (*count == *capacity) {
+        *capacity = *capacity ? *capacity * 2 : 16;
+        *patches = xrealloc(*patches,
+                            *capacity * sizeof((*patches)[0]));
+    }
+    (*patches)[*count].offset = offset;
+    (*patches)[*count].expr = xstrdup(expr);
+    (*count)++;
+}
+
+static struct image assemble_simd_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t line_cap = 0;
+    struct stream_bank code = {0};
+    struct stream_bank lanes[SQ_SIMD_LANE_MAX] = {{0}};
+    struct symbols syms = {0};
+    struct simd_patch *patches = NULL;
+    size_t patch_count = 0, patch_capacity = 0;
+    char *entry_expr = NULL;
+    uint32_t lane_count = 0;
+    uint32_t code_declared = 0;
+    uint32_t data_declared = 0;
+    int have_model = 0;
+    int have_code_size = 0;
+    int have_data_size = 0;
+    uint32_t entry = 0;
+    uint64_t payload_size;
+    uint8_t *payload;
+    size_t pos = 0;
+    uint32_t i;
+    struct image img;
+
+    if (!f)
+        die("cannot open '%s': %s", path, strerror(errno));
+    while (read_line(f, &line, &line_cap) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        char *colon;
+
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (!*s)
+            continue;
+
+        colon = strchr(s, ':');
+        {
+            char *space = strpbrk(s, " \t");
+            if (colon && (!space || colon < space)) {
+                char *name_end = colon;
+                char *name_start = s;
+                char saved;
+                if (!have_model)
+                    die("simd label outside model");
+                while (name_end > name_start &&
+                       (name_end[-1] == ' ' || name_end[-1] == '\t'))
+                    name_end--;
+                saved = *name_end;
+                *name_end = 0;
+                if (!is_ident_start((unsigned char)*name_start))
+                    die("bad simd label '%s'", name_start);
+                syms_add(&syms, name_start, (uint32_t)code.size);
+                *name_end = saved;
+                s = trim(colon + 1);
+                if (!*s)
+                    continue;
+            }
+        }
+
+        if (strncmp(s, ".model", 6) == 0) {
+            if (strcmp(trim(s + 6), "simd") != 0)
+                die("simd file must use .model simd");
+            have_model = 1;
+        } else if (strncmp(s, ".lanes", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
+            const char *p = s + 6;
+            char *end;
+            unsigned long value;
+            if (!have_model)
+                die(".model simd must precede .lanes");
+            if (lane_count != 0)
+                die("duplicate simd .lanes directive");
+            skip_space(&p);
+            errno = 0;
+            value = strtoul(p, &end, 0);
+            if (errno || end == p || value == 0 ||
+                value > SQ_SIMD_LANE_MAX)
+                die("simd lane count must be 1..%u", SQ_SIMD_LANE_MAX);
+            p = end;
+            skip_space(&p);
+            if (*p)
+                die("extra text after simd .lanes");
+            lane_count = (uint32_t)value;
+        } else if (strncmp(s, ".code", 5) == 0 &&
+                   (s[5] == 0 || s[5] == ' ' || s[5] == '\t')) {
+            const char *p = s + 5;
+            char *end;
+            unsigned long long value;
+            if (!have_model)
+                die(".model simd must precede .code");
+            skip_space(&p);
+            errno = 0;
+            value = strtoull(p, &end, 0);
+            if (errno || end == p || value == 0 ||
+                value > SQ_BANK_SIZE)
+                die("bad simd code size");
+            p = end;
+            skip_space(&p);
+            if (*p)
+                die("extra text after simd .code");
+            code_declared = (uint32_t)value;
+            have_code_size = 1;
+        } else if (strncmp(s, ".data", 5) == 0 &&
+                   (s[5] == 0 || s[5] == ' ' || s[5] == '\t')) {
+            const char *p = s + 5;
+            char *end;
+            unsigned long long value;
+            if (!have_model)
+                die(".model simd must precede .data");
+            skip_space(&p);
+            errno = 0;
+            value = strtoull(p, &end, 0);
+            if (errno || end == p || value == 0 ||
+                value > SQ_BANK_SIZE)
+                die("bad simd data size");
+            p = end;
+            skip_space(&p);
+            if (*p)
+                die("extra text after simd .data");
+            data_declared = (uint32_t)value;
+            have_data_size = 1;
+        } else if (strncmp(s, ".entry", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t')) {
+            const char *p = s + 6;
+            if (!have_model)
+                die(".model simd must precede .entry");
+            skip_space(&p);
+            if (!*p)
+                die("missing simd entry");
+            free(entry_expr);
+            entry_expr = xstrdup(trim((char *)p));
+        } else if (strncmp(s, ".var", 4) == 0 &&
+                   (s[4] == 0 || s[4] == ' ' || s[4] == '\t')) {
+            const char *p = s + 4;
+            const char *name_start;
+            const char *name_end;
+            char name[128];
+            size_t n;
+            uint32_t lane;
+            size_t offset;
+            if (!have_model || lane_count == 0)
+                die("simd .lanes must precede .var");
+            if (!have_data_size)
+                die(".data must precede simd .var");
+            skip_space(&p);
+            name_start = p;
+            while (*p && *p != ' ' && *p != '\t')
+                p++;
+            name_end = p;
+            n = (size_t)(name_end - name_start);
+            if (n == 0 || n >= sizeof(name) ||
+                !is_ident_start((unsigned char)*name_start))
+                die("bad simd variable name");
+            memcpy(name, name_start, n);
+            name[n] = 0;
+            offset = lanes[0].size;
+            syms_add(&syms, name, (uint32_t)offset);
+            for (lane = 0; lane < lane_count; lane++) {
+                char *end;
+                long long value;
+                skip_space(&p);
+                if (!*p)
+                    die("simd .var needs one value per lane");
+                errno = 0;
+                value = strtoll(p, &end, 0);
+                if (errno || end == p)
+                    die("bad simd .var value");
+                streamed_emit_word(&lanes[lane], (uint32_t)value);
+                p = end;
+            }
+            skip_space(&p);
+            if (*p)
+                die("extra simd .var values");
+        } else if (strncmp(s, "subleq", 6) == 0 &&
+                   (s[6] == 0 || s[6] == ' ' || s[6] == '\t' ||
+                    s[6] == ',')) {
+            char operands[3][128];
+            const char *p = s + 6;
+            int count = 0;
+            if (!have_model)
+                die(".model simd must precede subleq");
+            while (count < 3) {
+                const char *q;
+                size_t n;
+                skip_space(&p);
+                if (*p == ',') {
+                    p++;
+                    skip_space(&p);
+                }
+                if (!*p)
+                    break;
+                q = p;
+                while (*q && *q != ',' && *q != ' ' && *q != '\t')
+                    q++;
+                n = (size_t)(q - p);
+                if (n == 0 || n >= sizeof(operands[0]))
+                    die("bad simd operand");
+                memcpy(operands[count], p, n);
+                operands[count][n] = 0;
+                count++;
+                p = q;
+            }
+            skip_space(&p);
+            if (*p)
+                die("extra text after simd instruction");
+            if (count < 2)
+                die("simd subleq needs at least two operands");
+            if (count == 2)
+                snprintf(operands[2], sizeof(operands[2]), "%u",
+                         (unsigned)(code.size + 12));
+            for (i = 0; i < 3; i++) {
+                char *end;
+                long long value;
+                size_t offset = code.size;
+                errno = 0;
+                value = strtoll(operands[i], &end, 0);
+                if (!errno && *end == 0) {
+                    streamed_emit_word(&code, (uint32_t)value);
+                } else {
+                    streamed_emit_word(&code, 0);
+                    simd_add_patch(&patches, &patch_count,
+                                   &patch_capacity, offset, operands[i]);
+                }
+            }
+        } else {
+            die("unknown simd directive: %s", s);
+        }
+    }
+    fclose(f);
+    free(line);
+
+    if (!have_model)
+        die("missing .model simd");
+    if (lane_count == 0)
+        die("simd image needs .lanes");
+    if (!have_code_size)
+        die("simd image needs .code SIZE");
+    if (!have_data_size)
+        die("simd image needs .data SIZE");
+    if (code.size > code_declared)
+        die("simd code exceeds declared size");
+    for (i = 0; i < lane_count; i++) {
+        if (lanes[i].size > data_declared)
+            die("simd lane %" PRIu32 " data exceeds declared size", i);
+    }
+    for (i = 0; i < patch_count; i++) {
+        uint32_t value = (uint32_t)eval_expr(&syms, patches[i].expr);
+        sq_write32(code.data + patches[i].offset, value);
+        free(patches[i].expr);
+    }
+    free(patches);
+    if (entry_expr) {
+        entry = (uint32_t)eval_expr(&syms, entry_expr);
+        free(entry_expr);
+    }
+    if ((entry & 3u) != 0 || (uint64_t)entry + 12u > code_declared)
+        die("invalid simd entry pc");
+
+    payload_size = 12u +
+                   streamed_padded_size(code_declared) +
+                   (uint64_t)lane_count *
+                       streamed_padded_size(data_declared);
+    if (payload_size > UINT32_MAX)
+        die("simd image is too large");
+    payload = xmalloc((size_t)payload_size);
+    memset(payload, 0, (size_t)payload_size);
+    sq_write32(payload + pos, lane_count);
+    sq_write32(payload + pos + 4, code_declared);
+    sq_write32(payload + pos + 8, data_declared);
+    pos += 12;
+    if (code.size)
+        memcpy(payload + pos, code.data, code.size);
+    pos += streamed_padded_size(code_declared);
+    for (i = 0; i < lane_count; i++) {
+        if (lanes[i].size)
+            memcpy(payload + pos, lanes[i].data, lanes[i].size);
+        pos += streamed_padded_size(data_declared);
+    }
+    if (pos != payload_size)
+        die("internal simd image size mismatch");
+
+    free(code.data);
+    for (i = 0; i < SQ_SIMD_LANE_MAX; i++)
+        free(lanes[i].data);
+    for (i = 0; i < syms.count; i++)
+        free(syms.items[i].name);
+    free(syms.items);
+
+    memset(&img, 0, sizeof(img));
+    memcpy(img.header.magic, SQ_MAGIC, SQ_MAGIC_SIZE);
+    img.header.version = SQ_VERSION;
+    img.header.model = SQ_MODEL_SIMD;
+    img.header.entry = entry;
+    img.header.image_size = (uint32_t)payload_size;
+    img.data = payload;
+    return img;
+}
+
 static int source_is_banked(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -3308,6 +3796,30 @@ static int source_is_banked(const char *path)
     free(line);
     fclose(f);
     return banked;
+}
+
+static int source_is_simd(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    char *line = NULL;
+    size_t cap = 0;
+    int simd = 0;
+    if (!f)
+        return 0;
+    while (read_line(f, &line, &cap) >= 0) {
+        char *s = trim(line);
+        char *comment = strchr(s, ';');
+        if (comment)
+            *comment = 0;
+        s = trim(s);
+        if (strncmp(s, ".model", 6) == 0) {
+            simd = strcmp(trim(s + 6), "simd") == 0;
+            break;
+        }
+    }
+    free(line);
+    fclose(f);
+    return simd;
 }
 
 static int source_is_streamed(const char *path)
@@ -3337,6 +3849,8 @@ static int source_is_streamed(const char *path)
 
 static struct image assemble_source(const char *path)
 {
+    if (source_is_simd(path))
+        return assemble_simd_file(path);
     if (source_is_streamed(path))
         return assemble_streamed_file(path);
     return source_is_banked(path) ? assemble_banked_file(path)
@@ -3481,6 +3995,23 @@ static void disasm_streamed(const struct image *img)
         }
     }
     free_streamed_image(&streamed);
+}
+
+static void disasm_simd(const struct image *img)
+{
+    struct simd_image simd = load_simd_image(img);
+    uint32_t pc;
+
+    printf("simd lanes=%" PRIu32 " code=%" PRIu32
+           " data=%" PRIu32 " entry=%08" PRIx32 "\n",
+           simd.lane_count, simd.code_size, simd.data_size, simd.entry);
+    for (pc = 0; (uint64_t)pc + 12u <= simd.code_size; pc += 12) {
+        uint32_t a = sq_read32(simd.code + pc);
+        uint32_t b = sq_read32(simd.code + pc + 4);
+        uint32_t c = sq_read32(simd.code + pc + 8);
+        printf("  %08" PRIx32 ": subleq %08" PRIx32 " %08" PRIx32
+               " %08" PRIx32 "\n", pc, a, b, c);
+    }
 }
 
 static struct image wrap_flat_as_streamed(const struct image *flat,
@@ -3887,7 +4418,9 @@ int main(int argc, char **argv)
             return 2;
         }
         img = read_image(argv[2]);
-        if (img.header.model == SQ_MODEL_STREAMED)
+        if (img.header.model == SQ_MODEL_SIMD)
+            disasm_simd(&img);
+        else if (img.header.model == SQ_MODEL_STREAMED)
             disasm_streamed(&img);
         else if (img.header.model == SQ_MODEL_BANKED ||
             img.header.model == SQ_MODEL_BANKED_MP)

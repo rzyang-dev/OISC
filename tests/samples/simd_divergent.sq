@@ -1,0 +1,15 @@
+; Mixed branch outcomes are rejected rather than serialized per lane.
+.model simd
+.lanes 4
+.code 64
+.data 32
+.entry start
+
+start:
+    subleq ZERO, VALUE, done
+    subleq ZERO, -2
+done:
+    subleq ZERO, ZERO, -1
+
+.var ZERO 0 0 0 0
+.var VALUE -1 1 1 1

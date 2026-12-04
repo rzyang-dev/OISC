@@ -11,6 +11,7 @@
 #define SQ_MODEL_BANKED 1u
 #define SQ_MODEL_BANKED_MP 2u
 #define SQ_MODEL_STREAMED 3u
+#define SQ_MODEL_SIMD 4u
 #define SQ_LOCAL_BANK 254u
 
 #define SQ_IO_INPUT  UINT32_C(0xffffffff)
@@ -54,6 +55,7 @@
     (((uint32_t)(addr) & UINT32_C(0xffffff00)) == UINT32_C(0xff000000))
 
 #define SQ_DEFAULT_MEMORY_SIZE (16u * 1024u * 1024u)
+#define SQ_SIMD_LANE_MAX 64u
 #define SQ_ABI_ARGC_ADDR UINT32_C(0x00800000)
 #define SQ_ABI_ARGV_ADDR UINT32_C(0x00800004)
 #define SQ_COMMAND_LINE_BASE UINT32_C(0x00b00000)

@@ -1,0 +1,11 @@
+; Four lanes share one instruction stream and exit from lane 0.
+.model simd
+.lanes 4
+.code 64
+.data 32
+.entry start
+
+start:
+    subleq ANSWER, -2
+
+.var ANSWER 42 42 42 42

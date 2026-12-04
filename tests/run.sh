@@ -763,6 +763,62 @@ for banked_case in cross bounds short; do
     echo "ok   banked-$banked_case"
 done
 
+"$SQVM" asm "$ROOT/tests/samples/simd_exit.sq" \
+    -o "$tmp/simd_exit.slexe"
+"$SQVM" disasm "$tmp/simd_exit.slexe" >"$tmp/simd_exit.dis"
+if ! grep -F -q "simd lanes=4 code=64 data=32" \
+       "$tmp/simd_exit.dis"; then
+    echo "FAIL simd-exit-disasm" >&2
+    exit 1
+fi
+set +e
+"$SQVM" run "$tmp/simd_exit.slexe" --stats \
+    >"$tmp/simd_exit.out" 2>"$tmp/simd_exit.err"
+simd_exit_rc=$?
+set -e
+if [ "$simd_exit_rc" -ne 42 ] ||
+   ! grep -F -q "steps=1" "$tmp/simd_exit.err" ||
+   ! grep -F -q "lanes=4" "$tmp/simd_exit.err" ||
+   ! grep -F -q "simd-step-lanes=4" "$tmp/simd_exit.err"; then
+    echo "FAIL simd-exit" >&2
+    cat "$tmp/simd_exit.err" >&2
+    exit 1
+fi
+echo "ok   simd-exit"
+
+"$SQVM" asm "$ROOT/tests/samples/simd_halt.sq" \
+    -o "$tmp/simd_halt.slexe"
+set +e
+"$SQVM" run "$tmp/simd_halt.slexe" --stats \
+    >"$tmp/simd_halt.out" 2>"$tmp/simd_halt.err"
+simd_halt_rc=$?
+set -e
+if [ "$simd_halt_rc" -ne 0 ] ||
+   ! grep -F -q "steps=2" "$tmp/simd_halt.err"; then
+    echo "FAIL simd-halt" >&2
+    cat "$tmp/simd_halt.err" >&2
+    exit 1
+fi
+echo "ok   simd-halt"
+
+"$SQVM" asm "$ROOT/tests/samples/simd_echo.sq" \
+    -o "$tmp/simd_echo.slexe"
+printf 'A' | "$SQVM" run "$tmp/simd_echo.slexe" >"$tmp/simd_echo.out"
+if [ "$(cat "$tmp/simd_echo.out")" != "AAAA" ]; then
+    echo "FAIL simd-echo" >&2
+    cat "$tmp/simd_echo.out" >&2
+    exit 1
+fi
+echo "ok   simd-echo"
+
+"$SQVM" asm "$ROOT/tests/samples/simd_divergent.sq" \
+    -o "$tmp/simd_divergent.slexe"
+check_fail simd-divergent 1 "divergent branch across 4 lanes" \
+    "$SQVM" run "$tmp/simd_divergent.slexe"
+check_fail simd-bad-values 1 "needs one value per lane" \
+    "$SQVM" asm "$ROOT/tests/samples/simd_bad_values.sq" \
+    -o "$tmp/simd_bad_values.slexe"
+
 for streamed_case in basic selfmod; do
     "$SQVM" asm "$ROOT/tests/samples/streamed_$streamed_case.sq" \
         -o "$tmp/streamed_$streamed_case.slexe"

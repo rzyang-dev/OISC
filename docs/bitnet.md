@@ -40,6 +40,7 @@ if result <= 0: pc = c
 | Banked model 1 | 多 bank、单 PC | 内存分区雏形 |
 | Banked MP model 2 | 多 PC、固定轮转 | MIMD 调度原型 |
 | Streamed model 3 | 统一 bank、多 stream、IPC | 可运行的低精度数据并行实验底座 |
+| SIMD model 4 | 锁步 lane、私有数据、统一分支 | `sqsimd` v1 实验模型 |
 | 浏览器 model 0 | 单步和内存观察 | 教学和 trace 基线 |
 | Stream trace JSON | 调度、FIFO、deadlock 可回放 | 未来 MIMD 推理调试入口 |
 
@@ -60,7 +61,7 @@ model 3 不是 SIMD：每个 stream 有自己的 PC 和等待状态。它适合�
 
 ### 2. SIMD lane model
 
-新增一个独立 model，暂称 `sqsimd`，用于锁步数据并行：
+独立 model 4 已经实现第一版 `sqsimd`，用于锁步数据并行：
 
 - 一份指令流、一个共享 PC
 - `W` 个 lane，每个 lane 拥有独立数据 bank 或 local window
@@ -68,6 +69,54 @@ model 3 不是 SIMD：每个 stream 有自己的 PC 和等待状态。它适合�
 - lane 结果写入各自的 `b`
 - 第一版只支持统一控制流；分支结果不一致时显式 fault
 - 第一版不实现 mask divergence、shuffle 或任意 cross-lane 写
+
+汇编示例：
+
+```text
+.model simd
+.lanes 4
+.code 64
+.data 32
+.entry start
+
+start:
+    subleq ZERO, VALUE, done
+done:
+    subleq ZERO, ZERO, -1
+
+.var ZERO 0 0 0 0
+.var VALUE -1 1 1 1
+```
+
+这个程序会在 `done` 前报告 divergent branch，而不是偷偷把 4 个 lane
+拆成 4 条不同执行路径。若混合结果的两个分支目标相同，则不构成实际
+divergence；这允许 `c=next_pc` 的无分支向量操作。
+
+运行：
+
+```sh
+build/sqvm asm tests/samples/simd_exit.sq -o /tmp/simd.slexe
+build/sqvm run /tmp/simd.slexe --stats
+```
+
+当前入口：
+
+- `tests/samples/simd_exit.sq`：lane 0 通过 `-2` 端口退出 42
+- `tests/samples/simd_halt.sq`：统一结果分支到 halt
+- `tests/samples/simd_echo.sq`：输入广播和逐 lane 输出
+- `tests/samples/simd_divergent.sq`：混合分支显式 fault
+- `tests/samples/simd_bad_values.sq`：每 lane 初始化数量校验
+- `tests/fuzz_simd.py`：随机 lane 数、初值和减法序列，与 Python 参考
+  模型比较每个 lane 的低字节输出和退出码
+
+v1 的控制语义：
+
+- 所有 lane 共用 code bank 和一个 PC。
+- `a`、`b` 是每个 lane 私有 data bank 内的字节偏移。
+- 输入端口把同一个字节广播到全部 lane。
+- 输出端口按 lane `0..N-1` 顺序各写一个低字节。
+- 退出端口只读取 lane 0 的低 8 位。
+- 第一版不允许 lane 修改共享 code bank，也不提供 shuffle/gather。
 
 最小语义：
 
@@ -174,9 +223,9 @@ make test
 
 1. 用现有 C 子集实现三值 dot-product 参考内核。
 2. 发布 flat/streamed 的 step 与内存基线。
-3. 定义 `sqsimd` 的最小 v1，避免和 model 3 混淆。
+3. 用 `sqsimd` 实现 4-lane 三值 dot-product，并比较 uniform/divergent 路径。
 4. 在 trace viewer 中展示 MIMD 的队列、唤醒和 deadlock。
-5. 再决定是否投入 RTL/QEMU。
+5. 再决定是否增加 mask、shuffle、reduce，以及是否投入 RTL/QEMU。
 
 相关文档：
 
