@@ -156,6 +156,10 @@ struct profile_counts {
     uint64_t input_ops;
     uint64_t output_ops;
     uint64_t lane_ops;
+    uint64_t data_ops;
+    uint64_t lane_slots;
+    uint64_t data_lane_ops;
+    uint64_t masked_noops;
 };
 
 static struct profile_counts profile;
@@ -178,13 +182,18 @@ static void print_profile_json(uint32_t model, uint32_t lanes,
             ",\"control_ops\":%" PRIu64
             ",\"input_ops\":%" PRIu64
             ",\"output_ops\":%" PRIu64
-            ",\"lane_ops\":%" PRIu64 "}\n",
+            ",\"lane_ops\":%" PRIu64
+            ",\"data_ops\":%" PRIu64
+            ",\"lane_slots\":%" PRIu64
+            ",\"data_lane_ops\":%" PRIu64
+            ",\"masked_noops\":%" PRIu64 "}\n",
             model, instructions, steps, lanes, code_bytes, memory_bytes,
             profile.word_reads, profile.word_writes, profile.code_writes,
             profile.branch_taken, profile.branch_not_taken,
             profile.pc_redirects,
             profile.control_ops, profile.input_ops, profile.output_ops,
-            profile.lane_ops);
+            profile.lane_ops, profile.data_ops, profile.lane_slots,
+            profile.data_lane_ops, profile.masked_noops);
 }
 
 static void die(const char *fmt, ...)
@@ -1608,6 +1617,8 @@ static int run_simd_image(const struct image *img, int trace)
             simd_pc_error(pc, "invalid simd control address"
                           " a=%08" PRIx32 " b=%08" PRIx32, a, b);
         } else {
+            profile.data_ops++;
+            profile.lane_slots += simd.lane_count;
             for (lane = 0; lane < simd.lane_count; lane++) {
                 uint8_t *data = (uint8_t *)simd.data +
                                 (size_t)lane * simd.data_stride;
@@ -1629,6 +1640,7 @@ static int run_simd_image(const struct image *img, int trace)
                 profile.word_reads += 2;
                 profile.word_writes++;
                 profile.lane_ops++;
+                profile.data_lane_ops++;
                 if ((int32_t)result > 0)
                     all_le = 0;
                 else
@@ -1642,6 +1654,7 @@ static int run_simd_image(const struct image *img, int trace)
                         break;
                     }
                 if (!any_active) {
+                    profile.masked_noops++;
                     pc = next_pc;
                 } else if (all_le) {
                     profile.branch_taken++;
@@ -2079,6 +2092,9 @@ static int run_streamed_image(const struct image *img, int trace,
                 }
                 profile.word_reads += 2;
                 profile.word_writes++;
+                profile.data_ops++;
+                profile.lane_slots++;
+                profile.data_lane_ops++;
                 if ((int32_t)result <= 0) {
                     profile.branch_taken++;
                     if (c == SQ_IO_INPUT) {
@@ -2259,6 +2275,9 @@ static int run_image(const struct image *img, int trace, uint32_t memory_size,
             mem_write32(mem, b, result);
             profile.word_reads += 2;
             profile.word_writes++;
+            profile.data_ops++;
+            profile.lane_slots++;
+            profile.data_lane_ops++;
             if (b < img->header.image_size)
                 profile.code_writes++;
             if (trace && b >= 0x00c00000u && b < 0x00c00020u)

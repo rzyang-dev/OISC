@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1110">
+  <title>OISC Lab / Hardware Projection Bench</title>
+  <meta name="description" content="Project measured SUBLEQ workload profiles onto configurable issue, fetch, memory, penalty, SRAM, and DRAM assumptions.">
+  <link rel="stylesheet" href="design.css">
+</head>
+<body>
+  <noscript>OISC Hardware Projection Bench needs JavaScript to calculate projections.</noscript>
+  <div class="app-shell">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </span>
+        <div class="brand-copy">
+          <h1>OISC HARDWARE LAB</h1>
+          <p>SUBLEQ / PROJECTION BENCH</p>
+        </div>
+      </div>
+      <dl class="spec-strip" aria-label="Projection specification">
+        <div><dt>ARCH</dt><dd>SUBLEQ</dd></div>
+        <div><dt>PROFILE</dt><dd id="profileCount">-- WORKLOADS</dd></div>
+        <div><dt>MODEL</dt><dd>DETERMINISTIC</dd></div>
+        <div><dt>EVIDENCE</dt><dd>VM + ASSUMPTIONS</dd></div>
+      </dl>
+      <div class="test-state" id="testState" data-state="pending">
+        <span class="test-lamp" aria-hidden="true"></span>
+        <div>
+          <span class="test-label">MODEL CHECK</span>
+          <strong id="testStateValue">NOT RUN</strong>
+        </div>
+        <button class="text-button" id="selfTestButton" type="button">RUN</button>
+      </div>
+    </header>
+
+    <main class="workbench">
+      <aside class="input-column" aria-label="Workload and hardware assumptions">
+        <section class="panel workload-panel" aria-labelledby="workloadTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">01</span>
+              <h2 id="workloadTitle">WORKLOAD</h2>
+            </div>
+            <span class="header-code" id="workloadModel">MODEL --</span>
+          </header>
+
+          <div class="panel-body">
+            <label class="field-block" for="workloadSelect">
+              <span class="field-label">MEASURED PROFILE</span>
+              <select id="workloadSelect"></select>
+            </label>
+
+            <div class="preset-block">
+              <span class="field-label">ASSUMPTION PRESET</span>
+              <div class="preset-grid" id="presetButtons" role="group" aria-label="Hardware presets"></div>
+            </div>
+
+            <div class="profile-summary">
+              <div class="section-rule">
+                <span>PROFILE COUNTERS / MEASURED</span>
+                <span id="profileKind">--</span>
+              </div>
+              <dl class="profile-grid">
+                <div><dt>STEPS</dt><dd id="measuredSteps">--</dd></div>
+                <div><dt>WORD R/W</dt><dd id="measuredMemory">--</dd></div>
+                <div><dt>REDIRECTS</dt><dd id="measuredRedirects">--</dd></div>
+                <div><dt>CODE BYTES</dt><dd id="measuredCode">--</dd></div>
+                <div><dt>LANES</dt><dd id="measuredLanes">--</dd></div>
+                <div><dt>CONTROL OPS</dt><dd id="measuredControl">--</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel assumptions-panel" aria-labelledby="assumptionsTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">02</span>
+              <h2 id="assumptionsTitle">HARDWARE ASSUMPTIONS</h2>
+            </div>
+            <span class="header-code">EDITABLE</span>
+          </header>
+
+          <div class="panel-body control-stack" id="controlStack">
+            <div class="control-row" data-key="frequency_hz" data-scale="1000000000" data-decimals="2">
+              <label for="frequencyNumber"><span>CLOCK</span><small>GHz</small></label>
+              <input class="range-input" id="frequencyRange" type="range" min="0.05" max="4" step="0.05" aria-label="Clock frequency slider">
+              <input class="number-input" id="frequencyNumber" type="number" min="0.05" max="4" step="0.05" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="issue_width" data-scale="1" data-decimals="0" data-integer="true">
+              <label for="issueNumber"><span>ISSUE WIDTH</span><small>inst/cycle</small></label>
+              <input class="range-input" id="issueRange" type="range" min="1" max="16" step="1" aria-label="Issue width slider">
+              <input class="number-input" id="issueNumber" type="number" min="1" max="16" step="1" inputmode="numeric">
+            </div>
+            <div class="control-row" data-key="fetch_bytes_per_cycle" data-scale="1" data-decimals="0">
+              <label for="fetchNumber"><span>FETCH</span><small>B/cycle</small></label>
+              <input class="range-input" id="fetchRange" type="range" min="4" max="96" step="4" aria-label="Instruction fetch bytes per cycle slider">
+              <input class="number-input" id="fetchNumber" type="number" min="4" max="96" step="4" inputmode="numeric">
+            </div>
+            <div class="control-row" data-key="read_ports" data-scale="1" data-decimals="0" data-integer="true">
+              <label for="readNumber"><span>READ PORTS</span><small>word/cycle</small></label>
+              <input class="range-input" id="readRange" type="range" min="1" max="16" step="1" aria-label="Read ports slider">
+              <input class="number-input" id="readNumber" type="number" min="1" max="16" step="1" inputmode="numeric">
+            </div>
+            <div class="control-row" data-key="write_ports" data-scale="1" data-decimals="0" data-integer="true">
+              <label for="writeNumber"><span>WRITE PORTS</span><small>word/cycle</small></label>
+              <input class="range-input" id="writeRange" type="range" min="1" max="16" step="1" aria-label="Write ports slider">
+              <input class="number-input" id="writeNumber" type="number" min="1" max="16" step="1" inputmode="numeric">
+            </div>
+            <div class="control-row" data-key="redirect_penalty_cycles" data-scale="1" data-decimals="1">
+              <label for="redirectNumber"><span>REDIRECT</span><small>cycles</small></label>
+              <input class="range-input" id="redirectRange" type="range" min="0" max="16" step="0.5" aria-label="Redirect penalty slider">
+              <input class="number-input" id="redirectNumber" type="number" min="0" max="16" step="0.5" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="patch_penalty_cycles" data-scale="1" data-decimals="1">
+              <label for="patchNumber"><span>PATCH</span><small>cycles</small></label>
+              <input class="range-input" id="patchRange" type="range" min="0" max="16" step="0.5" aria-label="Code patch penalty slider">
+              <input class="number-input" id="patchNumber" type="number" min="0" max="16" step="0.5" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="control_penalty_cycles" data-scale="1" data-decimals="1">
+              <label for="controlNumber"><span>CONTROL</span><small>cycles</small></label>
+              <input class="range-input" id="controlRange" type="range" min="0" max="16" step="0.5" aria-label="Control operation penalty slider">
+              <input class="number-input" id="controlNumber" type="number" min="0" max="16" step="0.5" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="sram_bytes" data-scale="1048576" data-decimals="4">
+              <label for="sramNumber"><span>SRAM</span><small>MiB</small></label>
+              <input class="range-input" id="sramRange" type="range" min="0.0625" max="512" step="0.0625" aria-label="SRAM capacity slider">
+              <input class="number-input" id="sramNumber" type="number" min="0.0625" max="512" step="0.0625" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="dram_bandwidth_Bps" data-scale="1000000000" data-decimals="2">
+              <label for="dramNumber"><span>DRAM BANDWIDTH</span><small>GB/s</small></label>
+              <input class="range-input" id="dramRange" type="range" min="0.1" max="1024" step="0.1" aria-label="DRAM bandwidth slider">
+              <input class="number-input" id="dramNumber" type="number" min="0.1" max="1024" step="0.1" inputmode="decimal">
+            </div>
+            <div class="control-row" data-key="lane_utilization_threshold" data-scale="0.01" data-decimals="0">
+              <label for="laneNumber"><span>LANE THRESHOLD</span><small>%</small></label>
+              <input class="range-input" id="laneRange" type="range" min="1" max="100" step="1" aria-label="Lane utilization threshold slider">
+              <input class="number-input" id="laneNumber" type="number" min="1" max="100" step="1" inputmode="numeric">
+            </div>
+          </div>
+
+          <div class="model-constants">
+            <span>INSTRUCTION <strong id="instructionBytes">12 B</strong></span>
+            <span>WORD <strong id="wordBytes">4 B</strong></span>
+            <span>PENALTY WARN <strong id="penaltyThreshold">20%</strong></span>
+          </div>
+        </section>
+      </aside>
+
+      <section class="results-column" aria-label="Projected hardware results">
+        <section class="panel projection-panel" aria-labelledby="projectionTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">03</span>
+              <h2 id="projectionTitle">PROJECTED RESULT</h2>
+            </div>
+            <span class="header-code" id="activePreset">CUSTOM</span>
+          </header>
+
+          <div class="evidence-note">
+            <strong>PROJECTION, NOT SILICON MEASUREMENT.</strong>
+            <span>Profile counters come from the VM. Hardware timing and capacity come from the assumptions on the left.</span>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric">
+              <span>PROJECTED CYCLES</span>
+              <strong id="cyclesValue">--</strong>
+              <small id="cyclesDetail">formula pending</small>
+            </div>
+            <div class="metric">
+              <span>PROJECTED TIME</span>
+              <strong id="timeValue">--</strong>
+              <small id="timeDetail">at selected clock</small>
+            </div>
+            <div class="metric">
+              <span>LOGICAL BANDWIDTH</span>
+              <strong id="bandwidthValue">--</strong>
+              <small id="bandwidthDetail">no cache model</small>
+            </div>
+            <div class="metric">
+              <span>SRAM CODE FIT</span>
+              <strong id="sramValue">--</strong>
+              <small id="sramDetail">lower-bound footprint</small>
+            </div>
+            <div class="metric">
+              <span>PRIMARY BOTTLENECK</span>
+              <strong id="bottleneckValue">--</strong>
+              <small id="bottleneckDetail">model diagnostic</small>
+            </div>
+            <div class="metric">
+              <span>SIMD LANE USE</span>
+              <strong id="laneValue">--</strong>
+              <small id="laneDetail">active data lanes / slots</small>
+            </div>
+          </div>
+
+          <div class="equation-strip">
+            <span>CYCLE MODEL</span>
+            <code id="projectionEquation">max(issue, fetch, read, write) + redirect + patch + control</code>
+          </div>
+        </section>
+
+        <section class="panel resource-panel" aria-labelledby="resourceTitle">
+          <header class="panel-header">
+            <div class="panel-title">
+              <span class="panel-index">04</span>
+              <h2 id="resourceTitle">CYCLE PRESSURE</h2>
+            </div>
+            <span class="header-code" id="totalCycles">-- CYCLES</span>
+          </header>
+
+          <div class="resource-body">
+            <div class="composition-head">
+              <div>
+                <span class="field-label">TOTAL CYCLE COMPOSITION</span>
+                <p>Base resources run in parallel; penalties are added to the critical floor.</p>
+              </div>
+              <span id="baseShare">-- BASE</span>
+            </div>
+            <div class="composition-bar" id="compositionBar" aria-label="Cycle composition bar">
+              <span class="bar-base" id="compositionBase"></span>
+              <span class="bar-redirect" id="compositionRedirect"></span>
+              <span class="bar-patch" id="compositionPatch"></span>
+              <span class="bar-control" id="compositionControl"></span>
+            </div>
+            <div class="composition-legend">
+              <span><i class="swatch swatch-base"></i>CRITICAL FLOOR <b id="legendBase">--</b></span>
+              <span><i class="swatch swatch-redirect"></i>REDIRECT <b id="legendRedirect">--</b></span>
+              <span><i class="swatch swatch-patch"></i>PATCH <b id="legendPatch">--</b></span>
+              <span><i class="swatch swatch-control"></i>CONTROL <b id="legendControl">--</b></span>
+            </div>
+
+            <div class="resource-rows" id="resourceRows">
+              <div class="resource-row" data-resource="issue">
+                <span class="resource-name">ISSUE</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="fetch">
+                <span class="resource-name">FETCH</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="read">
+                <span class="resource-name">READ PORTS</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="write">
+                <span class="resource-name">WRITE PORTS</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="redirects">
+                <span class="resource-name">REDIRECT PENALTY</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="patches">
+                <span class="resource-name">PATCH PENALTY</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+              <div class="resource-row" data-resource="control">
+                <span class="resource-name">CONTROL PENALTY</span>
+                <div class="resource-track"><i></i></div>
+                <span class="resource-value">--</span>
+              </div>
+            </div>
+            <p class="resource-footnote">Bars use projected total cycles as their common scale. A full bar means the resource consumes the entire projected budget.</p>
+          </div>
+        </section>
+
+        <div class="lower-grid">
+          <section class="panel diagnostic-panel" aria-labelledby="diagnosticTitle">
+            <header class="panel-header">
+              <div class="panel-title">
+                <span class="panel-index">05</span>
+                <h2 id="diagnosticTitle">DESIGN DIAGNOSTICS</h2>
+              </div>
+              <span class="header-code" id="diagnosticCount">0 FLAGS</span>
+            </header>
+            <div class="panel-body">
+              <ul class="diagnostic-list" id="diagnosticList"></ul>
+            </div>
+          </section>
+
+          <section class="panel comparison-panel" aria-labelledby="comparisonTitle">
+            <header class="panel-header">
+              <div class="panel-title">
+                <span class="panel-index">06</span>
+                <h2 id="comparisonTitle">PRESET SWEEP</h2>
+              </div>
+              <span class="header-code">SAME PROFILE</span>
+            </header>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>PRESET</th>
+                    <th>CYCLES</th>
+                    <th>TIME</th>
+                    <th>BANDWIDTH</th>
+                    <th>SRAM</th>
+                    <th>BOTTLENECK</th>
+                  </tr>
+                </thead>
+                <tbody id="comparisonBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-spec">
+        <span>BASE FLOOR &larr; MAX ISSUE / FETCH / READ / WRITE</span>
+        <span>PENALTIES &larr; ADDITIVE</span>
+        <span>SRAM &larr; CODE LOWER BOUND</span>
+        <span>NO SILICON CLAIMS</span>
+      </div>
+      <div class="footer-actions">
+        <a class="footer-link" href="index.html">MODEL 0</a>
+        <a class="footer-link" href="streams.html">STREAM TRACE</a>
+        <a class="footer-link" href="https://github.com/rzyang-dev/OISC">SOURCE</a>
+        <span id="consoleHint">CONSOLE: OISCDesignLab</span>
+        <span id="diagnosticResult">SELF-TEST NOT RUN</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="design-data.js"></script>
+  <script src="design.js"></script>
+</body>
+</html>

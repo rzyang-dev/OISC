@@ -20,7 +20,7 @@ PYTHON_CMD = $(if $(strip $(PYTHON)),"$(PYTHON)" $(PYTHON_ARGS),python3)
 
 TCC_SOURCES := $(wildcard $(TCC_SRC)/*.c $(TCC_SRC)/*.h)
 
-.PHONY: all test demo web-test trace-examples fuzz bench profile-bench lane-sweep report sanitize-test streamed-tcc-test forth-hardening-test \
+.PHONY: all test demo web-test web-design-data web-design-check trace-examples fuzz bench profile-bench lane-sweep ternary-sweep ternary-lane-sweep compiler-sweep research-test hardware-envelope hardware-model hardware-model-test paper-data report sanitize-test streamed-tcc-test forth-hardening-test \
 	sanitize-streamed-tcc-test \
 	c4-fetch c4-smoke c4-streamed-smoke c4-streamed-self \
 	c4-streamed-context-smoke c4-streamed-bootstrap \
@@ -57,14 +57,27 @@ $(SAN_SQVM): tools/sqvm.c include/subleq.h
 		-fno-omit-frame-pointer -Wall -Wextra -idirafter $(ROOT)/include \
 		$(ROOT)/tools/sqvm.c -o $@
 
-test: all demo
+test: all demo research-test
 	SQVM=$(SQVM) TCC=$(TCC_BIN) ROOT=$(ROOT) sh $(ROOT)/tests/run.sh
 
 demo: all
 	$(PYTHON_CMD) $(ROOT)/tools/tour.py --tcc $(TCC_BIN) --sqvm $(SQVM) \
 		--root $(ROOT)
 
-web-test: all
+web-design-data: profile-bench
+	$(PYTHON_CMD) $(ROOT)/tools/make_web_design_data.py \
+		--profile $(ROOT)/benchmarks/results/profile_bench.json \
+		--configs $(ROOT)/benchmarks/configs/tiny.json \
+			$(ROOT)/benchmarks/configs/balanced.json \
+			$(ROOT)/benchmarks/configs/wide_simd.json \
+			$(ROOT)/benchmarks/configs/compute_bound.json \
+		--output $(ROOT)/web/design-data.js
+
+web-design-check: web-design-data
+	$(NODE) --check $(ROOT)/web/design.js
+	$(NODE) --check $(ROOT)/web/design-data.js
+
+web-test: all web-design-check
 	$(NODE) $(ROOT)/web/selftest.js
 	$(NODE) $(ROOT)/web/streams_selftest.js
 	$(PYTHON_CMD) $(ROOT)/tools/web_conformance.py --node "$(NODE)" \
@@ -97,13 +110,75 @@ bench: all
 profile-bench: all
 	$(PYTHON_CMD) $(ROOT)/tools/profile_bench.py --tcc $(TCC_BIN) \
 		--sqvm $(SQVM) --root $(ROOT) --cc "$(CC)"
-	$(PYTHON_CMD) $(ROOT)/tools/make_paper_data.py --root $(ROOT)
 
 lane-sweep: all
 	$(PYTHON_CMD) $(ROOT)/tools/simd_lane_sweep.py --sqvm $(SQVM) \
 		--root $(ROOT)
 
-report: profile-bench lane-sweep
+ternary-sweep: all
+	$(PYTHON_CMD) $(ROOT)/tools/ternary_kernel_sweep.py --sqvm $(SQVM) \
+		--root $(ROOT)
+
+ternary-lane-sweep: all
+	$(PYTHON_CMD) $(ROOT)/tools/ternary_lane_sweep.py --sqvm $(SQVM) \
+		--root $(ROOT)
+
+compiler-sweep: all
+	$(PYTHON_CMD) $(ROOT)/tools/compiler_sweep.py --root $(ROOT) \
+		--tcc $(TCC_BIN) --sqvm $(SQVM)
+
+research-test: all
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_hardware_model.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_ternary_kernel_sweep.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_ternary_lane_sweep.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_hardware_envelope.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_compiler_sweep.py' -v
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_web_design_data.py' -v
+
+hardware-envelope: profile-bench
+	$(PYTHON_CMD) $(ROOT)/tools/hardware_envelope.py \
+		--profile $(ROOT)/benchmarks/results/profile_bench.json \
+		--target-time-us 1000 --frequency-hz 1000000000 \
+		--format json \
+		--output $(ROOT)/benchmarks/results/hardware_envelope.json
+	$(PYTHON_CMD) $(ROOT)/tools/hardware_envelope.py \
+		--profile $(ROOT)/benchmarks/results/profile_bench.json \
+		--target-time-us 1000 --frequency-hz 1000000000 \
+		--format csv \
+		--output $(ROOT)/benchmarks/results/hardware_envelope.csv
+
+hardware-model: profile-bench
+	$(PYTHON_CMD) $(ROOT)/tools/hardware_model.py \
+		--profile $(ROOT)/benchmarks/results/profile_bench.json \
+		--config $(ROOT)/benchmarks/configs/tiny.json \
+			$(ROOT)/benchmarks/configs/balanced.json \
+			$(ROOT)/benchmarks/configs/wide_simd.json \
+			$(ROOT)/benchmarks/configs/compute_bound.json \
+		--format json \
+		--output $(ROOT)/benchmarks/results/hardware_projection.json
+	$(PYTHON_CMD) $(ROOT)/tools/hardware_model.py \
+		--profile $(ROOT)/benchmarks/results/profile_bench.json \
+		--config $(ROOT)/benchmarks/configs/tiny.json \
+			$(ROOT)/benchmarks/configs/balanced.json \
+			$(ROOT)/benchmarks/configs/wide_simd.json \
+			$(ROOT)/benchmarks/configs/compute_bound.json \
+		--format csv \
+		--output $(ROOT)/benchmarks/results/hardware_projection.csv
+
+hardware-model-test:
+	$(PYTHON_CMD) -m unittest discover -s $(ROOT)/tests \
+		-p 'test_hardware_model.py' -v
+
+paper-data:
+	$(PYTHON_CMD) $(ROOT)/tools/make_paper_data.py --root $(ROOT)
+
+report: profile-bench lane-sweep ternary-sweep ternary-lane-sweep compiler-sweep hardware-envelope hardware-model web-design-data paper-data
 	cd $(ROOT)/paper && latexmk -xelatex -interaction=nonstopmode \
 		-halt-on-error -file-line-error main.tex
 	mkdir -p $(ROOT)/output/pdf

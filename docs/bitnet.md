@@ -232,14 +232,35 @@ MIMD、预解码 SIMD 和 runtime-decode SIMD 四条路径分别覆盖低比特�
 
 ```sh
 make test
+make ternary-sweep
 ```
+
+### 稀疏度扫描得到的设计边界
+
+`tools/ternary_kernel_sweep.py` 会生成 2-bit packed 权重，在 `sqsimd` 上
+验证运行期 mask 解码，并扫描列数 `8,16,32,64` 与稀疏度 `0,50,90%`。
+当前 4-lane 结果显示：
+
+- 退休指令数固定为 `4C+3`，其中 `2C+3` 是 mask/decode 与控制操作。
+  稀疏度不会改变这两个数。
+- dense 时 positive/negative mask 互斥，因此数据 lane 利用率上限是
+  50%；64 列时活跃操作为 256/512。
+- 90% 稀疏时活跃操作降到 26/512，data-path 利用率约 5.08%，
+  但总 steps 仍为 259。
+- dense 4-lane 64 列已有 14/128 条数据指令因整组同号而没有活跃 lane；
+  90% 稀疏时增至 102/128。
+
+因此 mask-only 稀疏首先节省端口、lane ALU 和能量，不会自动改善退休周期。
+若目标是把稀疏变成延迟优势，硬件必须能跳过整条零 mask 指令、根据压缩
+列索引取数，或直接在稀疏格式上寻址。否则应优先优化 dense 情况下的控制
+占比、预解码布局和 lane 宽度。
 
 后续再加：
 
-- 2-bit 三值权重打包
-- 4-lane 软件向量和 `sqsimd` 硬件模型
-- row-per-stream 的 MIMD 版本
 - barrier/reduce 版本
+- 整 vector 零 mask 的跳过/分支指令
+- 压缩列索引或稀疏 tensor 格式
+- 更大 shape 的 scalar/SIMD/MIMD 对拍
 - trace 可视化中的 lane 活跃度、队列深度和 reduce 树
 
 ## 硬件研究路线
@@ -258,14 +279,15 @@ make test
 
 ## 当前优先级
 
-1. 用现有 C 子集实现三值 dot-product 参考内核。
-2. 发布 flat/streamed 的 step 与内存基线。
-3. 在 lane mask 下实现运行期 2-bit 权重解码，避免预解码贡献槽。
-4. 在 trace viewer 中展示 MIMD 的队列、唤醒和 deadlock。
-5. 再决定是否增加 mask、shuffle、reduce，以及是否投入 RTL/QEMU。
+1. 把 packed decode、稀疏度和 lane 宽度组合成更大 shape 的稳定扫描。
+2. 明确 MIMD 共享代码/私有数据方案，避免每个 stream 复制完整 TCC 映像。
+3. 从 trace 反推目标工艺下的端口、SRAM、取指和 penalty 预算。
+4. 再决定是否增加 shuffle、reduce、整指令零 mask 跳过，以及是否投入
+   RTL/QEMU。
 
 相关文档：
 
 - [status.md](status.md)
 - [multi-stream.md](multi-stream.md)
 - [trace.md](trace.md)
+- [hardware-research.md](hardware-research.md)

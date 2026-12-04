@@ -1,0 +1,8 @@
+workload steps issue fetch_bpc read_ports write_ports fetch_gbps sram_kib
+Arithmetic 3783227 4 46 8 4 45.399 115.8
+Branch 525602 1 7 2 1 6.307 85.1
+Memory 3191636 4 39 7 4 38.300 173.3
+Recursion 1047778 2 13 3 2 12.573 16.7
+BitNetScalar 1072907 2 13 3 2 12.875 637.3
+BitNetMIMD 1051910 2 13 3 2 12.623 81920.0
+LocalRuntime 34 1 1 1 1 0.000408 0.5

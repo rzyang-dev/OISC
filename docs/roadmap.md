@@ -43,6 +43,13 @@
 
 ## 推荐方向
 
+面向 BitNet/SUBLEQ 专用硬件的当前证据和实验顺序，见
+[hardware-research.md](hardware-research.md)。其中最优先的三项是：
+
+- 反推目标延迟下的最低 issue/fetch/端口/SRAM 包络。
+- 给 TinyCC 后端加入可测量的局部优化，量化软件侧剩余空间。
+- 在大 shape 上同时扫描 packed decode、稀疏度、lane 宽度和 MIMD 映射。
+
 ### 1. 共享数据 bank 的 C ABI（最小版本已实现）
 
 已实现固定大小 shared bank 和最小 ABI：

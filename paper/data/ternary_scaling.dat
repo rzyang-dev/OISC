@@ -1,0 +1,5 @@
+columns vector_steps control_ops active_dense active_50 active_90 data_util_dense data_util_90 total_util_dense total_util_90 masked_noops_dense masked_noops_90
+8 35 19 32 16 3 50.000 4.688 22.857 2.143 2 13
+16 67 35 64 32 6 50.000 4.688 23.881 2.239 2 27
+32 131 67 128 64 13 50.000 5.078 24.427 2.481 3 53
+64 259 131 256 128 26 50.000 5.078 24.710 2.510 14 102

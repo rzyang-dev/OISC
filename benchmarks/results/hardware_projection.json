@@ -1,0 +1,4729 @@
+{
+  "configs": [
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "name": "tiny"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "name": "balanced"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "name": "wide_simd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "name": "compute_bound"
+    }
+  ],
+  "disclaimer": "cycles_proxy, time_at_freq, bandwidth_req, and energy are analytical projections under the supplied assumptions. They are not silicon measurements or claims about a real chip.",
+  "evidence_level": "projection_from_measured_profile",
+  "profile": {
+    "environment": {
+      "cc": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "machine": "arm64",
+      "measured_at": "2026-12-04T12:23:56Z",
+      "platform": "Darwin GingerdeMacBook-Neo.local 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:46:09 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8140 arm64",
+      "python": "3.14.5"
+    },
+    "measured_at": "2026-12-04T12:23:56Z",
+    "path": "/Users/ginger/Documents/ChatGPT/OISC/benchmarks/results/profile_bench.json"
+  },
+  "projections": [
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1171629306.1655633,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 7749673,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 118584 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 1.8094482421875,
+            "required_bytes": 118584
+          },
+          "priority": 3,
+          "score": 1.8094482421875,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.17163e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.3432586123311268,
+            "required_Bps": 1171629306.1655633
+          },
+          "priority": 3,
+          "score": 2.3432586123311268,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 7566453 cycles versus issue/fetch floor 3783227",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 3783227,
+            "pressure": 1.9999997356753902,
+            "read_port_cycles": 7566453,
+            "write_port_cycles": 3783226
+          },
+          "priority": 1,
+          "score": 1.9999997356753902,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 118584,
+          "code_writes": 33464,
+          "control_ops": 1,
+          "data_lane_ops": 3783226,
+          "data_ops": 3783226,
+          "instructions": 3783227,
+          "lane_ops": 3783227,
+          "lane_slots": 3783226,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 149755,
+          "steps": 3783227,
+          "vm_ms": 14.071917,
+          "word_reads": 7566453,
+          "word_writes": 3783226
+        },
+        "projected": {
+          "bandwidth_req": 1171629306.1655633,
+          "base_cycles": 7566453,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 7749673,
+          "data_read_bytes": 30265812,
+          "data_write_bytes": 15132904,
+          "energy_proxy_pj": 9565621.8,
+          "fetch_cycles": 3783227,
+          "instruction_fetch_bytes": 45398724,
+          "issue_cycles": 3783227,
+          "logical_bytes": 90797440,
+          "patch_penalty_cycles": 33464,
+          "read_port_cycles": 7566453,
+          "redirect_penalty_cycles": 149755,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 118584,
+          "time_at_freq": 0.07749673,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 3783226
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 90797440,
+      "model": 0,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 118584,
+      "time_at_freq": 0.07749673,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "arithmetic_loop"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1162314818.3980997,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 1085286,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 87132 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 1.32952880859375,
+            "required_bytes": 87132
+          },
+          "priority": 3,
+          "score": 1.32952880859375,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.16231e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.324629636796199,
+            "required_Bps": 1162314818.3980997
+          },
+          "priority": 3,
+          "score": 2.324629636796199,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 1051203 cycles versus issue/fetch floor 525602",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 525602,
+            "pressure": 1.9999980974197207,
+            "read_port_cycles": 1051203,
+            "write_port_cycles": 525601
+          },
+          "priority": 1,
+          "score": 1.9999980974197207,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 87132,
+          "code_writes": 4396,
+          "control_ops": 1,
+          "data_lane_ops": 525601,
+          "data_ops": 525601,
+          "instructions": 525602,
+          "lane_ops": 525602,
+          "lane_slots": 525601,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 29686,
+          "steps": 525602,
+          "vm_ms": 3.534458,
+          "word_reads": 1051203,
+          "word_writes": 525601
+        },
+        "projected": {
+          "bandwidth_req": 1162314818.3980997,
+          "base_cycles": 1051203,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 1085286,
+          "data_read_bytes": 4204812,
+          "data_write_bytes": 2102404,
+          "energy_proxy_pj": 1337574.8,
+          "fetch_cycles": 525602,
+          "instruction_fetch_bytes": 6307224,
+          "issue_cycles": 525602,
+          "logical_bytes": 12614440,
+          "patch_penalty_cycles": 4396,
+          "read_port_cycles": 1051203,
+          "redirect_penalty_cycles": 29686,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 87132,
+          "time_at_freq": 0.01085286,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 525601
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 12614440,
+      "model": 0,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 87132,
+      "time_at_freq": 0.01085286,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "branch_control"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1170300313.371074,
+      "bottleneck": "SRAM",
+      "config": "tiny",
+      "cycles_proxy": 5798876,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 159748 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 2.43756103515625,
+            "required_bytes": 159748
+          },
+          "priority": 3,
+          "score": 2.43756103515625,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.1703e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.3406006267421477,
+            "required_Bps": 1170300313.371074
+          },
+          "priority": 3,
+          "score": 2.3406006267421477,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 5655355 cycles versus issue/fetch floor 2827678",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 2827678,
+            "pressure": 1.999999646352944,
+            "read_port_cycles": 5655355,
+            "write_port_cycles": 2827677
+          },
+          "priority": 1,
+          "score": 1.999999646352944,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 159748,
+          "code_writes": 3462,
+          "control_ops": 1,
+          "data_lane_ops": 2827677,
+          "data_ops": 2827677,
+          "instructions": 2827678,
+          "lane_ops": 2827678,
+          "lane_slots": 2827677,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 140058,
+          "steps": 2827678,
+          "vm_ms": 9.754,
+          "word_reads": 5655355,
+          "word_writes": 2827677
+        },
+        "projected": {
+          "bandwidth_req": 1170300313.371074,
+          "base_cycles": 5655355,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 5798876,
+          "data_read_bytes": 22621420,
+          "data_write_bytes": 11310708,
+          "energy_proxy_pj": 7156161.28,
+          "fetch_cycles": 2827678,
+          "instruction_fetch_bytes": 33932136,
+          "issue_cycles": 2827678,
+          "logical_bytes": 67864264,
+          "patch_penalty_cycles": 3462,
+          "read_port_cycles": 5655355,
+          "redirect_penalty_cycles": 140058,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 159748,
+          "time_at_freq": 0.05798876,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 2827677
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 67864264,
+      "model": 0,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 159748,
+      "time_at_freq": 0.05798876,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitwise_shift"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1162689743.3982565,
+      "bottleneck": "SRAM",
+      "config": "tiny",
+      "cycles_proxy": 6588108,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 177432 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 2.7073974609375,
+            "required_bytes": 177432
+          },
+          "priority": 3,
+          "score": 2.7073974609375,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.16269e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.325379486796513,
+            "required_Bps": 1162689743.3982565
+          },
+          "priority": 3,
+          "score": 2.325379486796513,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 6383271 cycles versus issue/fetch floor 3191636",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 3191636,
+            "pressure": 1.9999996866810625,
+            "read_port_cycles": 6383271,
+            "write_port_cycles": 3191635
+          },
+          "priority": 1,
+          "score": 1.9999996866810625,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 177432,
+          "code_writes": 13982,
+          "control_ops": 1,
+          "data_lane_ops": 3191635,
+          "data_ops": 3191635,
+          "instructions": 3191636,
+          "lane_ops": 3191636,
+          "lane_slots": 3191635,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 190854,
+          "steps": 3191636,
+          "vm_ms": 10.167125,
+          "word_reads": 6383271,
+          "word_writes": 3191635
+        },
+        "projected": {
+          "bandwidth_req": 1162689743.3982565,
+          "base_cycles": 6383271,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 6588108,
+          "data_read_bytes": 25533084,
+          "data_write_bytes": 12766540,
+          "energy_proxy_pj": 8120093.12,
+          "fetch_cycles": 3191636,
+          "instruction_fetch_bytes": 38299632,
+          "issue_cycles": 3191636,
+          "logical_bytes": 76599256,
+          "patch_penalty_cycles": 13982,
+          "read_port_cycles": 6383271,
+          "redirect_penalty_cycles": 190854,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 177432,
+          "time_at_freq": 0.06588108,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 3191635
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 76599256,
+      "model": 0,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 177432,
+      "time_at_freq": 0.06588108,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "array_sieve"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1145323431.68936,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 2195595,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.14532e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.29064686337872,
+            "required_Bps": 1145323431.68936
+          },
+          "priority": 3,
+          "score": 2.29064686337872,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 2095555 cycles versus issue/fetch floor 1047778",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1047778,
+            "pressure": 1.9999990455993542,
+            "read_port_cycles": 2095555,
+            "write_port_cycles": 1047777
+          },
+          "priority": 1,
+          "score": 1.9999990455993542,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 17144,
+          "code_writes": 75294,
+          "control_ops": 1,
+          "data_lane_ops": 1047777,
+          "data_ops": 1047777,
+          "instructions": 1047778,
+          "lane_ops": 1047778,
+          "lane_slots": 1047777,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 24745,
+          "steps": 1047778,
+          "vm_ms": 4.6545,
+          "word_reads": 2095555,
+          "word_writes": 1047777
+        },
+        "projected": {
+          "bandwidth_req": 1145323431.68936,
+          "base_cycles": 2095555,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 2195595,
+          "data_read_bytes": 8382220,
+          "data_write_bytes": 4191108,
+          "energy_proxy_pj": 2698528.2800000003,
+          "fetch_cycles": 1047778,
+          "instruction_fetch_bytes": 12573336,
+          "issue_cycles": 1047778,
+          "logical_bytes": 25146664,
+          "patch_penalty_cycles": 75294,
+          "read_port_cycles": 2095555,
+          "redirect_penalty_cycles": 24745,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 17144,
+          "time_at_freq": 0.02195595,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1047777
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25146664,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 17144,
+      "time_at_freq": 0.02195595,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "recursive_fib"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1151502594.7245488,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 204646,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.1515e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.3030051894490975,
+            "required_Bps": 1151502594.7245488
+          },
+          "priority": 3,
+          "score": 2.3030051894490975,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 196375 cycles versus issue/fetch floor 98188",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 98188,
+            "pressure": 1.9999898154560638,
+            "read_port_cycles": 196375,
+            "write_port_cycles": 98187
+          },
+          "priority": 1,
+          "score": 1.9999898154560638,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 39320,
+          "code_writes": 4928,
+          "control_ops": 1,
+          "data_lane_ops": 98187,
+          "data_ops": 98187,
+          "instructions": 98188,
+          "lane_ops": 98188,
+          "lane_slots": 98187,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 3342,
+          "steps": 98188,
+          "vm_ms": 2.262,
+          "word_reads": 196375,
+          "word_writes": 98187
+        },
+        "projected": {
+          "bandwidth_req": 1151502594.7245488,
+          "base_cycles": 196375,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 204646,
+          "data_read_bytes": 785500,
+          "data_write_bytes": 392748,
+          "energy_proxy_pj": 251776.08000000002,
+          "fetch_cycles": 98188,
+          "instruction_fetch_bytes": 1178256,
+          "issue_cycles": 98188,
+          "logical_bytes": 2356504,
+          "patch_penalty_cycles": 4928,
+          "read_port_cycles": 196375,
+          "redirect_penalty_cycles": 3342,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 39320,
+          "time_at_freq": 0.00204646,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 98187
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 2356504,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 39320,
+      "time_at_freq": 0.00204646,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "insertion_sort"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1163906551.2230291,
+      "bottleneck": "SRAM",
+      "config": "tiny",
+      "cycles_proxy": 2212335,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 652628 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 9.95831298828125,
+            "required_bytes": 652628
+          },
+          "priority": 3,
+          "score": 9.95831298828125,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.16391e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.327813102446058,
+            "required_Bps": 1163906551.2230291
+          },
+          "priority": 3,
+          "score": 2.327813102446058,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 2145782 cycles versus issue/fetch floor 1072907",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1072907,
+            "pressure": 1.9999701744885623,
+            "read_port_cycles": 2145782,
+            "write_port_cycles": 1072875
+          },
+          "priority": 1,
+          "score": 1.9999701744885623,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 652628,
+          "code_writes": 6592,
+          "control_ops": 32,
+          "data_lane_ops": 1072875,
+          "data_ops": 1072875,
+          "instructions": 1072907,
+          "lane_ops": 1072907,
+          "lane_slots": 1072875,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 59929,
+          "steps": 1072907,
+          "vm_ms": 4.896792,
+          "word_reads": 2145782,
+          "word_writes": 1072875
+        },
+        "projected": {
+          "bandwidth_req": 1163906551.2230291,
+          "base_cycles": 2145782,
+          "control_penalty_cycles": 32,
+          "cycles_proxy": 2212335,
+          "data_read_bytes": 8583128,
+          "data_write_bytes": 4291500,
+          "energy_proxy_pj": 2727325.24,
+          "fetch_cycles": 1072907,
+          "instruction_fetch_bytes": 12874884,
+          "issue_cycles": 1072907,
+          "logical_bytes": 25749512,
+          "patch_penalty_cycles": 6592,
+          "read_port_cycles": 2145782,
+          "redirect_penalty_cycles": 59929,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 652628,
+          "time_at_freq": 0.02212335,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1072875
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25749512,
+      "model": 0,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 652628,
+      "time_at_freq": 0.02212335,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_scalar"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 1167267974.1463213,
+      "bottleneck": "SRAM",
+      "config": "tiny",
+      "cycles_proxy": 2162787,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 83886080 B exceeds SRAM capacity 65536 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 65536,
+            "pressure": 1280.0,
+            "required_bytes": 83886080
+          },
+          "priority": 3,
+          "score": 1280.0,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 1.16727e+09 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 2.3345359482926424,
+            "required_Bps": 1167267974.1463213
+          },
+          "priority": 3,
+          "score": 2.3345359482926424,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 2103773 cycles versus issue/fetch floor 1051910",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1051910,
+            "pressure": 1.999955319371429,
+            "read_port_cycles": 2103773,
+            "write_port_cycles": 1051877
+          },
+          "priority": 1,
+          "score": 1.999955319371429,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 83886080,
+          "code_writes": 0,
+          "control_ops": 40,
+          "data_lane_ops": 1051870,
+          "data_ops": 1051870,
+          "instructions": 1051910,
+          "lane_ops": 1051910,
+          "lane_slots": 1051870,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 83886080,
+          "pc_redirects": 58974,
+          "steps": 1051910,
+          "vm_ms": 27.53125,
+          "word_reads": 2103773,
+          "word_writes": 1051877
+        },
+        "projected": {
+          "bandwidth_req": 1167267974.1463213,
+          "base_cycles": 2103773,
+          "control_penalty_cycles": 40,
+          "cycles_proxy": 2162787,
+          "data_read_bytes": 8415092,
+          "data_write_bytes": 4207508,
+          "energy_proxy_pj": 2667697.4,
+          "fetch_cycles": 1051910,
+          "instruction_fetch_bytes": 12622920,
+          "issue_cycles": 1051910,
+          "logical_bytes": 25245520,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 2103773,
+          "redirect_penalty_cycles": 58974,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 83886080,
+          "time_at_freq": 0.02162787,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1051877
+        }
+      },
+      "kind": "streamed-mimd",
+      "logical_bytes": 25245520,
+      "model": 3,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 83886080,
+      "time_at_freq": 0.02162787,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_mimd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 738028169.0140846,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 71,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 7.38028e+08 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 1.476056338028169,
+            "required_Bps": 738028169.0140846
+          },
+          "priority": 3,
+          "score": 1.476056338028169,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 69 cycles versus issue/fetch floor 10",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 10,
+            "pressure": 6.9,
+            "read_port_cycles": 69,
+            "write_port_cycles": 32
+          },
+          "priority": 1,
+          "score": 6.9,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 256,
+          "code_writes": 0,
+          "control_ops": 2,
+          "data_lane_ops": 32,
+          "data_ops": 8,
+          "instructions": 10,
+          "lane_ops": 32,
+          "lane_slots": 32,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 512,
+          "pc_redirects": 0,
+          "steps": 10,
+          "vm_ms": 1.868333,
+          "word_reads": 69,
+          "word_writes": 32
+        },
+        "projected": {
+          "bandwidth_req": 738028169.0140846,
+          "base_cycles": 69,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 71,
+          "data_read_bytes": 276,
+          "data_write_bytes": 128,
+          "energy_proxy_pj": 81.48,
+          "fetch_cycles": 10,
+          "instruction_fetch_bytes": 120,
+          "issue_cycles": 10,
+          "logical_bytes": 524,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 69,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 256,
+          "time_at_freq": 7.1e-07,
+          "total_utilization": 0.8,
+          "utilization": 1.0,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 32
+        }
+      },
+      "kind": "simd",
+      "logical_bytes": 524,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 256,
+      "time_at_freq": 7.1e-07,
+      "total_utilization": 0.8,
+      "utilization": 1.0,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_simd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 500000000.0,
+        "energy_coefficients": {
+          "pj_per_cycle": 1.0,
+          "pj_per_logical_byte": 0.02
+        },
+        "fetch_bytes_per_cycle": 12.0,
+        "frequency_hz": 100000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 1,
+        "lane_utilization_threshold": 0.75,
+        "name": "tiny",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 1,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 65536,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 725581395.3488373,
+      "bottleneck": "bandwidth",
+      "config": "tiny",
+      "cycles_proxy": 129,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 7.25581e+08 B/s exceeds DRAM limit 5e+08 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 500000000.0,
+            "pressure": 1.4511627906976745,
+            "required_Bps": 725581395.3488373
+          },
+          "priority": 3,
+          "score": 1.4511627906976745,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 111 cycles versus issue/fetch floor 34",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 34,
+            "pressure": 3.264705882352941,
+            "read_port_cycles": 111,
+            "write_port_cycles": 21
+          },
+          "priority": 1,
+          "score": 3.264705882352941,
+          "severity": "warning"
+        },
+        {
+          "detail": "SIMD active-lane fraction 32.8% is below the configured 75.0% threshold",
+          "kind": "lane-underutilization",
+          "metrics": {
+            "active_data_lanes": 21,
+            "lane_slots": 64,
+            "threshold": 0.75,
+            "utilization": 0.328125
+          },
+          "priority": 2,
+          "score": 0.5625,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 512,
+          "code_writes": 0,
+          "control_ops": 18,
+          "data_lane_ops": 21,
+          "data_ops": 16,
+          "instructions": 34,
+          "lane_ops": 21,
+          "lane_slots": 64,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 1536,
+          "pc_redirects": 0,
+          "steps": 34,
+          "vm_ms": 1.806375,
+          "word_reads": 111,
+          "word_writes": 21
+        },
+        "projected": {
+          "bandwidth_req": 725581395.3488373,
+          "base_cycles": 111,
+          "control_penalty_cycles": 18,
+          "cycles_proxy": 129,
+          "data_read_bytes": 444,
+          "data_write_bytes": 84,
+          "energy_proxy_pj": 147.72,
+          "fetch_cycles": 34,
+          "instruction_fetch_bytes": 408,
+          "issue_cycles": 34,
+          "logical_bytes": 936,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 111,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 512,
+          "time_at_freq": 1.29e-06,
+          "total_utilization": 0.15441176470588236,
+          "utilization": 0.328125,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 21
+        }
+      },
+      "kind": "simd-runtime-decode",
+      "logical_bytes": 936,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 512,
+      "time_at_freq": 1.29e-06,
+      "total_utilization": 0.15441176470588236,
+      "utilization": 0.328125,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_runtime_decode"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 31192222336.73434,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 4366350,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 3.11922e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.8990277920917924,
+            "required_Bps": 31192222336.73434
+          },
+          "priority": 3,
+          "score": 3.8990277920917924,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 3783227 cycles versus issue/fetch floor 1891614",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1891614,
+            "pressure": 1.9999994713509204,
+            "read_port_cycles": 3783227,
+            "write_port_cycles": 3783226
+          },
+          "priority": 1,
+          "score": 1.9999994713509204,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 118584,
+          "code_writes": 33464,
+          "control_ops": 1,
+          "data_lane_ops": 3783226,
+          "data_ops": 3783226,
+          "instructions": 3783227,
+          "lane_ops": 3783227,
+          "lane_slots": 3783226,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 149755,
+          "steps": 3783227,
+          "vm_ms": 14.071917,
+          "word_reads": 7566453,
+          "word_writes": 3783226
+        },
+        "projected": {
+          "bandwidth_req": 31192222336.73434,
+          "base_cycles": 3783227,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 4366350,
+          "data_read_bytes": 30265812,
+          "data_write_bytes": 15132904,
+          "energy_proxy_pj": 3491055.4,
+          "fetch_cycles": 1891614,
+          "instruction_fetch_bytes": 45398724,
+          "issue_cycles": 1891614,
+          "logical_bytes": 90797440,
+          "patch_penalty_cycles": 133856,
+          "read_port_cycles": 3783227,
+          "redirect_penalty_cycles": 449265,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 118584,
+          "time_at_freq": 0.0029109,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 3783226
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 90797440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 118584,
+      "time_at_freq": 0.0029109,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "arithmetic_loop"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 29927686375.240017,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 632246,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 2.99277e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.7409607969050023,
+            "required_Bps": 29927686375.240017
+          },
+          "priority": 3,
+          "score": 3.7409607969050023,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 525602 cycles versus issue/fetch floor 262801",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 262801,
+            "pressure": 2.0,
+            "read_port_cycles": 525602,
+            "write_port_cycles": 525601
+          },
+          "priority": 1,
+          "score": 2.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 87132,
+          "code_writes": 4396,
+          "control_ops": 1,
+          "data_lane_ops": 525601,
+          "data_ops": 525601,
+          "instructions": 525602,
+          "lane_ops": 525602,
+          "lane_slots": 525601,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 29686,
+          "steps": 525602,
+          "vm_ms": 3.534458,
+          "word_reads": 1051203,
+          "word_writes": 525601
+        },
+        "projected": {
+          "bandwidth_req": 29927686375.240017,
+          "base_cycles": 525602,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 632246,
+          "data_read_bytes": 4204812,
+          "data_write_bytes": 2102404,
+          "energy_proxy_pj": 514831.4,
+          "fetch_cycles": 262801,
+          "instruction_fetch_bytes": 6307224,
+          "issue_cycles": 262801,
+          "logical_bytes": 12614440,
+          "patch_penalty_cycles": 17584,
+          "read_port_cycles": 525602,
+          "redirect_penalty_cycles": 89058,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 87132,
+          "time_at_freq": 0.00042149733333333333,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 525601
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 12614440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 87132,
+      "time_at_freq": 0.00042149733333333333,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "branch_control"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 31209594254.778637,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 3261702,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 3.12096e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.9011992818473296,
+            "required_Bps": 31209594254.778637
+          },
+          "priority": 3,
+          "score": 3.9011992818473296,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 2827678 cycles versus issue/fetch floor 1413839",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1413839,
+            "pressure": 2.0,
+            "read_port_cycles": 2827678,
+            "write_port_cycles": 2827677
+          },
+          "priority": 1,
+          "score": 2.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 159748,
+          "code_writes": 3462,
+          "control_ops": 1,
+          "data_lane_ops": 2827677,
+          "data_ops": 2827677,
+          "instructions": 2827678,
+          "lane_ops": 2827678,
+          "lane_slots": 2827677,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 140058,
+          "steps": 2827678,
+          "vm_ms": 9.754,
+          "word_reads": 5655355,
+          "word_writes": 2827677
+        },
+        "projected": {
+          "bandwidth_req": 31209594254.778637,
+          "base_cycles": 2827678,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 3261702,
+          "data_read_bytes": 22621420,
+          "data_write_bytes": 11310708,
+          "energy_proxy_pj": 2599999.64,
+          "fetch_cycles": 1413839,
+          "instruction_fetch_bytes": 33932136,
+          "issue_cycles": 1413839,
+          "logical_bytes": 67864264,
+          "patch_penalty_cycles": 13848,
+          "read_port_cycles": 2827678,
+          "redirect_penalty_cycles": 420174,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 159748,
+          "time_at_freq": 0.002174468,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 2827677
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 67864264,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 159748,
+      "time_at_freq": 0.002174468,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitwise_shift"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 30077234061.26706,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 3820128,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 3.00772e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.7596542576583825,
+            "required_Bps": 30077234061.26706
+          },
+          "priority": 3,
+          "score": 3.7596542576583825,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 3191636 cycles versus issue/fetch floor 1595818",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 1595818,
+            "pressure": 2.0,
+            "read_port_cycles": 3191636,
+            "write_port_cycles": 3191635
+          },
+          "priority": 1,
+          "score": 2.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 177432,
+          "code_writes": 13982,
+          "control_ops": 1,
+          "data_lane_ops": 3191635,
+          "data_ops": 3191635,
+          "instructions": 3191636,
+          "lane_ops": 3191636,
+          "lane_slots": 3191635,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 190854,
+          "steps": 3191636,
+          "vm_ms": 10.167125,
+          "word_reads": 6383271,
+          "word_writes": 3191635
+        },
+        "projected": {
+          "bandwidth_req": 30077234061.26706,
+          "base_cycles": 3191636,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 3820128,
+          "data_read_bytes": 25533084,
+          "data_write_bytes": 12766540,
+          "energy_proxy_pj": 3099714.56,
+          "fetch_cycles": 1595818,
+          "instruction_fetch_bytes": 38299632,
+          "issue_cycles": 1595818,
+          "logical_bytes": 76599256,
+          "patch_penalty_cycles": 55928,
+          "read_port_cycles": 3191636,
+          "redirect_penalty_cycles": 572562,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 177432,
+          "time_at_freq": 0.002546752,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 3191635
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 76599256,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 177432,
+      "time_at_freq": 0.002546752,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "array_sieve"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 26503818531.736076,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 1423191,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 2.65038e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.3129773164670095,
+            "required_Bps": 26503818531.736076
+          },
+          "priority": 3,
+          "score": 3.3129773164670095,
+          "severity": "critical"
+        },
+        {
+          "detail": "self-modifying code patches add 301176 projected cycles (21.2% of cycles)",
+          "kind": "patches",
+          "metrics": {
+            "count": 75294,
+            "cycles_per_event": 4.0,
+            "penalty_cycles": 301176,
+            "share_of_cycles": 0.21162022525437554,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.0581011262718776,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 1047778 cycles versus issue/fetch floor 523889",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 523889,
+            "pressure": 2.0,
+            "read_port_cycles": 1047778,
+            "write_port_cycles": 1047777
+          },
+          "priority": 1,
+          "score": 2.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 17144,
+          "code_writes": 75294,
+          "control_ops": 1,
+          "data_lane_ops": 1047777,
+          "data_ops": 1047777,
+          "instructions": 1047778,
+          "lane_ops": 1047778,
+          "lane_slots": 1047777,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 24745,
+          "steps": 1047778,
+          "vm_ms": 4.6545,
+          "word_reads": 2095555,
+          "word_writes": 1047777
+        },
+        "projected": {
+          "bandwidth_req": 26503818531.736076,
+          "base_cycles": 1047778,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 1423191,
+          "data_read_bytes": 8382220,
+          "data_write_bytes": 4191108,
+          "energy_proxy_pj": 1238438.1400000001,
+          "fetch_cycles": 523889,
+          "instruction_fetch_bytes": 12573336,
+          "issue_cycles": 523889,
+          "logical_bytes": 25146664,
+          "patch_penalty_cycles": 301176,
+          "read_port_cycles": 1047778,
+          "redirect_penalty_cycles": 74235,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 17144,
+          "time_at_freq": 0.000948794,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1047777
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25146664,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 17144,
+      "time_at_freq": 0.000948794,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "recursive_fib"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 27630823588.268402,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 127928,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 2.76308e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.4538529485335503,
+            "required_Bps": 27630823588.268402
+          },
+          "priority": 3,
+          "score": 3.4538529485335503,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 98188 cycles versus issue/fetch floor 49094",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 49094,
+            "pressure": 2.0,
+            "read_port_cycles": 98188,
+            "write_port_cycles": 98187
+          },
+          "priority": 1,
+          "score": 2.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 39320,
+          "code_writes": 4928,
+          "control_ops": 1,
+          "data_lane_ops": 98187,
+          "data_ops": 98187,
+          "instructions": 98188,
+          "lane_ops": 98188,
+          "lane_slots": 98187,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 3342,
+          "steps": 98188,
+          "vm_ms": 2.262,
+          "word_reads": 196375,
+          "word_writes": 98187
+        },
+        "projected": {
+          "bandwidth_req": 27630823588.268402,
+          "base_cycles": 98188,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 127928,
+          "data_read_bytes": 785500,
+          "data_write_bytes": 392748,
+          "energy_proxy_pj": 109001.04000000001,
+          "fetch_cycles": 49094,
+          "instruction_fetch_bytes": 1178256,
+          "issue_cycles": 49094,
+          "logical_bytes": 2356504,
+          "patch_penalty_cycles": 19712,
+          "read_port_cycles": 98188,
+          "redirect_penalty_cycles": 10026,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 39320,
+          "time_at_freq": 8.528533333333333e-05,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 98187
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 2356504,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 39320,
+      "time_at_freq": 8.528533333333333e-05,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "insertion_sort"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 30196205173.90998,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 1279110,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 3.01962e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.7745256467387476,
+            "required_Bps": 30196205173.90998
+          },
+          "priority": 3,
+          "score": 3.7745256467387476,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 1072891 cycles versus issue/fetch floor 536454",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 536454,
+            "pressure": 1.9999683104236337,
+            "read_port_cycles": 1072891,
+            "write_port_cycles": 1072875
+          },
+          "priority": 1,
+          "score": 1.9999683104236337,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 652628,
+          "code_writes": 6592,
+          "control_ops": 32,
+          "data_lane_ops": 1072875,
+          "data_ops": 1072875,
+          "instructions": 1072907,
+          "lane_ops": 1072907,
+          "lane_slots": 1072875,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 59929,
+          "steps": 1072907,
+          "vm_ms": 4.896792,
+          "word_reads": 2145782,
+          "word_writes": 1072875
+        },
+        "projected": {
+          "bandwidth_req": 30196205173.90998,
+          "base_cycles": 1072891,
+          "control_penalty_cycles": 64,
+          "cycles_proxy": 1279110,
+          "data_read_bytes": 8583128,
+          "data_write_bytes": 4291500,
+          "energy_proxy_pj": 1036812.12,
+          "fetch_cycles": 536454,
+          "instruction_fetch_bytes": 12874884,
+          "issue_cycles": 536454,
+          "logical_bytes": 25749512,
+          "patch_penalty_cycles": 26368,
+          "read_port_cycles": 1072891,
+          "redirect_penalty_cycles": 179787,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 652628,
+          "time_at_freq": 0.00085274,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1072875
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25749512,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 652628,
+      "time_at_freq": 0.00085274,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_scalar"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 30815053271.695004,
+      "bottleneck": "SRAM",
+      "config": "balanced",
+      "cycles_proxy": 1228889,
+      "diagnostics": [
+        {
+          "detail": "measured code lower bound 83886080 B exceeds SRAM capacity 4194304 B",
+          "kind": "SRAM",
+          "metrics": {
+            "available_bytes": 4194304,
+            "pressure": 20.0,
+            "required_bytes": 83886080
+          },
+          "priority": 3,
+          "score": 20.0,
+          "severity": "critical"
+        },
+        {
+          "detail": "projected logical bandwidth 3.08151e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 3.8518816589618754,
+            "required_Bps": 30815053271.695004
+          },
+          "priority": 3,
+          "score": 3.8518816589618754,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 1051887 cycles versus issue/fetch floor 525955",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 525955,
+            "pressure": 1.9999562700231008,
+            "read_port_cycles": 1051887,
+            "write_port_cycles": 1051877
+          },
+          "priority": 1,
+          "score": 1.9999562700231008,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 83886080,
+          "code_writes": 0,
+          "control_ops": 40,
+          "data_lane_ops": 1051870,
+          "data_ops": 1051870,
+          "instructions": 1051910,
+          "lane_ops": 1051910,
+          "lane_slots": 1051870,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 83886080,
+          "pc_redirects": 58974,
+          "steps": 1051910,
+          "vm_ms": 27.53125,
+          "word_reads": 2103773,
+          "word_writes": 1051877
+        },
+        "projected": {
+          "bandwidth_req": 30815053271.695004,
+          "base_cycles": 1051887,
+          "control_penalty_cycles": 80,
+          "cycles_proxy": 1228889,
+          "data_read_bytes": 8415092,
+          "data_write_bytes": 4207508,
+          "energy_proxy_pj": 985007.7,
+          "fetch_cycles": 525955,
+          "instruction_fetch_bytes": 12622920,
+          "issue_cycles": 525955,
+          "logical_bytes": 25245520,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 1051887,
+          "redirect_penalty_cycles": 176922,
+          "sram_fit": false,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 83886080,
+          "time_at_freq": 0.0008192593333333333,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 1051877
+        }
+      },
+      "kind": "streamed-mimd",
+      "logical_bytes": 25245520,
+      "model": 3,
+      "sram_fit": false,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 83886080,
+      "time_at_freq": 0.0008192593333333333,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_mimd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 20153846153.846153,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 39,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 2.01538e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 2.519230769230769,
+            "required_Bps": 20153846153.846153
+          },
+          "priority": 3,
+          "score": 2.519230769230769,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 35 cycles versus issue/fetch floor 5",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 5,
+            "pressure": 7.0,
+            "read_port_cycles": 35,
+            "write_port_cycles": 32
+          },
+          "priority": 1,
+          "score": 7.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 256,
+          "code_writes": 0,
+          "control_ops": 2,
+          "data_lane_ops": 32,
+          "data_ops": 8,
+          "instructions": 10,
+          "lane_ops": 32,
+          "lane_slots": 32,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 512,
+          "pc_redirects": 0,
+          "steps": 10,
+          "vm_ms": 1.868333,
+          "word_reads": 69,
+          "word_writes": 32
+        },
+        "projected": {
+          "bandwidth_req": 20153846153.846153,
+          "base_cycles": 35,
+          "control_penalty_cycles": 4,
+          "cycles_proxy": 39,
+          "data_read_bytes": 276,
+          "data_write_bytes": 128,
+          "energy_proxy_pj": 32.74,
+          "fetch_cycles": 5,
+          "instruction_fetch_bytes": 120,
+          "issue_cycles": 5,
+          "logical_bytes": 524,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 35,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 256,
+          "time_at_freq": 2.6e-08,
+          "total_utilization": 0.8,
+          "utilization": 1.0,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 32
+        }
+      },
+      "kind": "simd",
+      "logical_bytes": 524,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 256,
+      "time_at_freq": 2.6e-08,
+      "total_utilization": 0.8,
+      "utilization": 1.0,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_simd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 2.0,
+        "dram_bandwidth_Bps": 8000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 4.0,
+          "pj_per_cycle": 0.5,
+          "pj_per_logical_byte": 0.01,
+          "pj_per_patch": 3.0,
+          "pj_per_redirect": 2.0
+        },
+        "fetch_bytes_per_cycle": 24.0,
+        "frequency_hz": 1500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 2,
+        "lane_utilization_threshold": 0.75,
+        "name": "balanced",
+        "patch_penalty_cycles": 4.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 2,
+        "redirect_penalty_cycles": 3.0,
+        "sram_bytes": 4194304,
+        "word_bytes": 4,
+        "write_ports": 1
+      },
+      "bandwidth_req": 15260869565.21739,
+      "bottleneck": "bandwidth",
+      "config": "balanced",
+      "cycles_proxy": 92,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.52609e+10 B/s exceeds DRAM limit 8e+09 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 8000000000.0,
+            "pressure": 1.9076086956521738,
+            "required_Bps": 15260869565.21739
+          },
+          "priority": 3,
+          "score": 1.9076086956521738,
+          "severity": "critical"
+        },
+        {
+          "detail": "control operations add 36 projected cycles (39.1% of cycles)",
+          "kind": "control",
+          "metrics": {
+            "count": 18,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 36,
+            "share_of_cycles": 0.391304347826087,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.9565217391304348,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 56 cycles versus issue/fetch floor 17",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 17,
+            "pressure": 3.2941176470588234,
+            "read_port_cycles": 56,
+            "write_port_cycles": 21
+          },
+          "priority": 1,
+          "score": 3.2941176470588234,
+          "severity": "warning"
+        },
+        {
+          "detail": "SIMD active-lane fraction 32.8% is below the configured 75.0% threshold",
+          "kind": "lane-underutilization",
+          "metrics": {
+            "active_data_lanes": 21,
+            "lane_slots": 64,
+            "threshold": 0.75,
+            "utilization": 0.328125
+          },
+          "priority": 2,
+          "score": 0.5625,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 512,
+          "code_writes": 0,
+          "control_ops": 18,
+          "data_lane_ops": 21,
+          "data_ops": 16,
+          "instructions": 34,
+          "lane_ops": 21,
+          "lane_slots": 64,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 1536,
+          "pc_redirects": 0,
+          "steps": 34,
+          "vm_ms": 1.806375,
+          "word_reads": 111,
+          "word_writes": 21
+        },
+        "projected": {
+          "bandwidth_req": 15260869565.21739,
+          "base_cycles": 56,
+          "control_penalty_cycles": 36,
+          "cycles_proxy": 92,
+          "data_read_bytes": 444,
+          "data_write_bytes": 84,
+          "energy_proxy_pj": 127.36,
+          "fetch_cycles": 17,
+          "instruction_fetch_bytes": 408,
+          "issue_cycles": 17,
+          "logical_bytes": 936,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 56,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 512,
+          "time_at_freq": 6.133333333333334e-08,
+          "total_utilization": 0.15441176470588236,
+          "utilization": 0.328125,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 21
+        }
+      },
+      "kind": "simd-runtime-decode",
+      "logical_bytes": 936,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 512,
+      "time_at_freq": 6.133333333333334e-08,
+      "total_utilization": 0.15441176470588236,
+      "utilization": 0.328125,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_runtime_decode"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 172980980700.26505,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 1312246,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.72981e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.702827823441641,
+            "required_Bps": 172980980700.26505
+          },
+          "priority": 3,
+          "score": 2.702827823441641,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 299510 projected cycles (22.8% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 149755,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 299510,
+            "share_of_cycles": 0.22824226555081897,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.1412113277540947,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 945807 cycles versus issue/fetch floor 945807",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 945807,
+            "pressure": 1.0,
+            "read_port_cycles": 945807,
+            "write_port_cycles": 945807
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 118584,
+          "code_writes": 33464,
+          "control_ops": 1,
+          "data_lane_ops": 3783226,
+          "data_ops": 3783226,
+          "instructions": 3783227,
+          "lane_ops": 3783227,
+          "lane_slots": 3783226,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 149755,
+          "steps": 3783227,
+          "vm_ms": 14.071917,
+          "word_reads": 7566453,
+          "word_writes": 3783226
+        },
+        "projected": {
+          "bandwidth_req": 172980980700.26505,
+          "base_cycles": 945807,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 1312246,
+          "data_read_bytes": 30265812,
+          "data_write_bytes": 15132904,
+          "energy_proxy_pj": 899656.4,
+          "fetch_cycles": 945807,
+          "instruction_fetch_bytes": 45398724,
+          "issue_cycles": 945807,
+          "logical_bytes": 90797440,
+          "patch_penalty_cycles": 66928,
+          "read_port_cycles": 945807,
+          "redirect_penalty_cycles": 299510,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 118584,
+          "time_at_freq": 0.0005248984,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 945807
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 90797440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 118584,
+      "time_at_freq": 0.0005248984,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "arithmetic_loop"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 158023410801.43912,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 199566,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.58023e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.4691157937724864,
+            "required_Bps": 158023410801.43912
+          },
+          "priority": 3,
+          "score": 2.4691157937724864,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 59372 projected cycles (29.8% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 29686,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 59372,
+            "share_of_cycles": 0.2975055871240592,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.487527935620296,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 131401 cycles versus issue/fetch floor 131401",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 131401,
+            "pressure": 1.0,
+            "read_port_cycles": 131401,
+            "write_port_cycles": 131401
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 87132,
+          "code_writes": 4396,
+          "control_ops": 1,
+          "data_lane_ops": 525601,
+          "data_ops": 525601,
+          "instructions": 525602,
+          "lane_ops": 525602,
+          "lane_slots": 525601,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 29686,
+          "steps": 525602,
+          "vm_ms": 3.534458,
+          "word_reads": 1051203,
+          "word_writes": 525601
+        },
+        "projected": {
+          "bandwidth_req": 158023410801.43912,
+          "base_cycles": 131401,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 199566,
+          "data_read_bytes": 4204812,
+          "data_write_bytes": 2102404,
+          "energy_proxy_pj": 137068.40000000002,
+          "fetch_cycles": 131401,
+          "instruction_fetch_bytes": 6307224,
+          "issue_cycles": 131401,
+          "logical_bytes": 12614440,
+          "patch_penalty_cycles": 8792,
+          "read_port_cycles": 131401,
+          "redirect_penalty_cycles": 59372,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 87132,
+          "time_at_freq": 7.98264e-05,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 131401
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 12614440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 87132,
+      "time_at_freq": 7.98264e-05,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "branch_control"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 170691465761.7351,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 993961,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.70691e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.667054152527111,
+            "required_Bps": 170691465761.7351
+          },
+          "priority": 3,
+          "score": 2.667054152527111,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 280116 projected cycles (28.2% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 140058,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 280116,
+            "share_of_cycles": 0.28181789828775977,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.4090894914387988,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 706920 cycles versus issue/fetch floor 706920",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 706920,
+            "pressure": 1.0,
+            "read_port_cycles": 706920,
+            "write_port_cycles": 706920
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 159748,
+          "code_writes": 3462,
+          "control_ops": 1,
+          "data_lane_ops": 2827677,
+          "data_ops": 2827677,
+          "instructions": 2827678,
+          "lane_ops": 2827678,
+          "lane_slots": 2827677,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 140058,
+          "steps": 2827678,
+          "vm_ms": 9.754,
+          "word_reads": 5655355,
+          "word_writes": 2827677
+        },
+        "projected": {
+          "bandwidth_req": 170691465761.7351,
+          "base_cycles": 706920,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 993961,
+          "data_read_bytes": 22621420,
+          "data_write_bytes": 11310708,
+          "energy_proxy_pj": 681634.52,
+          "fetch_cycles": 706920,
+          "instruction_fetch_bytes": 33932136,
+          "issue_cycles": 706920,
+          "logical_bytes": 67864264,
+          "patch_penalty_cycles": 6924,
+          "read_port_cycles": 706920,
+          "redirect_penalty_cycles": 280116,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 159748,
+          "time_at_freq": 0.0003975844,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 706920
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 67864264,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 159748,
+      "time_at_freq": 0.0003975844,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitwise_shift"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 158579823150.726,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 1207582,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.5858e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.477809736730094,
+            "required_Bps": 158579823150.726
+          },
+          "priority": 3,
+          "score": 2.477809736730094,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 381708 projected cycles (31.6% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 190854,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 381708,
+            "share_of_cycles": 0.3160928201977174,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.580464100988587,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 797909 cycles versus issue/fetch floor 797909",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 797909,
+            "pressure": 1.0,
+            "read_port_cycles": 797909,
+            "write_port_cycles": 797909
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 177432,
+          "code_writes": 13982,
+          "control_ops": 1,
+          "data_lane_ops": 3191635,
+          "data_ops": 3191635,
+          "instructions": 3191636,
+          "lane_ops": 3191636,
+          "lane_slots": 3191635,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 190854,
+          "steps": 3191636,
+          "vm_ms": 10.167125,
+          "word_reads": 6383271,
+          "word_writes": 3191635
+        },
+        "projected": {
+          "bandwidth_req": 158579823150.726,
+          "base_cycles": 797909,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 1207582,
+          "data_read_bytes": 25533084,
+          "data_write_bytes": 12766540,
+          "energy_proxy_pj": 829349.68,
+          "fetch_cycles": 797909,
+          "instruction_fetch_bytes": 38299632,
+          "issue_cycles": 797909,
+          "logical_bytes": 76599256,
+          "patch_penalty_cycles": 27964,
+          "read_port_cycles": 797909,
+          "redirect_penalty_cycles": 381708,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 177432,
+          "time_at_freq": 0.0004830328,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 797909
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 76599256,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 177432,
+      "time_at_freq": 0.0004830328,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "array_sieve"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 136067953179.92139,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 462024,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.36068e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.1260617684362715,
+            "required_Bps": 136067953179.92139
+          },
+          "priority": 3,
+          "score": 2.1260617684362715,
+          "severity": "critical"
+        },
+        {
+          "detail": "self-modifying code patches add 150588 projected cycles (32.6% of cycles)",
+          "kind": "patches",
+          "metrics": {
+            "count": 75294,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 150588,
+            "share_of_cycles": 0.32593112046127476,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.6296556023063737,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 261945 cycles versus issue/fetch floor 261945",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 261945,
+            "pressure": 1.0,
+            "read_port_cycles": 261945,
+            "write_port_cycles": 261945
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 17144,
+          "code_writes": 75294,
+          "control_ops": 1,
+          "data_lane_ops": 1047777,
+          "data_ops": 1047777,
+          "instructions": 1047778,
+          "lane_ops": 1047778,
+          "lane_slots": 1047777,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 24745,
+          "steps": 1047778,
+          "vm_ms": 4.6545,
+          "word_reads": 2095555,
+          "word_writes": 1047777
+        },
+        "projected": {
+          "bandwidth_req": 136067953179.92139,
+          "base_cycles": 261945,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 462024,
+          "data_read_bytes": 8382220,
+          "data_write_bytes": 4191108,
+          "energy_proxy_pj": 318178.12,
+          "fetch_cycles": 261945,
+          "instruction_fetch_bytes": 12573336,
+          "issue_cycles": 261945,
+          "logical_bytes": 25146664,
+          "patch_penalty_cycles": 150588,
+          "read_port_cycles": 261945,
+          "redirect_penalty_cycles": 49490,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 17144,
+          "time_at_freq": 0.0001848096,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 261945
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25146664,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 17144,
+      "time_at_freq": 0.0001848096,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "recursive_fib"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 143381522585.66977,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 41088,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.43382e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.24033629040109,
+            "required_Bps": 143381522585.66977
+          },
+          "priority": 3,
+          "score": 2.24033629040109,
+          "severity": "critical"
+        },
+        {
+          "detail": "self-modifying code patches add 9856 projected cycles (24.0% of cycles)",
+          "kind": "patches",
+          "metrics": {
+            "count": 4928,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 9856,
+            "share_of_cycles": 0.2398753894080997,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.1993769470404985,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 24547 cycles versus issue/fetch floor 24547",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 24547,
+            "pressure": 1.0,
+            "read_port_cycles": 24547,
+            "write_port_cycles": 24547
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 39320,
+          "code_writes": 4928,
+          "control_ops": 1,
+          "data_lane_ops": 98187,
+          "data_ops": 98187,
+          "instructions": 98188,
+          "lane_ops": 98188,
+          "lane_slots": 98187,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 3342,
+          "steps": 98188,
+          "vm_ms": 2.262,
+          "word_reads": 196375,
+          "word_writes": 98187
+        },
+        "projected": {
+          "bandwidth_req": 143381522585.66977,
+          "base_cycles": 24547,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 41088,
+          "data_read_bytes": 785500,
+          "data_write_bytes": 392748,
+          "energy_proxy_pj": 28271.120000000003,
+          "fetch_cycles": 24547,
+          "instruction_fetch_bytes": 1178256,
+          "issue_cycles": 24547,
+          "logical_bytes": 2356504,
+          "patch_penalty_cycles": 9856,
+          "read_port_cycles": 24547,
+          "redirect_penalty_cycles": 6684,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 39320,
+          "time_at_freq": 1.64352e-05,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 24547
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 2356504,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 39320,
+      "time_at_freq": 1.64352e-05,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "insertion_sort"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 160412707668.30884,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 401301,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.60413e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.5064485573173254,
+            "required_Bps": 160412707668.30884
+          },
+          "priority": 3,
+          "score": 2.5064485573173254,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 119858 projected cycles (29.9% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 59929,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 119858,
+            "share_of_cycles": 0.2986735642323343,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.4933678211616714,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 652628,
+          "code_writes": 6592,
+          "control_ops": 32,
+          "data_lane_ops": 1072875,
+          "data_ops": 1072875,
+          "instructions": 1072907,
+          "lane_ops": 1072907,
+          "lane_slots": 1072875,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 59929,
+          "steps": 1072907,
+          "vm_ms": 4.896792,
+          "word_reads": 2145782,
+          "word_writes": 1072875
+        },
+        "projected": {
+          "bandwidth_req": 160412707668.30884,
+          "base_cycles": 268227,
+          "control_penalty_cycles": 32,
+          "cycles_proxy": 401301,
+          "data_read_bytes": 8583128,
+          "data_write_bytes": 4291500,
+          "energy_proxy_pj": 275560.76,
+          "fetch_cycles": 268227,
+          "instruction_fetch_bytes": 12874884,
+          "issue_cycles": 268227,
+          "logical_bytes": 25749512,
+          "patch_penalty_cycles": 13184,
+          "read_port_cycles": 268223,
+          "redirect_penalty_cycles": 119858,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 652628,
+          "time_at_freq": 0.0001605204,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 268219
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25749512,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 652628,
+      "time_at_freq": 0.0001605204,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_scalar"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 165667802376.06506,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 380966,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.65668e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 2.5885594121260165,
+            "required_Bps": 165667802376.06506
+          },
+          "priority": 3,
+          "score": 2.5885594121260165,
+          "severity": "critical"
+        },
+        {
+          "detail": "PC redirects add 117948 projected cycles (31.0% of cycles)",
+          "kind": "redirects",
+          "metrics": {
+            "count": 58974,
+            "cycles_per_event": 2.0,
+            "penalty_cycles": 117948,
+            "share_of_cycles": 0.3096024317130663,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.5480121585653313,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 83886080,
+          "code_writes": 0,
+          "control_ops": 40,
+          "data_lane_ops": 1051870,
+          "data_ops": 1051870,
+          "instructions": 1051910,
+          "lane_ops": 1051910,
+          "lane_slots": 1051870,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 83886080,
+          "pc_redirects": 58974,
+          "steps": 1051910,
+          "vm_ms": 27.53125,
+          "word_reads": 2103773,
+          "word_writes": 1051877
+        },
+        "projected": {
+          "bandwidth_req": 165667802376.06506,
+          "base_cycles": 262978,
+          "control_penalty_cycles": 40,
+          "cycles_proxy": 380966,
+          "data_read_bytes": 8415092,
+          "data_write_bytes": 4207508,
+          "energy_proxy_pj": 261434.8,
+          "fetch_cycles": 262978,
+          "instruction_fetch_bytes": 12622920,
+          "issue_cycles": 262978,
+          "logical_bytes": 25245520,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 262972,
+          "redirect_penalty_cycles": 117948,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 83886080,
+          "time_at_freq": 0.0001523864,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 262970
+        }
+      },
+      "kind": "streamed-mimd",
+      "logical_bytes": 25245520,
+      "model": 3,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 83886080,
+      "time_at_freq": 0.0001523864,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_mimd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 119090909090.9091,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 11,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 1.19091e+11 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 1.8607954545454548,
+            "required_Bps": 119090909090.9091
+          },
+          "priority": 3,
+          "score": 1.8607954545454548,
+          "severity": "critical"
+        },
+        {
+          "detail": "memory ports require 9 cycles versus issue/fetch floor 3",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 3,
+            "pressure": 3.0,
+            "read_port_cycles": 9,
+            "write_port_cycles": 8
+          },
+          "priority": 1,
+          "score": 3.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 256,
+          "code_writes": 0,
+          "control_ops": 2,
+          "data_lane_ops": 32,
+          "data_ops": 8,
+          "instructions": 10,
+          "lane_ops": 32,
+          "lane_slots": 32,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 512,
+          "pc_redirects": 0,
+          "steps": 10,
+          "vm_ms": 1.868333,
+          "word_reads": 69,
+          "word_writes": 32
+        },
+        "projected": {
+          "bandwidth_req": 119090909090.9091,
+          "base_cycles": 9,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 11,
+          "data_read_bytes": 276,
+          "data_write_bytes": 128,
+          "energy_proxy_pj": 6.82,
+          "fetch_cycles": 3,
+          "instruction_fetch_bytes": 120,
+          "issue_cycles": 3,
+          "logical_bytes": 524,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 9,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 256,
+          "time_at_freq": 4.4e-09,
+          "total_utilization": 0.8,
+          "utilization": 1.0,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 8
+        }
+      },
+      "kind": "simd",
+      "logical_bytes": 524,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 256,
+      "time_at_freq": 4.4e-09,
+      "total_utilization": 0.8,
+      "utilization": 1.0,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_simd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 64000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 1.0,
+          "pj_per_cycle": 0.2,
+          "pj_per_logical_byte": 0.005,
+          "pj_per_patch": 1.0,
+          "pj_per_redirect": 1.0
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2500000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "wide_simd",
+        "patch_penalty_cycles": 2.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 2.0,
+        "sram_bytes": 134217728,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 73125000000.0,
+      "bottleneck": "bandwidth",
+      "config": "wide_simd",
+      "cycles_proxy": 32,
+      "diagnostics": [
+        {
+          "detail": "projected logical bandwidth 7.3125e+10 B/s exceeds DRAM limit 6.4e+10 B/s",
+          "kind": "bandwidth",
+          "metrics": {
+            "available_Bps": 64000000000.0,
+            "pressure": 1.142578125,
+            "required_Bps": 73125000000.0
+          },
+          "priority": 3,
+          "score": 1.142578125,
+          "severity": "critical"
+        },
+        {
+          "detail": "control operations add 18 projected cycles (56.2% of cycles)",
+          "kind": "control",
+          "metrics": {
+            "count": 18,
+            "cycles_per_event": 1.0,
+            "penalty_cycles": 18,
+            "share_of_cycles": 0.5625,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 2.8125,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 14 cycles versus issue/fetch floor 9",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 9,
+            "pressure": 1.5555555555555556,
+            "read_port_cycles": 14,
+            "write_port_cycles": 6
+          },
+          "priority": 1,
+          "score": 1.5555555555555556,
+          "severity": "warning"
+        },
+        {
+          "detail": "SIMD active-lane fraction 32.8% is below the configured 85.0% threshold",
+          "kind": "lane-underutilization",
+          "metrics": {
+            "active_data_lanes": 21,
+            "lane_slots": 64,
+            "threshold": 0.85,
+            "utilization": 0.328125
+          },
+          "priority": 2,
+          "score": 0.6139705882352942,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 512,
+          "code_writes": 0,
+          "control_ops": 18,
+          "data_lane_ops": 21,
+          "data_ops": 16,
+          "instructions": 34,
+          "lane_ops": 21,
+          "lane_slots": 64,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 1536,
+          "pc_redirects": 0,
+          "steps": 34,
+          "vm_ms": 1.806375,
+          "word_reads": 111,
+          "word_writes": 21
+        },
+        "projected": {
+          "bandwidth_req": 73125000000.0,
+          "base_cycles": 14,
+          "control_penalty_cycles": 18,
+          "cycles_proxy": 32,
+          "data_read_bytes": 444,
+          "data_write_bytes": 84,
+          "energy_proxy_pj": 29.08,
+          "fetch_cycles": 9,
+          "instruction_fetch_bytes": 408,
+          "issue_cycles": 9,
+          "logical_bytes": 936,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 14,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 512,
+          "time_at_freq": 1.28e-08,
+          "total_utilization": 0.15441176470588236,
+          "utilization": 0.328125,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 6
+        }
+      },
+      "kind": "simd-runtime-decode",
+      "logical_bytes": 936,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 512,
+      "time_at_freq": 1.28e-08,
+      "total_utilization": 0.15441176470588236,
+      "utilization": 0.328125,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_runtime_decode"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 160841928492.40985,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 1129027,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 945807 cycles versus issue/fetch floor 945807",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 945807,
+            "pressure": 1.0,
+            "read_port_cycles": 945807,
+            "write_port_cycles": 945807
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 118584,
+          "code_writes": 33464,
+          "control_ops": 1,
+          "data_lane_ops": 3783226,
+          "data_ops": 3783226,
+          "instructions": 3783227,
+          "lane_ops": 3783227,
+          "lane_slots": 3783226,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 149755,
+          "steps": 3783227,
+          "vm_ms": 14.071917,
+          "word_reads": 7566453,
+          "word_writes": 3783226
+        },
+        "projected": {
+          "bandwidth_req": 160841928492.40985,
+          "base_cycles": 945807,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 1129027,
+          "data_read_bytes": 30265812,
+          "data_write_bytes": 15132904,
+          "energy_proxy_pj": 551678.37,
+          "fetch_cycles": 945807,
+          "instruction_fetch_bytes": 45398724,
+          "issue_cycles": 945807,
+          "logical_bytes": 90797440,
+          "patch_penalty_cycles": 33464,
+          "read_port_cycles": 945807,
+          "redirect_penalty_cycles": 149755,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 118584,
+          "time_at_freq": 0.0005645135,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 945807
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 90797440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 118584,
+      "time_at_freq": 0.0005645135,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "arithmetic_loop"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 152455101399.53107,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 165484,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 131401 cycles versus issue/fetch floor 131401",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 131401,
+            "pressure": 1.0,
+            "read_port_cycles": 131401,
+            "write_port_cycles": 131401
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 87132,
+          "code_writes": 4396,
+          "control_ops": 1,
+          "data_lane_ops": 525601,
+          "data_ops": 525601,
+          "instructions": 525602,
+          "lane_ops": 525602,
+          "lane_slots": 525601,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 29686,
+          "steps": 525602,
+          "vm_ms": 3.534458,
+          "word_reads": 1051203,
+          "word_writes": 525601
+        },
+        "projected": {
+          "bandwidth_req": 152455101399.53107,
+          "base_cycles": 131401,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 165484,
+          "data_read_bytes": 4204812,
+          "data_write_bytes": 2102404,
+          "energy_proxy_pj": 83115.72,
+          "fetch_cycles": 131401,
+          "instruction_fetch_bytes": 6307224,
+          "issue_cycles": 131401,
+          "logical_bytes": 12614440,
+          "patch_penalty_cycles": 4396,
+          "read_port_cycles": 131401,
+          "redirect_penalty_cycles": 29686,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 87132,
+          "time_at_freq": 8.2742e-05,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 131401
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 12614440,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 87132,
+      "time_at_freq": 8.2742e-05,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "branch_control"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 159597818073.21143,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 850441,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 706920 cycles versus issue/fetch floor 706920",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 706920,
+            "pressure": 1.0,
+            "read_port_cycles": 706920,
+            "write_port_cycles": 706920
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 159748,
+          "code_writes": 3462,
+          "control_ops": 1,
+          "data_lane_ops": 2827677,
+          "data_ops": 2827677,
+          "instructions": 2827678,
+          "lane_ops": 2827678,
+          "lane_slots": 2827677,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 140058,
+          "steps": 2827678,
+          "vm_ms": 9.754,
+          "word_reads": 5655355,
+          "word_writes": 2827677
+        },
+        "projected": {
+          "bandwidth_req": 159597818073.21143,
+          "base_cycles": 706920,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 850441,
+          "data_read_bytes": 22621420,
+          "data_write_bytes": 11310708,
+          "energy_proxy_pj": 417271.542,
+          "fetch_cycles": 706920,
+          "instruction_fetch_bytes": 33932136,
+          "issue_cycles": 706920,
+          "logical_bytes": 67864264,
+          "patch_penalty_cycles": 3462,
+          "read_port_cycles": 706920,
+          "redirect_penalty_cycles": 140058,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 159748,
+          "time_at_freq": 0.0004252205,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 706920
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 67864264,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 159748,
+      "time_at_freq": 0.0004252205,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitwise_shift"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 152778980918.39807,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 1002746,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 797909 cycles versus issue/fetch floor 797909",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 797909,
+            "pressure": 1.0,
+            "read_port_cycles": 797909,
+            "write_port_cycles": 797909
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 177432,
+          "code_writes": 13982,
+          "control_ops": 1,
+          "data_lane_ops": 3191635,
+          "data_ops": 3191635,
+          "instructions": 3191636,
+          "lane_ops": 3191636,
+          "lane_slots": 3191635,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 190854,
+          "steps": 3191636,
+          "vm_ms": 10.167125,
+          "word_reads": 6383271,
+          "word_writes": 3191635
+        },
+        "projected": {
+          "bandwidth_req": 152778980918.39807,
+          "base_cycles": 797909,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 1002746,
+          "data_read_bytes": 25533084,
+          "data_write_bytes": 12766540,
+          "energy_proxy_pj": 503111.86799999996,
+          "fetch_cycles": 797909,
+          "instruction_fetch_bytes": 38299632,
+          "issue_cycles": 797909,
+          "logical_bytes": 76599256,
+          "patch_penalty_cycles": 13982,
+          "read_port_cycles": 797909,
+          "redirect_penalty_cycles": 190854,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 177432,
+          "time_at_freq": 0.000501373,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 797909
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 76599256,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 177432,
+      "time_at_freq": 0.000501373,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "array_sieve"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 138937602386.83923,
+      "bottleneck": "patches",
+      "config": "compute_bound",
+      "cycles_proxy": 361985,
+      "diagnostics": [
+        {
+          "detail": "self-modifying code patches add 75294 projected cycles (20.8% of cycles)",
+          "kind": "patches",
+          "metrics": {
+            "count": 75294,
+            "cycles_per_event": 1.0,
+            "penalty_cycles": 75294,
+            "share_of_cycles": 0.20800309405085846,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 1.0400154702542923,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 261945 cycles versus issue/fetch floor 261945",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 261945,
+            "pressure": 1.0,
+            "read_port_cycles": 261945,
+            "write_port_cycles": 261945
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 17144,
+          "code_writes": 75294,
+          "control_ops": 1,
+          "data_lane_ops": 1047777,
+          "data_ops": 1047777,
+          "instructions": 1047778,
+          "lane_ops": 1047778,
+          "lane_slots": 1047777,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 24745,
+          "steps": 1047778,
+          "vm_ms": 4.6545,
+          "word_reads": 2095555,
+          "word_writes": 1047777
+        },
+        "projected": {
+          "bandwidth_req": 138937602386.83923,
+          "base_cycles": 261945,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 361985,
+          "data_read_bytes": 8382220,
+          "data_write_bytes": 4191108,
+          "energy_proxy_pj": 189761.742,
+          "fetch_cycles": 261945,
+          "instruction_fetch_bytes": 12573336,
+          "issue_cycles": 261945,
+          "logical_bytes": 25146664,
+          "patch_penalty_cycles": 75294,
+          "read_port_cycles": 261945,
+          "redirect_penalty_cycles": 24745,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 17144,
+          "time_at_freq": 0.0001809925,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 261945
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25146664,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 17144,
+      "time_at_freq": 0.0001809925,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "recursive_fib"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 143610457675.66577,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 32818,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 24547 cycles versus issue/fetch floor 24547",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 24547,
+            "pressure": 1.0,
+            "read_port_cycles": 24547,
+            "write_port_cycles": 24547
+          },
+          "priority": 1,
+          "score": 1.0,
+          "severity": "binding"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 39320,
+          "code_writes": 4928,
+          "control_ops": 1,
+          "data_lane_ops": 98187,
+          "data_ops": 98187,
+          "instructions": 98188,
+          "lane_ops": 98188,
+          "lane_slots": 98187,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 3342,
+          "steps": 98188,
+          "vm_ms": 2.262,
+          "word_reads": 196375,
+          "word_writes": 98187
+        },
+        "projected": {
+          "bandwidth_req": 143610457675.66577,
+          "base_cycles": 24547,
+          "control_penalty_cycles": 1,
+          "cycles_proxy": 32818,
+          "data_read_bytes": 785500,
+          "data_write_bytes": 392748,
+          "energy_proxy_pj": 16954.811999999998,
+          "fetch_cycles": 24547,
+          "instruction_fetch_bytes": 1178256,
+          "issue_cycles": 24547,
+          "logical_bytes": 2356504,
+          "patch_penalty_cycles": 4928,
+          "read_port_cycles": 24547,
+          "redirect_penalty_cycles": 3342,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 39320,
+          "time_at_freq": 1.6409e-05,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 24547
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 2356504,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 39320,
+      "time_at_freq": 1.6409e-05,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "insertion_sort"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 153829452177.54944,
+      "bottleneck": "balanced",
+      "config": "compute_bound",
+      "cycles_proxy": 334780,
+      "diagnostics": [],
+      "evidence": {
+        "measured": {
+          "code_bytes": 652628,
+          "code_writes": 6592,
+          "control_ops": 32,
+          "data_lane_ops": 1072875,
+          "data_ops": 1072875,
+          "instructions": 1072907,
+          "lane_ops": 1072907,
+          "lane_slots": 1072875,
+          "lanes": 1,
+          "masked_noops": 0,
+          "memory_bytes": 16777216,
+          "pc_redirects": 59929,
+          "steps": 1072907,
+          "vm_ms": 4.896792,
+          "word_reads": 2145782,
+          "word_writes": 1072875
+        },
+        "projected": {
+          "bandwidth_req": 153829452177.54944,
+          "base_cycles": 268227,
+          "control_penalty_cycles": 32,
+          "cycles_proxy": 334780,
+          "data_read_bytes": 8583128,
+          "data_write_bytes": 4291500,
+          "energy_proxy_pj": 167397.33600000004,
+          "fetch_cycles": 268227,
+          "instruction_fetch_bytes": 12874884,
+          "issue_cycles": 268227,
+          "logical_bytes": 25749512,
+          "patch_penalty_cycles": 6592,
+          "read_port_cycles": 268223,
+          "redirect_penalty_cycles": 59929,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 652628,
+          "time_at_freq": 0.00016739,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 268219
+        }
+      },
+      "kind": "flat-c",
+      "logical_bytes": 25749512,
+      "model": 0,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 652628,
+      "time_at_freq": 0.00016739,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_scalar"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 156808367909.76172,
+      "bottleneck": "balanced",
+      "config": "compute_bound",
+      "cycles_proxy": 321992,
+      "diagnostics": [],
+      "evidence": {
+        "measured": {
+          "code_bytes": 83886080,
+          "code_writes": 0,
+          "control_ops": 40,
+          "data_lane_ops": 1051870,
+          "data_ops": 1051870,
+          "instructions": 1051910,
+          "lane_ops": 1051910,
+          "lane_slots": 1051870,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 83886080,
+          "pc_redirects": 58974,
+          "steps": 1051910,
+          "vm_ms": 27.53125,
+          "word_reads": 2103773,
+          "word_writes": 1051877
+        },
+        "projected": {
+          "bandwidth_req": 156808367909.76172,
+          "base_cycles": 262978,
+          "control_penalty_cycles": 40,
+          "cycles_proxy": 321992,
+          "data_read_bytes": 8415092,
+          "data_write_bytes": 4207508,
+          "energy_proxy_pj": 159443.75999999998,
+          "fetch_cycles": 262978,
+          "instruction_fetch_bytes": 12622920,
+          "issue_cycles": 262978,
+          "logical_bytes": 25245520,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 262972,
+          "redirect_penalty_cycles": 58974,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 83886080,
+          "time_at_freq": 0.000160996,
+          "total_utilization": 1.0,
+          "utilization": 1.0,
+          "utilization_metric": "not applicable outside model 4",
+          "write_port_cycles": 262970
+        }
+      },
+      "kind": "streamed-mimd",
+      "logical_bytes": 25245520,
+      "model": 3,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 83886080,
+      "time_at_freq": 0.000160996,
+      "total_utilization": 1.0,
+      "utilization": 1.0,
+      "utilization_metric": "not applicable outside model 4",
+      "workload": "bitnet_mimd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 95272727272.72728,
+      "bottleneck": "ports",
+      "config": "compute_bound",
+      "cycles_proxy": 11,
+      "diagnostics": [
+        {
+          "detail": "memory ports require 9 cycles versus issue/fetch floor 3",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 3,
+            "pressure": 3.0,
+            "read_port_cycles": 9,
+            "write_port_cycles": 8
+          },
+          "priority": 1,
+          "score": 3.0,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 256,
+          "code_writes": 0,
+          "control_ops": 2,
+          "data_lane_ops": 32,
+          "data_ops": 8,
+          "instructions": 10,
+          "lane_ops": 32,
+          "lane_slots": 32,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 512,
+          "pc_redirects": 0,
+          "steps": 10,
+          "vm_ms": 1.868333,
+          "word_reads": 69,
+          "word_writes": 32
+        },
+        "projected": {
+          "bandwidth_req": 95272727272.72728,
+          "base_cycles": 9,
+          "control_penalty_cycles": 2,
+          "cycles_proxy": 11,
+          "data_read_bytes": 276,
+          "data_write_bytes": 128,
+          "energy_proxy_pj": 4.422,
+          "fetch_cycles": 3,
+          "instruction_fetch_bytes": 120,
+          "issue_cycles": 3,
+          "logical_bytes": 524,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 9,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 256,
+          "time_at_freq": 5.5e-09,
+          "total_utilization": 0.8,
+          "utilization": 1.0,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 8
+        }
+      },
+      "kind": "simd",
+      "logical_bytes": 524,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 256,
+      "time_at_freq": 5.5e-09,
+      "total_utilization": 0.8,
+      "utilization": 1.0,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_simd"
+    },
+    {
+      "assumptions": {
+        "control_penalty_cycles": 1.0,
+        "dram_bandwidth_Bps": 512000000000.0,
+        "energy_coefficients": {
+          "pj_per_control_op": 0.6,
+          "pj_per_cycle": 0.15,
+          "pj_per_logical_byte": 0.003,
+          "pj_per_patch": 0.6,
+          "pj_per_redirect": 0.6
+        },
+        "fetch_bytes_per_cycle": 48.0,
+        "frequency_hz": 2000000000.0,
+        "instruction_bytes": 12,
+        "issue_width": 4,
+        "lane_utilization_threshold": 0.85,
+        "name": "compute_bound",
+        "patch_penalty_cycles": 1.0,
+        "penalty_share_threshold": 0.2,
+        "read_ports": 8,
+        "redirect_penalty_cycles": 1.0,
+        "sram_bytes": 268435456,
+        "word_bytes": 4,
+        "write_ports": 4
+      },
+      "bandwidth_req": 58500000000.0,
+      "bottleneck": "control",
+      "config": "compute_bound",
+      "cycles_proxy": 32,
+      "diagnostics": [
+        {
+          "detail": "control operations add 18 projected cycles (56.2% of cycles)",
+          "kind": "control",
+          "metrics": {
+            "count": 18,
+            "cycles_per_event": 1.0,
+            "penalty_cycles": 18,
+            "share_of_cycles": 0.5625,
+            "threshold": 0.2
+          },
+          "priority": 2,
+          "score": 2.8125,
+          "severity": "warning"
+        },
+        {
+          "detail": "memory ports require 14 cycles versus issue/fetch floor 9",
+          "kind": "ports",
+          "metrics": {
+            "issue_fetch_floor_cycles": 9,
+            "pressure": 1.5555555555555556,
+            "read_port_cycles": 14,
+            "write_port_cycles": 6
+          },
+          "priority": 1,
+          "score": 1.5555555555555556,
+          "severity": "warning"
+        },
+        {
+          "detail": "SIMD active-lane fraction 32.8% is below the configured 85.0% threshold",
+          "kind": "lane-underutilization",
+          "metrics": {
+            "active_data_lanes": 21,
+            "lane_slots": 64,
+            "threshold": 0.85,
+            "utilization": 0.328125
+          },
+          "priority": 2,
+          "score": 0.6139705882352942,
+          "severity": "warning"
+        }
+      ],
+      "evidence": {
+        "measured": {
+          "code_bytes": 512,
+          "code_writes": 0,
+          "control_ops": 18,
+          "data_lane_ops": 21,
+          "data_ops": 16,
+          "instructions": 34,
+          "lane_ops": 21,
+          "lane_slots": 64,
+          "lanes": 4,
+          "masked_noops": 0,
+          "memory_bytes": 1536,
+          "pc_redirects": 0,
+          "steps": 34,
+          "vm_ms": 1.806375,
+          "word_reads": 111,
+          "word_writes": 21
+        },
+        "projected": {
+          "bandwidth_req": 58500000000.0,
+          "base_cycles": 14,
+          "control_penalty_cycles": 18,
+          "cycles_proxy": 32,
+          "data_read_bytes": 444,
+          "data_write_bytes": 84,
+          "energy_proxy_pj": 18.408,
+          "fetch_cycles": 9,
+          "instruction_fetch_bytes": 408,
+          "issue_cycles": 9,
+          "logical_bytes": 936,
+          "patch_penalty_cycles": 0,
+          "read_port_cycles": 14,
+          "redirect_penalty_cycles": 0,
+          "sram_fit": true,
+          "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+          "sram_required_bytes": 512,
+          "time_at_freq": 1.6e-08,
+          "total_utilization": 0.15441176470588236,
+          "utilization": 0.328125,
+          "utilization_metric": "data_lane_ops / lane_slots",
+          "write_port_cycles": 6
+        }
+      },
+      "kind": "simd-runtime-decode",
+      "logical_bytes": 936,
+      "model": 4,
+      "sram_fit": true,
+      "sram_footprint_basis": "measured code_bytes lower bound; data live set is not traced",
+      "sram_required_bytes": 512,
+      "time_at_freq": 1.6e-08,
+      "total_utilization": 0.15441176470588236,
+      "utilization": 0.328125,
+      "utilization_metric": "data_lane_ops / lane_slots",
+      "workload": "bitnet_runtime_decode"
+    }
+  ],
+  "schema": "oisc-hardware-model-v1",
+  "units": {
+    "bandwidth_req": "bytes/second",
+    "cycles_proxy": "cycles",
+    "dram_bandwidth_Bps": "bytes/second",
+    "energy_proxy_pj": "picojoules",
+    "logical_bytes": "bytes",
+    "sram_bytes": "bytes",
+    "sram_required_bytes": "bytes",
+    "time_at_freq": "seconds"
+  }
+}

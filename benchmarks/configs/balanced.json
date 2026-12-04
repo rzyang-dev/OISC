@@ -1,0 +1,24 @@
+{
+  "name": "balanced",
+  "frequency_hz": 1500000000,
+  "issue_width": 2,
+  "fetch_bytes_per_cycle": 24,
+  "instruction_bytes": 12,
+  "word_bytes": 4,
+  "read_ports": 2,
+  "write_ports": 1,
+  "redirect_penalty_cycles": 3,
+  "patch_penalty_cycles": 4,
+  "control_penalty_cycles": 2,
+  "sram_bytes": 4194304,
+  "dram_bandwidth_Bps": 8000000000,
+  "lane_utilization_threshold": 0.75,
+  "penalty_share_threshold": 0.2,
+  "energy_coefficients": {
+    "pj_per_cycle": 0.5,
+    "pj_per_logical_byte": 0.01,
+    "pj_per_redirect": 2.0,
+    "pj_per_patch": 3.0,
+    "pj_per_control_op": 4.0
+  }
+}

@@ -19,6 +19,7 @@ SUBLEQ 映像的生成。
 - 运行锁步 `sqsimd` lane：共享 PC、每 lane 私有数据、混合分支显式 fault。
 - 运行 2-bit packed 三值权重的运行期 SIMD mask 解码。
 - 运行 2-bit 三值权重 / 8-bit 激活的无乘法 low-bit dot-product 内核。
+- 在硬件设计台里调频率、端口、取指、SRAM 和 penalty，实时查看资源瓶颈。
 - 在 SUBLEQ 目标上运行目标侧 Forth，甚至跑 C4 自编译与嵌套 bootstrap。
 
 ## 先看效果
@@ -66,6 +67,15 @@ start web/index.html      # Windows
 多流 trace 可视化器可直接回放 FIFO、唤醒、严格拓扑错误和 deadlock：
 <https://rzyang-dev.github.io/OISC/streams.html>
 
+硬件参数设计台可直接打开，不依赖服务器：
+
+```sh
+open web/design.html
+```
+
+它把 VM 实测 profile 投影到可编辑的 issue、fetch、端口、SRAM、DRAM 和
+penalty 假设上，并明确区分实测与投影。
+
 ## 从哪里开始
 
 - 想亲手试：`make demo` 或打开 [web/index.html](web/index.html)
@@ -73,8 +83,11 @@ start web/index.html      # Windows
   [docs/design.md](docs/design.md)
 - 想研究多流：[docs/multi-stream.md](docs/multi-stream.md)
 - 想看低精度并行路线：[docs/bitnet.md](docs/bitnet.md)
-- 想验证实现：`make test`、`make fuzz`、`make sanitize-streamed-tcc-test`
-- 想测量硬件参数：`make profile-bench`、`make report`
+- 想看硬件探索路线：[docs/hardware-research.md](docs/hardware-research.md)
+- 想验证实现：`make test`、`make research-test`、`make fuzz`、
+  `make sanitize-streamed-tcc-test`
+- 想测量和反推硬件参数：`make profile-bench`、`make hardware-envelope`、
+  `make report`
 - 想看已知边界：[docs/status.md](docs/status.md) 的“限制”一节
 - 想读工作负载与硬件分析：[技术报告](output/pdf/OISC_Lab_Workload_Hardware_Report.pdf)
 - 想参与贡献：[CONTRIBUTING.md](CONTRIBUTING.md)

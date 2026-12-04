@@ -97,6 +97,10 @@ def scalar_metrics(profile):
         "lane_ops_per_instruction": (
             profile["lane_ops"] / instructions if instructions else 0
         ),
+        "data_lane_utilization": (
+            profile["data_lane_ops"] / profile["lane_slots"]
+            if profile["lane_slots"] else 0
+        ),
         "bytes_per_instruction": (
             profile["code_bytes"] / instructions if instructions else 0
         ),
@@ -343,6 +347,10 @@ def main():
         "input_ops",
         "output_ops",
         "lane_ops",
+        "data_ops",
+        "lane_slots",
+        "data_lane_ops",
+        "masked_noops",
         "memory_ops",
         "memory_ops_per_instruction",
         "branch_ratio",
@@ -351,6 +359,7 @@ def main():
         "control_ratio",
         "selfmod_rate",
         "lane_ops_per_instruction",
+        "data_lane_utilization",
         "bytes_per_instruction",
         "stdout_bytes",
     ]

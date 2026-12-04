@@ -21,6 +21,10 @@ REQUIRED = {
     "input_ops",
     "output_ops",
     "lane_ops",
+    "data_ops",
+    "lane_slots",
+    "data_lane_ops",
+    "masked_noops",
 }
 
 

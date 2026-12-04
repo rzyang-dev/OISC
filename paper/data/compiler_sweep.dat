@@ -1,0 +1,8 @@
+workload steps code_bytes no_unwind_bytes image_saved o_levels_identical
+Arithmetic 3783227 118584 118588 36 yes
+Branch 525602 87132 87136 36 yes
+Bitwise 2827678 159748 159752 36 yes
+Memory 3191636 177432 177436 36 yes
+Recursion 1047778 17144 17128 56 yes
+Sort 98188 39320 39324 36 yes
+BitNet 1072907 652628 651973 695 yes

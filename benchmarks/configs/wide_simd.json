@@ -1,0 +1,24 @@
+{
+  "name": "wide_simd",
+  "frequency_hz": 2500000000,
+  "issue_width": 4,
+  "fetch_bytes_per_cycle": 48,
+  "instruction_bytes": 12,
+  "word_bytes": 4,
+  "read_ports": 8,
+  "write_ports": 4,
+  "redirect_penalty_cycles": 2,
+  "patch_penalty_cycles": 2,
+  "control_penalty_cycles": 1,
+  "sram_bytes": 134217728,
+  "dram_bandwidth_Bps": 64000000000,
+  "lane_utilization_threshold": 0.85,
+  "penalty_share_threshold": 0.2,
+  "energy_coefficients": {
+    "pj_per_cycle": 0.2,
+    "pj_per_logical_byte": 0.005,
+    "pj_per_redirect": 1.0,
+    "pj_per_patch": 1.0,
+    "pj_per_control_op": 1.0
+  }
+}

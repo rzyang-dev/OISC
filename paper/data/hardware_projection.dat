@@ -1,0 +1,9 @@
+config workload cycles time_us bandwidth_gbps data_util_pct total_util_pct bottleneck
+tiny SIMD 71 0.710 0.738 100.000 80.000 bandwidth
+tiny Runtime 129 1.290 0.726 32.812 15.441 bandwidth
+balanced SIMD 39 0.026 20.154 100.000 80.000 bandwidth
+balanced Runtime 92 0.061 15.261 32.812 15.441 bandwidth
+wide-simd SIMD 11 0.004 119.091 100.000 80.000 bandwidth
+wide-simd Runtime 32 0.013 73.125 32.812 15.441 bandwidth
+compute-bound SIMD 11 0.005 95.273 100.000 80.000 ports
+compute-bound Runtime 32 0.016 58.500 32.812 15.441 control

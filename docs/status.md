@@ -1,7 +1,7 @@
 # OISC Lab Status
 
-最后核对：2026-12-04，发布基线 `v0.4.0`；工作负载、profile 与技术报告为
-其后的未发布增量。
+最后核对：2026-12-04，发布基线 `v0.7.0`；硬件投影、逆向包络、编译器审计、
+ternary 扫描与技术报告为未发布增量。
 
 本页是能力和边界的单一入口。设计文章描述来由与权衡；当文章与代码冲突时，
 以本页、`include/`、`tools/sqvm.c` 和测试为准。
@@ -26,10 +26,15 @@
 | 共享数据 bank | 1 或 2 个 | `--shared`、`--shared2` |
 | 每流 local/context bank | 支持 | `.local`、`.context` |
 | 浏览器实验台 | 原型，已差分验证 | `web/index.html` |
+| 硬件投影设计台 | 原型，40 项模型自检 | `web/design.html` |
 | Model 3 trace 可视化 | 原型，已差分验证 | `web/streams.html` |
 | 三值 BitNet 参考内核 | 标量与 MIMD 版本 | [examples/bitnet](../examples/bitnet/)、[bitnet.md](bitnet.md) |
 | 机器画像与参数基准 | 支持 | `--profile-json`、[profiling.md](profiling.md) |
-| 工作负载与硬件分析报告 | 9 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
+| 正向硬件投影 | 支持，4 组预设 | `make hardware-model` |
+| 逆向资源包络 | 支持，零 penalty 下界 | `make hardware-envelope` |
+| 编译器优化审计 | 支持，8 个 profile | `make compiler-sweep` |
+| ternary 列/稀疏/lane 扫描 | 支持 | `make ternary-sweep`、`make ternary-lane-sweep` |
+| 工作负载与硬件分析报告 | 12 页 PDF | [输出报告](../output/pdf/OISC_Lab_Workload_Hardware_Report.pdf) |
 | QEMU RISC-V flat 后端 | 独立交叉检查 | `make qemu-flat-smoke` |
 | QEMU model 3 前端 | 未实现 | 暂缓 |
 
@@ -58,14 +63,15 @@ stream 有独立代码、数据、栈和自修改状态，但内存开销高。`
 make test
 make demo
 make web-test
+make research-test
 make fuzz
 make sanitize-streamed-tcc-test
 make qemu-flat-smoke
 ```
 
-`make test` 是常规门槛。`make web-test` 要求本机有 Node.js，并比较 JS 与 C
-VM 的完整映像字节、stdout、退出码和步数。QEMU、C4 和长时间 fuzz 是显式
-验证目标，不进入默认 CI。
+`make test` 是常规门槛，已经包含 `make research-test`。`make web-test`
+要求本机有 Node.js，并比较 JS 与 C VM 的完整映像字节、stdout、退出码和
+步数。QEMU、C4 和长时间 fuzz 是显式验证目标，不进入默认 CI。
 
 ## 许可证
 

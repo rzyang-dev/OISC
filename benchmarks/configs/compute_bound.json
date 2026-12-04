@@ -1,0 +1,24 @@
+{
+  "name": "compute_bound",
+  "frequency_hz": 2000000000,
+  "issue_width": 4,
+  "fetch_bytes_per_cycle": 48,
+  "instruction_bytes": 12,
+  "word_bytes": 4,
+  "read_ports": 8,
+  "write_ports": 4,
+  "redirect_penalty_cycles": 1,
+  "patch_penalty_cycles": 1,
+  "control_penalty_cycles": 1,
+  "sram_bytes": 268435456,
+  "dram_bandwidth_Bps": 512000000000,
+  "lane_utilization_threshold": 0.85,
+  "penalty_share_threshold": 0.2,
+  "energy_coefficients": {
+    "pj_per_cycle": 0.15,
+    "pj_per_logical_byte": 0.003,
+    "pj_per_redirect": 0.6,
+    "pj_per_patch": 0.6,
+    "pj_per_control_op": 0.6
+  }
+}

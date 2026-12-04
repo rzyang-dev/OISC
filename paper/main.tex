@@ -12,8 +12,14 @@
 \usepackage{xcolor}
 \pgfplotsset{compat=1.18}
 \pgfplotstableread[col sep=space]{data/workloads.dat}\workloads
+\pgfplotstableread[col sep=space]{data/compiler_sweep.dat}\compilersweep
 \pgfplotstableread[col sep=space]{data/bitnet.dat}\bitnet
 \pgfplotstableread[col sep=space]{data/lane_sweep.dat}\lanesweep
+\pgfplotstableread[col sep=space]{data/ternary_scaling.dat}\ternaryscaling
+\pgfplotstableread[col sep=space]{data/ternary_lane_scaling.dat}\ternarylane
+\pgfplotstableread[col sep=space]{data/hardware_configs.dat}\hardwareconfigs
+\pgfplotstableread[col sep=space]{data/hardware_projection.dat}\hardwareprojection
+\pgfplotstableread[col sep=space]{data/hardware_envelope.dat}\hardwareenvelope
 \sisetup{
   group-separator={,},
   group-minimum-digits=4,
@@ -28,6 +34,7 @@
 \setlist[itemize]{leftmargin=1.5em,itemsep=0.15em,topsep=0.35em}
 \setlist[enumerate]{leftmargin=1.8em,itemsep=0.2em,topsep=0.35em}
 \captionsetup{font=small,labelfont=bf}
+\setlength{\emergencystretch}{2em}
 \newcommand{\code}[1]{\texttt{\detokenize{#1}}}
 \newcommand{\M}{\textsf{M}}
 \newcommand{\Pmodel}{\textsf{P}}
@@ -51,9 +58,12 @@
 指令与逻辑访存计数、有效控制改向、自修改率、代码足迹、lane 占用和宿主机
 运行时间。结果表明：固定 SUBLEQ 硬件的核心假设不是“指令少就更快”，
 而是双读一写存储端口、低改向代价、可接受的自修改写回，以及足够高的
-低比特 lane 利用率。当前 4-lane SIMD 三值内核只用 10 条向量指令和 512
-字节统一内存，活跃 lane 比例为 80\%；但 4 流 MIMD 版本因完整映像复制
-占用约 80 MiB，且当前结果只证明语义与参数趋势，不能证明真实芯片性能。
+低比特 lane 利用率。当前 4-lane SIMD 预解码三值内核只用 10 条向量指令和
+512 字节统一内存，活跃 lane 比例为 80\%；runtime decode 路径在 dense
+权重下也只有 50\% 的数据 lane 上限。列数与稀疏度扫描进一步表明，90\%
+mask 稀疏把活跃 lane 操作降到 4.7--5.1\%，却不减少退休指令数。4 流 MIMD
+版本因完整映像复制占用约 80 MiB，且当前结果只证明语义与参数趋势，不能
+证明真实芯片性能。
 \end{abstract}
 
 \section{问题与贡献}
@@ -133,6 +143,44 @@ Sort & 插入排序、嵌套循环 & 数组载入/存储、有符号比较 \\
 所有负载在成功时退出 42，stdout 为空。TinyCC 后端不依赖宿主机器码，
 因而这些程序同时验证编译器单遍结构、SUBLEQ ABI、运行时和 VM 语义。
 source-level 递归、函数指针和结构体等更广泛测试仍在默认回归集中。
+
+\subsection{编译器优化边界}
+
+为区分“C 语义覆盖面”和“目标代码优化能力”，同一组负载还分别使用
+\code{-O0}、\code{-O1}、\code{-O2}、\code{-fno-common}、
+\code{-funsigned-char} 和 \code{-fno-asynchronous-unwind-tables} 编译。
+结果很直接：三个 \code{-O} 选项都被 TinyCC 接受并运行，但七个负载的
+SUBLEQ 映像逐字节相同；\code{-O1/-O2} 只定义 \code{__OPTIMIZE__}，
+当前单遍后端没有额外的目标优化阶段。因而本文的动态 trace 是未优化
+SUBLEQ 代码的证据，而不是“编译器已经尽力”的下界。
+
+\begin{table}[htbp]
+\centering
+\caption{TinyCC 编译器表面。\code{-O0/-O1/-O2} 对所有负载产生相同映像；
+关闭异步 unwind 表只减小静态映像，不改变退休步数。Image 包含 40 字节
+固定头。}
+\label{tab:compiler-sweep}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={workload,steps,code_bytes,no_unwind_bytes,image_saved,o_levels_identical},
+  columns/workload/.style={column name=Workload,string type},
+  columns/steps/.style={column name=Steps,fixed,precision=0},
+  columns/code_bytes/.style={column name={Code (B)},fixed,precision=0},
+  columns/no_unwind_bytes/.style={column name={Image no-unwind (B)},fixed,precision=0},
+  columns/image_saved/.style={column name={Saved (B)},fixed,precision=0},
+  columns/o_levels_identical/.style={column name={O0=O1=O2},string type},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\compilersweep
+}
+\end{table}
+
+这给出了一条可操作的改进路线：增加目标侧常量折叠、死代码消除、寄存器/
+临时槽复用、SUBLEQ 条件反转和基本块局部 peephole，可能直接减少 retired
+steps 与 fetch，而无需先增加硬件宽度。这些优化尚未实现，因此当前论文的
+硬件需求应被理解为“单遍 TinyCC 生成码”的需求。
 
 \section{实测结果}
 
@@ -257,14 +305,16 @@ SIMD runtime 版本使用 ternary-mask 控制端口执行运行期 2-bit 解码�
 \small
 \resizebox{\linewidth}{!}{%
 \pgfplotstabletypeset[
-  columns={mode,model,lanes,instructions,lane_slots,active_lane_ops,utilization_pct,code_bytes,memory_bytes,vm_us},
+  columns={mode,model,lanes,instructions,data_ops,active_data_lanes,lane_slots,data_utilization_pct,total_utilization_pct,code_bytes,memory_bytes,vm_us},
   columns/mode/.style={column name=Path,string type},
   columns/model/.style={column name=Model,fixed,precision=0},
   columns/lanes/.style={column name=Lanes,fixed,precision=0},
   columns/instructions/.style={column name=Steps,fixed,precision=0},
-  columns/lane_slots/.style={column name=Slots,fixed,precision=0},
-  columns/active_lane_ops/.style={column name=Active ops,fixed,precision=0},
-  columns/utilization_pct/.style={column name={Util. (\%)},fixed,precision=1},
+  columns/data_ops/.style={column name=Data ops,fixed,precision=0},
+  columns/active_data_lanes/.style={column name=Active lanes,fixed,precision=0},
+  columns/lane_slots/.style={column name=Data slots,fixed,precision=0},
+  columns/data_utilization_pct/.style={column name={Data util. (\%)},fixed,precision=1},
+  columns/total_utilization_pct/.style={column name={Total util. (\%)},fixed,precision=1},
   columns/code_bytes/.style={column name={Code (B)},fixed,precision=0},
   columns/memory_bytes/.style={column name={Memory (B)},fixed,precision=0},
   columns/vm_us/.style={column name={VM (\si{\micro\second})},fixed,precision=1},
@@ -286,17 +336,21 @@ SIMD runtime 版本使用 ternary-mask 控制端口执行运行期 2-bit 解码�
   xtick=data,
   ymin=0,
   ymax=110,
-  ylabel={Active lane utilization (\%)},
+  ylabel={Utilization (\%)},
+  legend style={font=\small,at={(0.5,1.03)},anchor=south,legend columns=2},
   nodes near coords,
   nodes near coords style={font=\small},
   tick label style={font=\small},
   label style={font=\small},
   bar width=18pt,
 ]
-\addplot table[col sep=space,x=mode,y=utilization_pct] {data/bitnet.dat};
+\addplot table[col sep=space,x=mode,y=data_utilization_pct] {data/bitnet.dat};
+\addplot table[col sep=space,x=mode,y=total_utilization_pct] {data/bitnet.dat};
+\legend{Data-path utilization,Total vector utilization}
 \end{axis}
 \end{tikzpicture}
-\caption{按“活跃 lane 操作 / 理论 lane slots”计算的利用率。MIMD 的 25\%
+\caption{Data-path 利用率只统计普通数据操作中的活跃 lane；Total vector
+利用率把 mask/decode 等 vector control 指令也计入 slot。MIMD 的 25\%
 只是把每个 stream 串行退休数除以四倍 slots，不表示真实硬件 occupancy。}
 \label{fig:utilization}
 \end{figure}
@@ -304,11 +358,101 @@ SIMD runtime 版本使用 ternary-mask 控制端口执行运行期 2-bit 解码�
 SIMD 预解码版本仅需 10 条退休向量指令、32 次活跃 lane 操作和 512 字节
 统一内存，但权重贡献在装载前已经展开。SIMD runtime 版本改用 34 条退休
 向量指令，其中 18 条是 positive/negative mask decode 控制，活跃 lane
-数据操作降到 21 次，因为零权重被跳过。两条路径输出相同，但揭示了
+数据操作降到 21 次，因为零权重被跳过；按普通数据操作的 slot 计利用率为
+32.812\%，按全部 vector instruction slot 计为 15.441\%。两条路径输
+出相同，但揭示了
 “减少指令”与“支持运行期 packed decode”之间的直接取舍。MIMD 版本完整
 复制 4 份 TCC 映像，memory footprint 约 80 MiB，墙钟时间也显著更高。
 因此当前 SIMD 数据支持“共享代码 + 私有数据”的方向，不支持“SIMD 已
 优于 MIMD”的泛化结论。
+
+\subsection{列数、稀疏度与 mask-only 的边界}
+
+把 runtime decode 内核扩展到 \(C=8,16,32,64\) 列后，4-lane 版本始终有
+\begin{equation}
+S_{\text{decode}} = 4C+3,\qquad
+S_{\text{control}} = 2C+3 .
+\end{equation}
+其中一半以上指令用于 positive/negative mask 生成和向量控制。对独立生成的
+三值权重，dense 时每列的正、负 mask 互斥，因此每个数据操作最多只有一半
+lane 命中；稀疏度 \(s\) 只把活跃 lane 操作降到约 \((1-s)CL\)，不会自动
+删除 mask 指令、取指或退休 slot。
+
+\begin{table}[htbp]
+\centering
+\caption{4-lane runtime-decode 内核的规模扫描。Steps 与 control 不随稀疏度
+变化；90\% 稀疏度只降低 active lane 操作，不降低退休指令数。}
+\label{tab:ternary-scaling}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={columns,vector_steps,control_ops,active_dense,active_50,active_90,data_util_dense,data_util_90,total_util_dense,total_util_90},
+  columns/columns/.style={column name=Columns,fixed,precision=0},
+  columns/vector_steps/.style={column name=Steps,fixed,precision=0},
+  columns/control_ops/.style={column name=Control,fixed,precision=0},
+  columns/active_dense/.style={column name={Active 0\%},fixed,precision=0},
+  columns/active_50/.style={column name={Active 50\%},fixed,precision=0},
+  columns/active_90/.style={column name={Active 90\%},fixed,precision=0},
+  columns/data_util_dense/.style={column name={Data util. 0\%},fixed,precision=1},
+  columns/data_util_90/.style={column name={Data util. 90\%},fixed,precision=1},
+  columns/total_util_dense/.style={column name={Total util. 0\%},fixed,precision=1},
+  columns/total_util_90/.style={column name={Total util. 90\%},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\ternaryscaling
+}
+\end{table}
+
+64 列 dense 版本退休 259 条向量指令，其中 128 条数据操作产生 256 次活跃
+lane 操作，data-path 利用率正好为 50\%，总 vector slot 利用率只有
+24.71\%。90\% 稀疏时活跃操作降到 26 次，data-path 利用率 5.08\%，
+但 steps 仍是 259。更有意思的是，dense 4-lane 版本有 14/128 条数据
+指令因为四行权重同号而没有活跃 lane；90\% 稀疏时增至 102/128。硬件如果
+只在 lane 上做 mask，却仍支付取指和退休周期，这些整指令 no-op 不会消失。
+
+由此得到一条比“稀疏更快”更严格的规则：mask-only 稀疏主要节省数据端口、
+寄存器和能耗；要把它转成延迟收益，硬件需要支持整指令零 mask 跳过、压缩
+列索引或稀疏格式的直接寻址。否则最好的优化方向是预解码权重、提高 lane
+宽度以减少控制占比，或为正的 dense 情况设计固定一步的三值 apply 原语。
+
+固定 64 列，只改变 lane 宽度会得到另一条结论：
+
+\begin{table}[htbp]
+\centering
+\caption{64 列 runtime-decode 内核的 lane-width 扫描。No-op 指整条数据
+指令没有任何活跃 lane；总利用率仍按全部向量 slot 计。}
+\label{tab:ternary-lane-scaling}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={lanes,dense_all_noop_pct,dense_total_pct,sparse_all_noop_pct,sparse_total_pct,memory_mib},
+  columns/lanes/.style={column name=Lanes,fixed,precision=0},
+  columns/dense_all_noop_pct/.style={column name={Dense no-op (\%)},fixed,precision=1},
+  columns/dense_total_pct/.style={column name={Dense total (\%)},fixed,precision=1},
+  columns/sparse_all_noop_pct/.style={column name={90\% no-op (\%)},fixed,precision=1},
+  columns/sparse_total_pct/.style={column name={90\% total (\%)},fixed,precision=1},
+  columns/memory_mib/.style={column name={Memory (MiB)},fixed,precision=3},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\ternarylane
+}
+\end{table}
+
+从 2 lane 增到 64 lane 时，90\% 稀疏下的整指令 no-op 从 44.40\% 降到
+1.93\%，dense 下从 13.13\% 降到 0；但同一稀疏度的总 slot 利用率并没有
+上升，仍约为 2.47\%。原因是宽度增加同时把
+\(\code{data_ops}\times \code{lanes}\) 分母放大，
+活跃操作只是随行数线性增加。64-lane case 的 profile memory 从约 5.3 KiB
+增至 2.30 MiB。
+
+lane 宽度真正改善的是“整组符号恰好相同”的概率和控制碎片。dense 下
+8 lane 已把 no-op 降到 0.386\%，更宽主要增加面积和内存；稀疏下需要至少
+16--32 lane 才明显减少整指令 no-op。若硬件实现了整指令跳过，窄 lane 反而
+可能更有利，因为它把稀疏组切得更细；若硬件固定支付全部 slot，宽度本身
+不能把低利用率救回来。这里再次说明，稀疏收益必须和 occupancy、跳过机制、
+内存布局一起设计。
 
 \section{硬件参数反推}
 
@@ -412,6 +556,114 @@ L A_{\text{alu}} + M_{\text{SRAM}}A_{\text{bit}}
 系数必须由工艺、电压、频率和综合结果校准。本文不给出 TOPS/W 或
 \(\si{\pico\joule}\) 的数字，因为当前实现没有物理层证据。
 
+\subsection{零惩罚资源包络}
+
+正向投影回答“给定一台机器，这个 trace 需要多久”；逆向包络回答“若要求
+这个 trace 在预算内完成，至少需要多宽”。在 \(1\,\mathrm{GHz}\)、\(1\)
+ms 的零惩罚预算下，可用 100 万周期；issue、fetch、读写端口都按所需次数
+向上取整，重定向、自修改和控制 penalty 暂设为零。结果是最乐观的下界，
+不是可实现芯片的推荐配置。
+
+\begin{table}[htbp]
+\centering
+\caption{在 1 ms、1 GHz、零 penalty 假设下反推的最低资源。Fetch 已包含
+每步 12 字节指令；SRAM 只按测得代码映像计，不含动态数据工作集。}
+\label{tab:hardware-envelope}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={workload,steps,issue,fetch_bpc,read_ports,write_ports,fetch_gbps,sram_kib},
+  columns/workload/.style={column name=Workload,string type},
+  columns/steps/.style={column name=Steps,fixed,precision=0},
+  columns/issue/.style={column name=Issue,fixed,precision=0},
+  columns/fetch_bpc/.style={column name={Fetch B/cyc},fixed,precision=0},
+  columns/read_ports/.style={column name=R,fixed,precision=0},
+  columns/write_ports/.style={column name=W,fixed,precision=0},
+  columns/fetch_gbps/.style={column name={Fetch GB/s},fixed,precision=3},
+  columns/sram_kib/.style={column name={SRAM KiB},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\hardwareenvelope
+}
+\end{table}
+
+算术负载把前端推到最前面：需要 4-wide issue、46 B/cycle 取指和 8R/4W。
+12 字节定长指令意味着每一步取指 12 B，而普通数据只读 8 B；因此一旦要求
+高吞吐，取指会天然成为约 \(1.5\times\) 的数据读压力。只把数据端口加宽到
+8R/4W 而仍保持窄取指，不会达到这个预算。反过来，balanced 的 2-wide、
+24 B/cycle 也不足以把同一负载压进 1 ms；compute-bound 的 4-wide、
+48 B/cycle 才覆盖这个零惩罚下界。
+
+BitNet MIMD 的 issue/fetch/端口需求不高，但 \(83{,}886{,}080\) B 的完整
+四映像代码足迹使其 SRAM 门槛约为 80 MiB。这里的矛盾不是算力，而是
+“共享代码 + 私有状态”尚未解决。小 SIMD 内核对 1 ms 预算只需最低端口，
+因此绝对延迟没有信息量；只有把 shape 放大到足以填满目标机器后，投影才会
+变成有效的架构建模工具。
+
+\subsection{配置投影}
+
+四组配置只用于展示资源瓶颈如何随假设迁移，不代表已选工艺。其频率、端口、
+SRAM 和 penalty 参数如下；tiny 是近距离 scratchpad 原型，balanced 是低功耗
+多 lane 起点，wide-SIMD 与 compute-bound 用于把端口和取指假设推高，检查
+结论是否仍成立。
+
+\begin{table}[htbp]
+\centering
+\caption{\Pmodel{} 使用的四组硬件假设。频率正比于 issue 上限，SRAM 是
+容量门槛，DRAM 带宽用于判定逻辑字节流是否超出片外预算。}
+\label{tab:hardware-configs}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={config,freq_ghz,issue,fetch_bpc,read_ports,write_ports,redirect,patch,control,sram_kib,dram_gbps},
+  columns/config/.style={column name=Config,string type},
+  columns/freq_ghz/.style={column name={GHz},fixed,precision=2},
+  columns/issue/.style={column name=Issue,fixed,precision=0},
+  columns/fetch_bpc/.style={column name={Fetch B/cyc},fixed,precision=0},
+  columns/read_ports/.style={column name=R,fixed,precision=0},
+  columns/write_ports/.style={column name=W,fixed,precision=0},
+  columns/redirect/.style={column name={Redir.},fixed,precision=0},
+  columns/patch/.style={column name={Patch},fixed,precision=0},
+  columns/control/.style={column name={Ctrl},fixed,precision=0},
+  columns/sram_kib/.style={column name={SRAM KiB},fixed,precision=0},
+  columns/dram_gbps/.style={column name={DRAM GB/s},fixed,precision=1},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\hardwareconfigs
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{给定配置下两条 BitNet SIMD 内核的投影结果。所有周期、时间和
+带宽均为 \Pmodel{}，不是芯片实测；瓶颈由公式和配置阈值共同决定。}
+\label{tab:hardware-projection}
+\small
+\resizebox{\linewidth}{!}{%
+\pgfplotstabletypeset[
+  columns={config,workload,cycles,time_us,bandwidth_gbps,data_util_pct,total_util_pct,bottleneck},
+  columns/config/.style={column name=Config,string type},
+  columns/workload/.style={column name=Path,string type},
+  columns/cycles/.style={column name=Cycles,fixed,precision=0},
+  columns/time_us/.style={column name={Time (\si{\micro\second})},fixed,precision=3},
+  columns/bandwidth_gbps/.style={column name={BW (GB/s)},fixed,precision=2},
+  columns/data_util_pct/.style={column name={Data util. (\%)},fixed,precision=1},
+  columns/total_util_pct/.style={column name={Total util. (\%)},fixed,precision=1},
+  columns/bottleneck/.style={column name=Bottleneck,string type},
+  every head row/.style={before row=\toprule,after row=\midrule},
+  every last row/.style={after row=\bottomrule},
+  string type,
+]\hardwareprojection
+}
+\end{table}
+
+Tiny、balanced 和 wide-SIMD 三档仍被逻辑带宽限制；当配置提高到
+\code{compute_bound} 后，SIMD 预解码内核首先受端口约束，runtime decode 内核
+首先受 18 条 mask/decode control 操作约束。这说明硬件优化的优先级会随
+工作负载和配置改变，不能用单一“更宽 SIMD”结论覆盖。
+
 \section{与现有架构的公平比较}
 
 \subsection{Scalar CPU}
@@ -445,11 +697,15 @@ SUBLEQ 当作“低复杂度、可解释、可验证的空间算子网络”研�
   mask 行为规则，lane 利用率长期高于约 70\%。
   \item \textbf{SRAM-resident}：hot code、权重、激活和累加器可放入片内
   scratchpad；片外权重流不是主导项。
+  \item \textbf{指令密度足够}：12 B/step 的取指不会压垮前端，或代码可被
+  压缩成长度为 12 B 的指令边界之外的内部微操作。
   \item \textbf{低改向成本}：有效 PC redirect 占比低，或分支目标可提前
   解析并避免深流水 flush。
   \item \textbf{自修改少}：代码写比例低，或硬件对 patch 有廉价写回和
   无效化路径。递归 C 负载中约 7.2\% 的代码写说明通用 C 不能直接假定
   自修改免费。
+  \item \textbf{稀疏可跳过}：整 vector 零 mask、压缩列索引或稀疏寻址能
+  真正删除指令与取指，而不只是关闭 lane。
   \item \textbf{通信局部}：MIMD stream 之间以局部 FIFO/共享 bank 通信，
   不需要大规模全局互连。
   \item \textbf{规模可验证}：先用周期精确或 RTL 在小规模 PE 阵列中验证
@@ -466,12 +722,22 @@ SUBLEQ 当作“低复杂度、可解释、可验证的空间算子网络”研�
 逻辑访存，不模拟 cache line、bank conflict、写回和功耗。host 时间只用于
 说明当前 VM 实现，不进入芯片结论。
 
+另外，当前 TCC 单遍后端没有目标优化阶段，\code{-O2} 与 baseline 的映像
+相同。因此本文给出的是未优化 SUBLEQ 代码的需求；加入常量折叠、死代码消除
+和 peephole 后必须重新测量资源包络。
+
 下一步必须做：
 \begin{enumerate}
   \item 扫描 64x256、256x1024、1024x4096 三值矩阵，比较 packed decode、
   scalar、MIMD、SIMD 的指令计数和 lane 利用率。
+  \item 给 TinyCC 后端加入可单独回退的目标优化，并比较优化前后的步骤、
+  取指和代码足迹。
   \item 扫描 \(L=1,2,4,8,16,32,64\) lane，\(Q=1,2,4,8,16\) FIFO，
   以及不同 SRAM/DRAM、line 大小和 redirect penalty。
+  \item 实现整 vector 零 mask 跳过、压缩列索引和结构化稀疏布局，验证
+  稀疏是否能跨过 issue/fetch 开销。
+  \item 解决共享代码、私有数据和私有 patch 状态的 TCC MIMD 模式，消除
+  当前四流约 80 MiB 的整映像复制。
   \item 实现周期精确或 RTL 的最小 PE 阵列，校准端口、patch、branch
   flush、广播和 reduce 系数。
   \item 与同 packing 的 CPU SIMD intrinsics、GPU kernel 和 systolic
@@ -485,15 +751,23 @@ Python 3.14.5。该环境只用于记录 host 实现时间，不是目标硬件�
 
 \begin{verbatim}
 make test
-make profile-bench
-./benchmarks/workloads/run.sh
+make web-test
+make research-test
+make report
 \end{verbatim}
 
-\code{profile-bench} 生成：
+\code{make report} 依次生成工作负载、lane、ternary、编译器、硬件投影和
+逆向包络数据，重建交互设计台的 \code{web/design-data.js}，并编译 12 页
+PDF。主要产物：
 \begin{itemize}
   \item \code{benchmarks/results/profile_bench.csv}
-  \item \code{benchmarks/results/profile_bench.json}
+  \item \code{benchmarks/results/ternary_lane_sweep.csv}
+  \item \code{benchmarks/results/compiler_sweep.csv}
+  \item \code{benchmarks/results/hardware_envelope.csv}
+  \item \code{benchmarks/results/hardware_projection.csv}
+  \item \code{web/design-data.js}
   \item \code{paper/data/*.dat}
+  \item \code{output/pdf/OISC_Lab_Workload_Hardware_Report.pdf}
 \end{itemize}
 完整机器环境记录在 \code{paper/data/environment.txt}。
 

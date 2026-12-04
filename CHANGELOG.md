@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Add measured-profile hardware projection, inverse zero-penalty resource
+  envelopes, and an interactive file:// hardware design bench.
+- Add ternary column, sparsity, lane-width, and mask no-op sweeps.
+- Add a TinyCC compiler-profile sweep that records image hashes and confirms
+  the current SUBLEQ backend does not change images across `-O0/-O1/-O2`.
+- Expand the LaTeX report with compiler limits, SIMD width tradeoffs,
+  mask-only sparsity, hardware assumptions, and inverse resource bounds.
+- Add generated research data to the unified `make report` pipeline.
+
 ## 0.7.0 - 2026-12-04
 
 - Add SIMD ternary positive/negative mask controls for runtime 2-bit weight
